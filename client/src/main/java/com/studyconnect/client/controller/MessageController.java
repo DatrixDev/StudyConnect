@@ -26,7 +26,6 @@ import java.util.function.Consumer;
 
 public class MessageController implements AutoCloseable {
     private static final int HISTORY_PAGE_SIZE = 50;
-
     private final MessagesPanel view;
     private final MessageService messageService;
     private final TCPClient tcpClient;
@@ -65,26 +64,6 @@ public class MessageController implements AutoCloseable {
         });
     }
 
-    public void initializePeer() {
-        if (closed) return;
-        new SwingWorker<Void, Void>() {
-            @Override protected Void doInBackground() throws Exception {
-                messageService.initializePeer(MessageController.this::onPeerMessage);
-                return null;
-            }
-
-            @Override protected void done() {
-                try {
-                    get();
-                    System.out.println("[P2P] Peer nhắn tin đã sẵn sàng");
-                } catch (Exception exception) {
-                    System.err.println(
-                            "[P2P] Không thể đăng ký peer, sẽ dùng server relay: "
-                                    + causeMessage(exception));
-                }
-            }
-        }.execute();
-    }
 
     public void loadConversations() {
         if (closed) return;
@@ -141,7 +120,7 @@ public class MessageController implements AutoCloseable {
         if (receiverId <= 0 || normalized.isEmpty()) return;
 
         SendMessageDTO command = messageService.createOutgoingMessage(receiverId, normalized);
-        MessageDTO pending = fromPeerPayload(command, MessageStatus.SENDING);
+        MessageDTO pending = fromOutgoingPayload(command, MessageStatus.SENDING);
         view.addMessage(pending, true);
         view.updateConversationForMessage(pending, false);
         view.setSending(true);
@@ -207,11 +186,6 @@ public class MessageController implements AutoCloseable {
         }.execute();
     }
 
-    private void onPeerMessage(SendMessageDTO payload) {
-        if (closed || payload == null || payload.getReceiverId() != currentUserId) return;
-        MessageDTO message = fromPeerPayload(payload, MessageStatus.DELIVERED);
-        SwingUtilities.invokeLater(() -> displayIncoming(message, false));
-    }
 
     private void onMessageReceived(ServerEvent<String> event) {
         if (closed || event == null || event.getData() == null) return;
@@ -271,7 +245,7 @@ public class MessageController implements AutoCloseable {
         }
     }
 
-    private MessageDTO fromPeerPayload(SendMessageDTO payload, MessageStatus status) {
+    private MessageDTO fromOutgoingPayload(SendMessageDTO payload, MessageStatus status) {
         return new MessageDTO(
                 0L,
                 payload.getClientMessageId(),
@@ -283,31 +257,33 @@ public class MessageController implements AutoCloseable {
                 payload.getCreatedAt(),
                 status,
                 payload.getDeliveryMode() == null
-                        ? MessageDeliveryMode.P2P : payload.getDeliveryMode(),
+                        ? MessageDeliveryMode.SERVER_RELAY : payload.getDeliveryMode(),
                 status == MessageStatus.DELIVERED ? System.currentTimeMillis() : 0L,
                 0L
         );
     }
 
+
     @Override
     public void close() {
         if (closed) return;
         closed = true;
-        tcpClient.removeServerEventListener(ServerEventType.MESSAGE_RECEIVED, receivedListener);
-        tcpClient.removeServerEventListener(ServerEventType.MESSAGE_READ, readListener);
-        tcpClient.removeServerEventListener(ServerEventType.MESSAGE_STATUS_UPDATED, statusListener);
-        tcpClient.removeServerEventListener(ServerEventType.ONLINE_USERS_UPDATED, onlineListener);
-        Thread cleanup = new Thread(() -> {
-            try {
-                messageService.unregisterPeer();
-            } catch (Exception ignored) {
-            } finally {
-                messageService.close();
-            }
-        }, "studyconnect-peer-cleanup");
-        cleanup.setDaemon(true);
-        cleanup.start();
+
+        tcpClient.removeServerEventListener(
+                ServerEventType.MESSAGE_RECEIVED, receivedListener);
+
+        tcpClient.removeServerEventListener(
+                ServerEventType.MESSAGE_READ, readListener);
+
+        tcpClient.removeServerEventListener(
+                ServerEventType.MESSAGE_STATUS_UPDATED, statusListener);
+
+        tcpClient.removeServerEventListener(
+                ServerEventType.ONLINE_USERS_UPDATED, onlineListener);
+
+        messageService.close();
     }
+
 
     private String causeMessage(Throwable throwable) {
         Throwable current = throwable;

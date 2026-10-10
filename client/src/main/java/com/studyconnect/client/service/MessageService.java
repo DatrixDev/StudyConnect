@@ -76,37 +76,19 @@ public class MessageService implements AutoCloseable {
         message.setReceiverId(receiverId);
         message.setContent(content == null ? "" : content.trim());
         message.setCreatedAt(System.currentTimeMillis());
-        message.setDeliveryMode(MessageDeliveryMode.P2P);
-        message.setSenderPeerToken(localPeerToken);
+        message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
+//        message.setSenderPeerToken(localPeerToken);
         return message;
     }
 
-    public Response<MessageDTO> sendMessage(SendMessageDTO message) throws IOException {
-        IOException p2pFailure = null;
-        try {
-            Response<PeerInfoDTO> peerResponse = requestPeerInfo(message.getReceiverId());
-            PeerInfoDTO peer = peerResponse.getData();
-            if (peerResponse.isSuccess() && peer != null && peer.isAvailable()) {
-                peerTransport.send(peer, message);
-                message.setDeliveryMode(MessageDeliveryMode.P2P);
-                Response<MessageDTO> synced = convert(
-                        send(ActionType.SYNC_MESSAGE, message), MessageDTO.class);
-                if (synced.isSuccess() && synced.getData() != null) return synced;
-                p2pFailure = new IOException(synced.getMessage());
-            }
-        } catch (IOException | RuntimeException exception) {
-            p2pFailure = exception instanceof IOException io
-                    ? io : new IOException(exception.getMessage(), exception);
-        }
-
-        message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
-        Response<MessageDTO> relayed = convert(
-                send(ActionType.SEND_MESSAGE, message), MessageDTO.class);
-        if (!relayed.isSuccess() && p2pFailure != null) {
-            relayed.setMessage(relayed.getMessage() + " (P2P: " + p2pFailure.getMessage() + ")");
-        }
-        return relayed;
+    public Response<MessageDTO> sendMessage(SendMessageDTO message) throws IOException{
+                message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
+                return convert(send(ActionType.SEND_MESSAGE,message),
+                        MessageDTO.class);
     }
+
+
+
 
     public Response<PeerInfoDTO> requestPeerInfo(long userId) throws IOException {
         return convert(send(ActionType.REQUEST_PEER_INFO, userId), PeerInfoDTO.class);

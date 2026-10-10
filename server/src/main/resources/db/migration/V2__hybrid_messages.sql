@@ -1,6 +1,6 @@
 USE studyconnect;
 
--- Chạy một lần cho database đã được tạo từ schema cũ.
+
 ALTER TABLE messages
     ADD COLUMN client_message_id VARCHAR(36) NULL AFTER id,
     ADD COLUMN delivery_mode VARCHAR(20) NOT NULL DEFAULT 'SERVER_RELAY' AFTER content,
