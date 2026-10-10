@@ -1,6 +1,5 @@
 package com.studyconnect.client.service;
 
-import com.studyconnect.client.network.peer.PeerMessageTransport;
 import com.studyconnect.client.network.tcp.TCPClient;
 import com.studyconnect.common.dto.ConversationDTO;
 import com.studyconnect.common.dto.GetMessagesDTO;
@@ -8,9 +7,6 @@ import com.studyconnect.common.dto.MarkMessagesReadDTO;
 import com.studyconnect.common.dto.MessageDTO;
 import com.studyconnect.common.dto.MessageDeliveryMode;
 import com.studyconnect.common.dto.MessageReadEventDTO;
-import com.studyconnect.common.dto.MessageStatus;
-import com.studyconnect.common.dto.PeerInfoDTO;
-import com.studyconnect.common.dto.RegisterPeerDTO;
 import com.studyconnect.common.dto.SendMessageDTO;
 import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.protocol.ActionType;
@@ -23,14 +19,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 
-public class MessageService implements AutoCloseable {
+public class MessageService {
     private final TCPClient tcpClient;
+
     private final String authToken;
     private final UserDTO currentUser;
-    private final PeerMessageTransport peerTransport;
-    private volatile String localPeerToken;
 
     public MessageService(TCPClient tcpClient, String authToken, UserDTO currentUser) {
         if (tcpClient == null) throw new IllegalArgumentException("TCPClient không được null");
@@ -43,29 +37,10 @@ public class MessageService implements AutoCloseable {
         this.tcpClient = tcpClient;
         this.authToken = authToken;
         this.currentUser = currentUser;
-        this.peerTransport = new PeerMessageTransport(currentUser.getId());
+
     }
 
-    public PeerInfoDTO initializePeer(Consumer<SendMessageDTO> incomingListener)
-            throws IOException {
-        int port = peerTransport.start(message -> {
-            if (!isAuthenticatedPeerSender(message)) {
-                throw new SecurityException("Không thể xác thực peer gửi tin nhắn");
-            }
-            incomingListener.accept(message);
-        });
-        Response<PeerInfoDTO> response = convert(
-                send(ActionType.REGISTER_PEER, new RegisterPeerDTO(port)),
-                PeerInfoDTO.class
-        );
-        if (!response.isSuccess() || response.getData() == null) {
-            peerTransport.close();
-            throw new IOException(response.getMessage());
-        }
-        localPeerToken = response.getData().getPeerToken();
-        peerTransport.setPeerToken(localPeerToken);
-        return response.getData();
-    }
+
 
     public SendMessageDTO createOutgoingMessage(long receiverId, String content) {
         SendMessageDTO message = new SendMessageDTO();
@@ -77,39 +52,23 @@ public class MessageService implements AutoCloseable {
         message.setContent(content == null ? "" : content.trim());
         message.setCreatedAt(System.currentTimeMillis());
         message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
-//        message.setSenderPeerToken(localPeerToken);
         return message;
     }
 
-    public Response<MessageDTO> sendMessage(SendMessageDTO message) throws IOException{
-                message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
-                return convert(send(ActionType.SEND_MESSAGE,message),
-                        MessageDTO.class);
+    public Response<MessageDTO> sendMessage(SendMessageDTO message)
+            throws IOException {
+        message.setDeliveryMode(MessageDeliveryMode.SERVER_RELAY);
+        return convert(
+                send(ActionType.SEND_MESSAGE, message),
+                MessageDTO.class
+        );
     }
 
 
 
 
-    public Response<PeerInfoDTO> requestPeerInfo(long userId) throws IOException {
-        return convert(send(ActionType.REQUEST_PEER_INFO, userId), PeerInfoDTO.class);
-    }
 
-    private boolean isAuthenticatedPeerSender(SendMessageDTO message) {
-        if (message == null || message.getSenderPeerToken() == null
-                || message.getSenderPeerToken().isBlank()) {
-            return false;
-        }
-        try {
-            Response<PeerInfoDTO> response = requestPeerInfo(message.getSenderId());
-            PeerInfoDTO sender = response.getData();
-            return response.isSuccess()
-                    && sender != null
-                    && sender.isAvailable()
-                    && message.getSenderPeerToken().equals(sender.getPeerToken());
-        } catch (IOException | RuntimeException exception) {
-            return false;
-        }
-    }
+
 
     public Response<List<MessageDTO>> getMessages(
             long otherUserId, Long beforeMessageId, int limit
@@ -144,10 +103,6 @@ public class MessageService implements AutoCloseable {
                         new MarkMessagesReadDTO(otherUserId)),
                 MessageReadEventDTO.class
         );
-    }
-
-    public void unregisterPeer() throws IOException {
-        send(ActionType.UNREGISTER_PEER, null);
     }
 
     private Response<String> send(ActionType action, Object payload) throws IOException {
@@ -188,8 +143,5 @@ public class MessageService implements AutoCloseable {
         return user.getUsername();
     }
 
-    @Override
-    public void close() {
-        peerTransport.close();
-    }
+
 }

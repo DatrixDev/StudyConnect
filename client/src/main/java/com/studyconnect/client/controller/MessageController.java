@@ -281,7 +281,7 @@ public class MessageController implements AutoCloseable {
         tcpClient.removeServerEventListener(
                 ServerEventType.ONLINE_USERS_UPDATED, onlineListener);
 
-        messageService.close();
+
     }
 
 

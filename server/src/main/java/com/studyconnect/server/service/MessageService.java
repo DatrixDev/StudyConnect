@@ -43,18 +43,6 @@ public class MessageService {
         );
     }
 
-    public MessageDTO syncP2PMessage(long senderId, SendMessageDTO request)
-            throws SQLException {
-        ValidatedMessage validated = validate(senderId, request);
-        return messageDAO.saveOrGet(
-                validated.clientMessageId(),
-                senderId,
-                validated.receiverId(),
-                validated.content(),
-                MessageDeliveryMode.P2P,
-                MessageStatus.DELIVERED
-        );
-    }
 
     public MessageDTO markDelivered(String clientMessageId) throws SQLException {
         requireClientMessageId(clientMessageId);
