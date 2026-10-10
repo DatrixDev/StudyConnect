@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.LongConsumer;
 
 public class ClientConnectionManager {
     private final Set<ClientHandler> connections =
@@ -20,7 +19,6 @@ public class ClientConnectionManager {
             usersByConnection = new ConcurrentHashMap<>();
 
     private volatile Runnable presenceChangedListener;
-    private volatile LongConsumer userOfflineListener;
 
     public void register(ClientHandler handler) {
         if (handler != null) {
@@ -65,14 +63,6 @@ public class ClientConnectionManager {
         boolean userBecameOffline = removeFromUser(userId, handler);
 
         if (userBecameOffline) {
-            LongConsumer offlineListener = userOfflineListener;
-            if (offlineListener != null) {
-                try {
-                    offlineListener.accept(userId);
-                } catch (RuntimeException exception) {
-                    System.err.println("Không thể thông báo peer offline: " + exception.getMessage());
-                }
-            }
             notifyPresenceChanged();
         }
     }
@@ -212,9 +202,7 @@ public class ClientConnectionManager {
         this.presenceChangedListener = presenceChangedListener;
     }
 
-    public void setUserOfflineListener(LongConsumer userOfflineListener) {
-        this.userOfflineListener = userOfflineListener;
-    }
+
 
     public record ConnectionSnapshot(
             Long userId,

@@ -13,8 +13,6 @@ public class SendMessageDTO implements Serializable {
     private String content;
     private long createdAt;
     private MessageDeliveryMode deliveryMode;
-    private String peerToken;
-    private String senderPeerToken;
 
     public SendMessageDTO() {
     }
@@ -35,8 +33,5 @@ public class SendMessageDTO implements Serializable {
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
     public MessageDeliveryMode getDeliveryMode() { return deliveryMode; }
     public void setDeliveryMode(MessageDeliveryMode deliveryMode) { this.deliveryMode = deliveryMode; }
-    public String getPeerToken() { return peerToken; }
-    public void setPeerToken(String peerToken) { this.peerToken = peerToken; }
-    public String getSenderPeerToken() { return senderPeerToken; }
-    public void setSenderPeerToken(String senderPeerToken) { this.senderPeerToken = senderPeerToken; }
+
 }
