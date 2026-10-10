@@ -361,7 +361,6 @@ public class AuthController {
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
         mainFrame.setMessagesPanel(messagesPanel);
         mainFrame.setMessagesPageListener(messageController::loadConversations);
-        messageController.initializePeer();
         messageController.loadConversations();
 
         mainFrame.setVisible(true);
