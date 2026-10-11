@@ -1,5 +1,6 @@
 package com.studyconnect.server.network.tcp;
 
+import com.formdev.flatlaf.json.Json;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -9,10 +10,7 @@ import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.network.session.SessionManager;
-import com.studyconnect.server.service.AuthService;
-import com.studyconnect.server.service.CommentService;
-import com.studyconnect.server.service.MessageService;
-import com.studyconnect.server.service.PostService;
+import com.studyconnect.server.service.*;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -25,10 +23,13 @@ public class RequestRouter {
     private final PostService postService;
     private final CommentService commentService;
     private final MessageService messageService;
+    private final CallService callService;
+
     private final SessionManager sessionManager;
     private final ClientConnectionManager connectionManager;
     private final UserDAO userDAO;
     private final Consumer<PostDTO> postCreatedListener;
+
 
     public RequestRouter(
             ClientConnectionManager connectionManager
@@ -50,6 +51,7 @@ public class RequestRouter {
                 connectionManager,
                 "connectionManager"
         );
+        this.callService = new CallService(this.connectionManager);
         this.postCreatedListener = postCreatedListener;
         this.connectionManager.setPresenceChangedListener(this::pushOnlineUsers);
 
@@ -136,6 +138,13 @@ public class RequestRouter {
                 case GET_MESSAGES, GET_MESSAGE_HISTORY -> handleGetMessages(request, sourceConnection);
                 case GET_CONVERSATIONS -> handleGetConversations(request, sourceConnection);
                 case MARK_MESSAGES_READ, MARK_MESSAGE_READ -> handleMarkMessagesRead(request, sourceConnection);
+
+
+                case REQUEST_CALL -> handleRequestCall(request, sourceConnection);
+                case ACCEPT_CALL -> handleCallDecision(request,sourceConnection,"ACCEPT");
+                case REJECT_CALL -> handleCallDecision(request,sourceConnection,"REJECT");
+                case END_CALL -> handleCallDecision(request,sourceConnection,"END");
+
                 default -> Response.error(
                         request.getRequestId(),
                         StatusCode.BAD_REQUEST,
@@ -456,7 +465,6 @@ public class RequestRouter {
     }
 
 
-
     private Response<String> handleGetMessages(
             Request<String> request,
             ClientHandler sourceConnection
@@ -535,7 +543,6 @@ public class RequestRouter {
     }
 
 
-
     private long requireUserId(
             Request<String> request,
             ClientHandler sourceConnection
@@ -570,4 +577,84 @@ public class RequestRouter {
             );
         }
     }
+
+
+    private Response<String> handleRequestCall(Request<String> request, ClientHandler sourceConnection) {
+        long callerId = requireUserId(request, sourceConnection);
+        requireData(request);
+        CallRequestDTO command = JsonUtils.fromJson(
+                request.getData(),
+                CallRequestDTO.class
+        );
+        CallDTO call = callService.requestCall(callerId,command);
+        pushCallUpdate(call,false);
+        return Response.success(
+                request.getRequestId(),
+                "Đã gửi yêu cầu cuộc gọi",
+                JsonUtils.toJson(call)
+        );
+        
+
+    }
+
+    private Response<String> handleCallDecision(Request<String> request,ClientHandler sourceConnection,String decision) {
+        long userId = requireUserId(request,sourceConnection);
+        requireData(request);
+
+        CallDecisionDTO command = JsonUtils.fromJson(
+                request.getData(),
+                CallDecisionDTO.class
+        );
+
+        if(command == null || command.getCallId() == null || command.getCallId().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Mã cuộc gọi không hợp lệ"
+            );
+        }
+        CallDTO call = switch (decision) {
+            case "ACCEPT" -> callService.acceptCall(userId,command.getCallId());
+            case "REJECT" -> callService.rejectCall(userId,command.getCallId());
+            case "END"    -> callService.endCall(userId,command.getCallId());
+            default -> throw new IllegalArgumentException(
+                    "Thao tác cuộc gọi không hợp lệ"
+            );
+        };
+        pushCallUpdate(call,true);
+        String message = switch (decision){
+            case "ACCEPT" -> "Đã chấp nhận cuộc gọi";
+            case "REJECT" -> "Đã từ chối cuộc gọi";
+            case "END"    -> "Đã kết thúc cuộc gọi";
+            default -> "Đã cập nhật cuộc gọi";
+        };
+        return Response.success(
+                request.getRequestId(),
+                message,
+                JsonUtils.toJson(call)
+        );
+    }
+
+    private void pushCallUpdate(
+            CallDTO call,
+            boolean notifyCaller
+    ){
+        ServerEvent<String> event = new ServerEvent<>(
+                ServerEventType.CALL_UPDATED,
+                JsonUtils.toJson(call)
+        );
+
+        event.setTimestamp(System.currentTimeMillis());
+
+        if(notifyCaller) {
+            connectionManager.sendToUser(
+                    call.getCallerId(),
+                    event
+            );
+
+        }
+        connectionManager.sendToUser(
+                call.getCalleeId(),
+                event
+        );
+    }
+
 }
