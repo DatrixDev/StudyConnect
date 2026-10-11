@@ -29,6 +29,7 @@ public class MessageController implements AutoCloseable {
     private final MessagesPanel view;
     private final MessageService messageService;
     private final TCPClient tcpClient;
+    private final CallController callController;
     private final long currentUserId;
     private final Consumer<ServerEvent<String>> receivedListener = this::onMessageReceived;
     private final Consumer<ServerEvent<String>> readListener = this::onMessageRead;
@@ -51,9 +52,11 @@ public class MessageController implements AutoCloseable {
         this.messageService = messageService;
         this.tcpClient = tcpClient;
         this.currentUserId = currentUserId;
+        this.callController = new CallController(parent, tcpClient, currentUserId);
 
         view.setConversationSelectionListener(this::openConversation);
         view.setSendListener(this::sendMessage);
+        view.setCallListener(video -> callController.startOrEnd(view.getSelectedUserId(), video));
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_RECEIVED, receivedListener);
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_READ, readListener);
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_STATUS_UPDATED, statusListener);
@@ -268,6 +271,7 @@ public class MessageController implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+        callController.close();
 
         tcpClient.removeServerEventListener(
                 ServerEventType.MESSAGE_RECEIVED, receivedListener);

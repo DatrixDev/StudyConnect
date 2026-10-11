@@ -71,6 +71,7 @@ public class MessagesPanel extends JPanel {
     private final Map<String, MessageDTO> messages = new LinkedHashMap<>();
     private Consumer<ConversationDTO> selectionListener;
     private Consumer<String> sendListener;
+    private Consumer<Boolean> callListener;
     private IntConsumer unreadCountListener;
     private long selectedUserId;
 
@@ -92,6 +93,8 @@ public class MessagesPanel extends JPanel {
     public void setSendListener(Consumer<String> listener) {
         this.sendListener = listener;
     }
+
+    public void setCallListener(Consumer<Boolean> listener) { this.callListener = listener; }
 
     public void setUnreadCountListener(IntConsumer listener) {
         this.unreadCountListener = listener;
@@ -346,6 +349,14 @@ public class MessagesPanel extends JPanel {
         text.add(Box.createVerticalStrut(3));
         text.add(chatStatus);
         header.add(text, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 8));
+        actions.setOpaque(false);
+        JButton audio = new JButton("Gọi thoại");
+        JButton video = new JButton("Gọi video");
+        audio.addActionListener(e -> { if (callListener != null && selectedUserId > 0) callListener.accept(false); });
+        video.addActionListener(e -> { if (callListener != null && selectedUserId > 0) callListener.accept(true); });
+        actions.add(audio); actions.add(video);
+        header.add(actions, BorderLayout.EAST);
         return header;
     }
 
