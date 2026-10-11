@@ -8,5 +8,6 @@ public enum ServerEventType {
     MESSAGE_RECEIVED,
     MESSAGE_READ,
     MESSAGE_STATUS_UPDATED,
+    CALL_UPDATED,
     PEER_STATUS_CHANGED
 }
