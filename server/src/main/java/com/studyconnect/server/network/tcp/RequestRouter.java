@@ -11,6 +11,7 @@ import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.service.AuthService;
 import com.studyconnect.server.service.CommentService;
+import com.studyconnect.server.service.CallService;
 import com.studyconnect.server.service.MessageService;
 import com.studyconnect.server.service.PostService;
 
@@ -25,6 +26,7 @@ public class RequestRouter {
     private final PostService postService;
     private final CommentService commentService;
     private final MessageService messageService;
+    private final CallService callService = new CallService();
     private final SessionManager sessionManager;
     private final ClientConnectionManager connectionManager;
     private final UserDAO userDAO;
@@ -132,6 +134,10 @@ public class RequestRouter {
                         request,
                         sourceConnection
                 );
+                case REQUEST_CALL -> handleRequestCall(request, sourceConnection);
+                case ACCEPT_CALL -> handleDecisionCall(request, sourceConnection, "ACCEPT");
+                case REJECT_CALL -> handleDecisionCall(request, sourceConnection, "REJECT");
+                case END_CALL -> handleDecisionCall(request, sourceConnection, "END");
                 case SEND_MESSAGE -> handleSendMessage(request, sourceConnection);
                 case GET_MESSAGES, GET_MESSAGE_HISTORY -> handleGetMessages(request, sourceConnection);
                 case GET_CONVERSATIONS -> handleGetConversations(request, sourceConnection);
@@ -143,6 +149,8 @@ public class RequestRouter {
                                 + request.getAction()
                 );
             };
+        } catch (IllegalStateException exception) {
+            return Response.error(request.getRequestId(), StatusCode.CONFLICT, exception.getMessage());
         } catch (SecurityException exception) {
             return Response.error(
                     request.getRequestId(),
@@ -523,6 +531,46 @@ public class RequestRouter {
                 "Đã đánh dấu tin nhắn là đã đọc",
                 JsonUtils.toJson(receipt)
         );
+    }
+
+    private Response<String> handleRequestCall(Request<String> request, ClientHandler source)
+            throws SQLException {
+        long callerId = requireUserId(request, source);
+        requireData(request);
+        CallRequestDTO command = JsonUtils.fromJson(request.getData(), CallRequestDTO.class);
+        if (command == null || !connectionManager.getOnlineUserIds().contains(command.getCalleeId()))
+            return Response.error(request.getRequestId(), StatusCode.NOT_FOUND, "Người nhận hiện không trực tuyến");
+        CallDTO call = callService.invite(callerId, command.getCalleeId(), command.getType());
+        if (!notifyCall(call)) {
+            callService.cancelIfPresent(callerId, call.getCallId());
+            return Response.error(request.getRequestId(), StatusCode.NOT_FOUND, "Không gửi được lời mời gọi");
+        }
+        return Response.success(request.getRequestId(), "Đang gọi...", JsonUtils.toJson(call));
+    }
+
+    private Response<String> handleDecisionCall(Request<String> request, ClientHandler source, String decision) {
+        long userId = requireUserId(request, source);
+        requireData(request);
+        CallDecisionDTO command = JsonUtils.fromJson(request.getData(), CallDecisionDTO.class);
+        if (command == null || command.getCallId() == null || command.getCallId().isBlank())
+            throw new IllegalArgumentException("Thiếu mã cuộc gọi");
+        CallDTO call = switch (decision) {
+            case "ACCEPT" -> callService.accept(userId, command.getCallId());
+            case "REJECT" -> callService.reject(userId, command.getCallId());
+            case "END" -> callService.end(userId, command.getCallId());
+            default -> throw new IllegalArgumentException("Thao tác không hợp lệ");
+        };
+        notifyCall(call);
+        return Response.success(request.getRequestId(), "Đã cập nhật cuộc gọi", JsonUtils.toJson(call));
+    }
+
+    private boolean notifyCall(CallDTO call) {
+        ServerEvent<String> event = new ServerEvent<>(
+                ServerEventType.CALL_UPDATED, JsonUtils.toJson(call));
+        event.setTimestamp(System.currentTimeMillis());
+        boolean a = connectionManager.sendToUser(call.getCallerId(), event);
+        boolean b = connectionManager.sendToUser(call.getCalleeId(), event);
+        return a && b;
     }
 
     private void pushMessageStatus(long senderId, MessageDTO message) {
