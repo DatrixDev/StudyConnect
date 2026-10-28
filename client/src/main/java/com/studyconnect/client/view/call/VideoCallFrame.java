@@ -1,12 +1,12 @@
 package com.studyconnect.client.view.call;
 
-import com.formdev.flatlaf.FlatLightLaf;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.CallDTO;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
@@ -20,13 +20,16 @@ public class VideoCallFrame extends JFrame {
     private final Timer callTimer;
     private final Runnable onEnd;
 
-    private boolean micEnabled = true;
-    private boolean cameraEnabled = true;
-    private boolean sharing = false;
     private boolean callStarted = false;
     private boolean ending = false;
+    private ActionListener endCallListener;
 
     private long startTime;
+
+    private ControlButton micButton;
+    private ControlButton cameraButton;
+    private ControlButton shareButton;
+    private ControlButton endButton;
 
     public VideoCallFrame(CallDTO call, Runnable onEnd) {
         this.onEnd = onEnd;
@@ -43,7 +46,6 @@ public class VideoCallFrame extends JFrame {
         root.setBackground(MainTheme.BACKGROUND);
         root.setBorder(new EmptyBorder(24, 28, 24, 28));
 
-        // ===== HEADER =====
         JPanel header = new JPanel(new BorderLayout(18, 0));
         header.setOpaque(false);
 
@@ -98,7 +100,6 @@ public class VideoCallFrame extends JFrame {
         header.add(userInfo, BorderLayout.WEST);
         header.add(statusWrapper, BorderLayout.EAST);
 
-        // ===== KHUNG VIDEO CHÍNH =====
         MainTheme.RoundedPanel videoArea = new MainTheme.RoundedPanel(28);
         videoArea.setFill(Color.WHITE);
         videoArea.setLayout(new BorderLayout(0, 10));
@@ -133,7 +134,6 @@ public class VideoCallFrame extends JFrame {
         remoteCenter.add(remoteContent);
         videoArea.add(remoteCenter, BorderLayout.CENTER);
 
-        // ===== CAMERA CỦA MÌNH =====
         MainTheme.RoundedPanel localCamera = new MainTheme.RoundedPanel(22);
         localCamera.setFill(MainTheme.MINT);
         localCamera.setLayout(new GridBagLayout());
@@ -166,38 +166,16 @@ public class VideoCallFrame extends JFrame {
 
         videoArea.add(localWrapper, BorderLayout.SOUTH);
 
-        // ===== THANH ĐIỀU KHIỂN =====
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 32, 0));
         controls.setOpaque(false);
 
-        ControlButton micButton = new ControlButton(MainTheme.IconType.PHONE, "Tắt mic", MainTheme.NAVY);
+        micButton = new ControlButton(MainTheme.IconType.PHONE, "Tắt mic", MainTheme.NAVY);
 
-        ControlButton cameraButton = new ControlButton(MainTheme.IconType.VIDEO, "Tắt camera", MainTheme.NAVY);
+        cameraButton = new ControlButton(MainTheme.IconType.VIDEO, "Tắt camera", MainTheme.NAVY);
 
-        ControlButton shareButton = new ControlButton(MainTheme.IconType.SHARE, "Chia sẻ", MainTheme.NAVY);
+        shareButton = new ControlButton(MainTheme.IconType.SHARE, "Chia sẻ", MainTheme.NAVY);
 
-        ControlButton endButton = new ControlButton(MainTheme.IconType.PHONE, "Kết thúc", MainTheme.DANGER);
-
-        micButton.button.addActionListener(e -> {
-            micEnabled = !micEnabled;
-            micButton.setCaption(micEnabled ? "Tắt mic" : "Bật mic");
-            micButton.setButtonColor(micEnabled ? MainTheme.NAVY : MainTheme.DANGER);
-        });
-
-        cameraButton.button.addActionListener(e -> {
-            cameraEnabled = !cameraEnabled;
-            cameraButton.setCaption(cameraEnabled ? "Tắt camera" : "Bật camera");
-            cameraButton.setButtonColor(cameraEnabled ? MainTheme.NAVY : MainTheme.DANGER);
-            localVideoLabel.setText(cameraEnabled ? "Camera của bạn" : "Camera đã tắt");
-        });
-
-        shareButton.button.addActionListener(e -> {
-            sharing = !sharing;
-            shareButton.setCaption(sharing ? "Dừng chia sẻ" : "Chia sẻ");
-            shareButton.setButtonColor(sharing ? MainTheme.TEAL : MainTheme.NAVY);
-        });
-
-        endButton.button.addActionListener(e -> endCall());
+        endButton = new ControlButton(MainTheme.IconType.PHONE, "Kết thúc", MainTheme.DANGER);
 
         controls.add(micButton);
 
@@ -214,8 +192,8 @@ public class VideoCallFrame extends JFrame {
 
         setContentPane(root);
 
-        // ===== ĐỒNG HỒ CUỘC GỌI =====
         callTimer = new Timer(1000, e -> updateTimer());
+        endButton.button.addActionListener(e -> requestEndCall());
 
         if ("ACCEPTED".equalsIgnoreCase(call.getStatus())) {
             setCallStatus(video ? "Đang gọi video" : "Đang gọi thoại");
@@ -224,7 +202,7 @@ public class VideoCallFrame extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                endCall();
+                requestEndCall();
             }
 
             @Override
@@ -259,46 +237,85 @@ public class VideoCallFrame extends JFrame {
         timerLabel.setText(String.format("%02d:%02d:%02d", hours, minutes, secs));
     }
 
-    private void endCall() {
+    public void setMicListener(ActionListener listener) {
+        micButton.button.addActionListener(listener);
+    }
+
+    public void setCameraListener(ActionListener listener) {
+        cameraButton.button.addActionListener(listener);
+    }
+
+    public void setShareListener(ActionListener listener) {
+        shareButton.button.addActionListener(listener);
+    }
+
+    public void setEndCallListener(ActionListener listener) {
+        endCallListener = listener;
+    }
+
+    public void setMicEnabled(boolean enabled) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> setMicEnabled(enabled));
+            return;
+        }
+        micButton.setCaption(enabled ? "Tắt mic" : "Bật mic");
+        micButton.setButtonColor(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+    }
+
+    public void setCameraEnabled(boolean enabled) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> setCameraEnabled(enabled));
+            return;
+        }
+        cameraButton.setCaption(enabled ? "Tắt camera" : "Bật camera");
+        cameraButton.setButtonColor(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+        localVideoLabel.setText(enabled ? "Camera của bạn" : "Camera đã tắt");
+    }
+
+    public void setSharing(boolean sharing) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> setSharing(sharing));
+            return;
+        }
+        shareButton.setCaption(sharing ? "Dừng chia sẻ" : "Chia sẻ");
+        shareButton.setButtonColor(sharing ? MainTheme.TEAL : MainTheme.NAVY);
+    }
+
+    private void requestEndCall() {
         if (ending) return;
         ending = true;
         callTimer.stop();
-        onEnd.run();
+        if (endCallListener != null) {
+            endCallListener.actionPerformed(new java.awt.event.ActionEvent(
+                    endButton.button, java.awt.event.ActionEvent.ACTION_PERFORMED, "endCall"));
+        } else if (onEnd != null) {
+            onEnd.run();
+        }
     }
 
-    // ===== NÚT ĐIỀU KHIỂN =====
     private static class ControlButton extends JPanel {
 
         private final JButton button;
         private final JLabel caption;
-        private final MainTheme.IconType iconType;
-        private Color buttonColor;
 
         ControlButton(MainTheme.IconType icon, String text, Color color) {
-            this.iconType = icon;
-            this.buttonColor = color;
 
             setOpaque(false);
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 
-            button = new JButton(MainTheme.svgIcon(iconType, 27, Color.WHITE));
+            button = new JButton(MainTheme.svgIcon(icon, 27, Color.WHITE));
 
             button.putClientProperty("JButton.buttonType", "roundRect");
 
             button.putClientProperty("JComponent.arc", 999);
 
-            button.setBackground(buttonColor);
+            button.setBackground(color);
             button.setPreferredSize(new Dimension(70, 70));
             button.setMinimumSize(new Dimension(70, 70));
             button.setMaximumSize(new Dimension(70, 70));
             button.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-            button.setIcon(MainTheme.svgIcon(iconType, 27, Color.WHITE));
             button.setFocusPainted(false);
-            button.setPreferredSize(new Dimension(70, 70));
-            button.setMinimumSize(new Dimension(70, 70));
-            button.setMaximumSize(new Dimension(70, 70));
-            button.setAlignmentX(Component.CENTER_ALIGNMENT);
             button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
             caption = new JLabel(text);
@@ -316,24 +333,11 @@ public class VideoCallFrame extends JFrame {
         }
 
         void setButtonColor(Color color) {
-            buttonColor = color;
-            button.repaint();
+            button.setBackground(color);
         }
+
+
     }
 
-    // ===== CHẠY TEST GIAO DIỆN =====
-    public static void main(String[] args) {
-        FlatLightLaf.setup();
 
-        SwingUtilities.invokeLater(() -> {
-            CallDTO call = new CallDTO("TEST-001", 1L, 2L, "VIDEO", "ACCEPTED", System.currentTimeMillis());
-
-            final VideoCallFrame[] holder = new VideoCallFrame[1];
-
-            VideoCallFrame frame = new VideoCallFrame(call, () -> holder[0].dispose());
-
-            holder[0] = frame;
-            frame.setVisible(true);
-        });
-    }
 }
