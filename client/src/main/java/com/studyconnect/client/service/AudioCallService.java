@@ -4,6 +4,9 @@ package com.studyconnect.client.service;
 import javax.sound.sampled.*;
 import java.io.IOException;
 import java.net.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 public class AudioCallService implements AutoCloseable {
 
@@ -13,6 +16,7 @@ public class AudioCallService implements AutoCloseable {
     private DatagramSocket socket;
     private TargetDataLine microphone;
     private SourceDataLine speaker;
+
     private Thread senderThread;
     private Thread receiverThread;
 
@@ -20,15 +24,16 @@ public class AudioCallService implements AutoCloseable {
     private volatile boolean micEnabled = true;
 
     public synchronized void start(
-            int localPort,
-            String remoteIp,
-            int remotePort
+            String serverIp,
+            int serverPort,
+            String callId
     ) throws Exception {
         if (running) return;
 
-        InetAddress remoteAddress = InetAddress.getByName(remoteIp);
+        byte[] callIdBytes = uuidBytes(callId);
+        InetAddress serverAddress = InetAddress.getByName(serverIp);
 
-        socket = new DatagramSocket(localPort);
+        socket = new DatagramSocket();
 
         try {
             microphone = AudioSystem.getTargetDataLine(FORMAT);
@@ -43,30 +48,43 @@ public class AudioCallService implements AutoCloseable {
             running = true;
 
             senderThread = new Thread(() -> {
-                byte[] buffer = new byte[640];
+                byte[] audio = new byte[640];
+                byte[] packetData = new byte[36 + audio.length];
+
+                System.arraycopy(callIdBytes, 0, packetData, 0, 36);
 
                 while (running) {
-                    int length = microphone.read(buffer, 0, buffer.length);
+                    int length = microphone.read(
+                            audio, 0, audio.length
+                    );
 
-                    if (length > 0 && micEnabled) {
-                        try {
-                            socket.send(new DatagramPacket(
-                                    buffer,
-                                    length,
-                                    remoteAddress,
-                                    remotePort
-                            ));
-                        } catch (IOException e) {
-                            if (running) {
-                                System.err.println(e.getMessage());
-                            }
+                    if (length <= 0) continue;
+
+                    if (!micEnabled) {
+                        java.util.Arrays.fill(audio, 0, length, (byte) 0);
+                    }
+
+                    System.arraycopy(
+                            audio, 0, packetData, 36, length
+                    );
+
+                    try {
+                        socket.send(new DatagramPacket(
+                                packetData,
+                                36 + length,
+                                serverAddress,
+                                serverPort
+                        ));
+                    } catch (IOException e) {
+                        if (running) {
+                            System.err.println(e.getMessage());
                         }
                     }
                 }
             }, "audio-sender");
 
             receiverThread = new Thread(() -> {
-                byte[] buffer = new byte[2048];
+                byte[] buffer = new byte[4096];
 
                 while (running) {
                     try {
@@ -75,14 +93,29 @@ public class AudioCallService implements AutoCloseable {
 
                         socket.receive(packet);
 
-                        if (packet.getAddress().equals(remoteAddress)
-                                && packet.getPort() == remotePort) {
-                            speaker.write(
-                                    packet.getData(),
-                                    packet.getOffset(),
-                                    packet.getLength()
-                            );
+                        if (!packet.getAddress().equals(serverAddress)
+                                || packet.getPort() != serverPort
+                                || packet.getLength() <= 36) {
+                            continue;
                         }
+
+                        boolean matchingCall = true;
+
+                        for (int i = 0; i < 36; i++) {
+                            if (buffer[packet.getOffset() + i] != callIdBytes[i]) {
+                                matchingCall = false;
+                                break;
+                            }
+                        }
+
+                        if (!matchingCall) continue;
+
+                        speaker.write(
+                                buffer,
+                                packet.getOffset() + 36,
+                                packet.getLength() - 36
+                        );
+
                     } catch (IOException e) {
                         if (running) {
                             System.err.println(e.getMessage());
@@ -103,6 +136,12 @@ public class AudioCallService implements AutoCloseable {
         }
     }
 
+    private byte[] uuidBytes(String callId) {
+        UUID uuid = UUID.fromString(callId);
+        return uuid.toString()
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
     public void setMicEnabled(boolean enabled) {
         micEnabled = enabled;
     }
@@ -112,10 +151,12 @@ public class AudioCallService implements AutoCloseable {
         running = false;
 
         if (socket != null) socket.close();
+
         if (microphone != null) {
             microphone.stop();
             microphone.close();
         }
+
         if (speaker != null) {
             speaker.stop();
             speaker.close();
