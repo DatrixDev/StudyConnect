@@ -12,6 +12,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.server.network.udp.AudioRelayServer;
 
 public class TCPServer {
     private final int port;
@@ -19,6 +20,7 @@ public class TCPServer {
     private final ExecutorService clientPool;
     private final ClientConnectionManager connectionManager;
     private final RequestRouter requestRouter;
+    private final AudioRelayServer audioRelayServer;
     private final AtomicBoolean stopped =
             new AtomicBoolean(false);
 
@@ -34,8 +36,17 @@ public class TCPServer {
         this.clientPool = Executors.newCachedThreadPool();
         this.connectionManager =
                 new ClientConnectionManager();
+
+        try {
+            this.audioRelayServer = new AudioRelayServer(50000);
+
+        } catch (SocketException e) {
+            throw new IllegalStateException(
+                    "Không thể mở UDP cổng 50000"
+            );
+        }
         this.requestRouter =
-                new RequestRouter(connectionManager, this::notifyPostCreated);
+                new RequestRouter(connectionManager, this::notifyPostCreated,audioRelayServer);
     }
 
     public TCPServer(int port) {
@@ -57,9 +68,11 @@ public class TCPServer {
 
         try {
             serverSocket = new ServerSocket(port);
+            audioRelayServer.start();
             running = true;
             log("================================");
             log("Server đang chạy tại cổng " + port);
+            log("UDP Audio Relay đang chạy tại cổng 50000");
             log("Server đang chờ client...");
             log("================================");
             notifyStatusChanged(true);
@@ -130,6 +143,7 @@ public class TCPServer {
         }
 
         running = false;
+        audioRelayServer.close();
         closeServerSocket();
         connectionManager.closeAll();
         clientPool.shutdownNow();

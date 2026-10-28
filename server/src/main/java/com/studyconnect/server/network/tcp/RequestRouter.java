@@ -10,6 +10,7 @@ import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.network.session.SessionManager;
+import com.studyconnect.server.network.udp.AudioRelayServer;
 import com.studyconnect.server.service.*;
 
 import java.sql.SQLException;
@@ -24,6 +25,7 @@ public class RequestRouter {
     private final CommentService commentService;
     private final MessageService messageService;
     private final CallService callService;
+    private final AudioRelayServer audioRelayServer;
 
     private final SessionManager sessionManager;
     private final ClientConnectionManager connectionManager;
@@ -31,15 +33,11 @@ public class RequestRouter {
     private final Consumer<PostDTO> postCreatedListener;
 
 
-    public RequestRouter(
-            ClientConnectionManager connectionManager
-    ) {
-        this(connectionManager, null);
-    }
 
     public RequestRouter(
             ClientConnectionManager connectionManager,
-            Consumer<PostDTO> postCreatedListener
+            Consumer<PostDTO> postCreatedListener,
+            AudioRelayServer audioRelayServer
     ) {
         this.authService = new AuthService();
         this.postService = new PostService();
@@ -50,6 +48,9 @@ public class RequestRouter {
         this.connectionManager = Objects.requireNonNull(
                 connectionManager,
                 "connectionManager"
+        );
+        this.audioRelayServer = Objects.requireNonNull(
+                audioRelayServer,"audioRelayServer"
         );
         this.callService = new CallService(this.connectionManager);
         this.postCreatedListener = postCreatedListener;
@@ -619,6 +620,12 @@ public class RequestRouter {
                     "Thao tác cuộc gọi không hợp lệ"
             );
         };
+        if("ACCEPT".equals(decision)){
+            audioRelayServer.registerCall(call.getCallId());
+        }
+        else {
+            audioRelayServer.removeCall(call.getCallId());
+        }
         pushCallUpdate(call,true);
         String message = switch (decision){
             case "ACCEPT" -> "Đã chấp nhận cuộc gọi";

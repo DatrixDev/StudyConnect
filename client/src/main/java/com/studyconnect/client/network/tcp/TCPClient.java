@@ -57,7 +57,9 @@ public class TCPClient implements AutoCloseable {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
     }
-
+    public String getServerHost() {
+        return serverHost;
+    }
     public void connect() throws IOException {
         synchronized (lifecycleLock) {
             if (isConnected()) {

@@ -2,6 +2,7 @@
 package com.studyconnect.client.controller;
 
 import com.studyconnect.client.network.tcp.TCPClient;
+import com.studyconnect.client.service.AudioCallService;
 import com.studyconnect.client.service.CallService;
 import com.studyconnect.client.view.call.IncomingCallDialog;
 import com.studyconnect.client.view.call.VideoCallFrame;
@@ -27,6 +28,7 @@ public class CallController implements AutoCloseable {
     private CallDTO activeCall;
     private IncomingCallDialog incomingDialog;
     private VideoCallFrame callFrame;
+    private AudioCallService audioCallService;
     private boolean closed;
 
     private boolean micEnabled = true;
@@ -176,7 +178,22 @@ public class CallController implements AutoCloseable {
                 activeCall = call;
                 closeIncomingDialog();
                 showCallWindow(call);
-
+                if(audioCallService == null) {
+                    audioCallService = new AudioCallService();
+                    AudioCallService audio = audioCallService;
+                    new Thread(() -> {
+                        try{
+                            audio.start(
+                                    tcpClient.getServerHost(), 50000,call.getCallId()
+                            );
+                            audio.setMicEnabled(micEnabled);
+                        } catch (Exception e) {
+                            SwingUtilities.invokeLater(() ->
+                                    showError("Không thể bật âm thanh: " + e.getMessage())
+                            );
+                        }
+                    }, "audio-call-start").start();
+                }
                 callFrame.setCallStatus(
                         "VIDEO".equalsIgnoreCase(call.getType())
                                 ? "Đang gọi video"
@@ -189,6 +206,7 @@ public class CallController implements AutoCloseable {
                     return;
                 }
 
+                stopAudio();
                 closeIncomingDialog();
                 closeCallWindow();
                 activeCall = null;
@@ -217,6 +235,9 @@ public class CallController implements AutoCloseable {
     private void toggleMic() {
         micEnabled = !micEnabled;
         callFrame.setMicEnabled(micEnabled);
+        if(audioCallService != null) {
+            audioCallService.setMicEnabled(micEnabled);
+        }
     }
 
     private void toggleCamera() {
@@ -268,7 +289,14 @@ public class CallController implements AutoCloseable {
                 JOptionPane.ERROR_MESSAGE
         );
     }
+    private void stopAudio() {
+        AudioCallService audio = audioCallService;
+        audioCallService = null;
 
+        if (audio != null) {
+            new Thread(audio::close, "audio-call-stop").start();
+        }
+    }
     @Override
     public void close() {
         if (closed) return;
