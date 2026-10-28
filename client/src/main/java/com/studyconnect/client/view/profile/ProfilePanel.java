@@ -27,10 +27,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-/**
- * Trang hồ sơ của người dùng đang đăng nhập.
- * Dữ liệu bài viết được MainFrame chuyển vào từ luồng GET_POSTS/Server Push hiện có.
- */
+
 public class ProfilePanel extends JPanel {
     private static final Color SOFT_BACKGROUND = new Color(245, 251, 250);
     private static final Color CHIP_BACKGROUND = new Color(232, 247, 244);
