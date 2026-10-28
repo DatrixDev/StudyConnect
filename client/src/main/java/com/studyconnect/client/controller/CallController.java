@@ -28,6 +28,12 @@ public class CallController implements AutoCloseable {
     private IncomingCallDialog incomingDialog;
     private VideoCallFrame callFrame;
     private boolean closed;
+
+    private boolean micEnabled = true;
+    private boolean cameraEnabled = true;
+    private boolean sharing = false;
+
+
     public CallController(
             Window parent,
             CallService service,
@@ -166,12 +172,16 @@ public class CallController implements AutoCloseable {
                     showCallWindow(call);
                 }
             }
-
             case "ACCEPTED" -> {
                 activeCall = call;
                 closeIncomingDialog();
                 showCallWindow(call);
-                callFrame.setCallStatus("Đang kết nối");
+
+                callFrame.setCallStatus(
+                        "VIDEO".equalsIgnoreCase(call.getType())
+                                ? "Đang gọi video"
+                                : "Đang gọi thoại"
+                );
             }
 
             case "REJECTED", "ENDED" -> {
@@ -204,9 +214,35 @@ public class CallController implements AutoCloseable {
         incomingDialog.setVisible(true);
     }
 
+    private void toggleMic() {
+        micEnabled = !micEnabled;
+        callFrame.setMicEnabled(micEnabled);
+    }
+
+    private void toggleCamera() {
+        cameraEnabled = !cameraEnabled;
+        callFrame.setCameraEnabled(cameraEnabled);
+    }
+
+    private void toggleShare() {
+        sharing = !sharing;
+        callFrame.setSharing(sharing);
+    }
+
     private void showCallWindow(CallDTO call) {
-        if (callFrame != null && callFrame.isDisplayable()) {return;}
-        callFrame = new VideoCallFrame(call, () -> endCall(call.getCallId()));
+        if (callFrame != null && callFrame.isDisplayable()) {
+            return;
+        }
+
+        callFrame = new VideoCallFrame(
+                call,
+                () -> endCall(call.getCallId())
+        );
+
+        callFrame.setMicListener(e -> toggleMic());
+        callFrame.setCameraListener(e -> toggleCamera());
+        callFrame.setShareListener(e -> toggleShare());
+
         callFrame.setVisible(true);
     }
 

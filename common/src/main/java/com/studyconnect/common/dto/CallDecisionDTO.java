@@ -4,7 +4,6 @@ public class CallDecisionDTO {
     private String callId;
     public CallDecisionDTO() {
 
-
     }
     public CallDecisionDTO(String callId) {
         this.callId = callId;
