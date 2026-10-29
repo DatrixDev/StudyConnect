@@ -14,6 +14,10 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JPopupMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JFileChooser;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -30,6 +34,8 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FlowLayout;
+import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -346,6 +352,21 @@ public class MessagesPanel extends JPanel {
         text.add(Box.createVerticalStrut(3));
         text.add(chatStatus);
         header.add(text, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
+        actions.add(iconButton("☎", "Gọi thoại", () -> previewOnly("Gọi thoại")));
+        actions.add(iconButton("▣", "Gọi video", () -> previewOnly("Gọi video")));
+        actions.add(iconButton("⌕", "Tìm trong cuộc trò chuyện", () -> previewOnly("Tìm tin nhắn")));
+        JButton more = iconButton("⋯", "Tùy chọn", () -> {});
+        JPopupMenu menu = new JPopupMenu();
+        for (String option : new String[]{"Thông tin cuộc trò chuyện", "Xóa cuộc trò chuyện", "Chặn người dùng"}) {
+            JMenuItem item = new JMenuItem(option);
+            item.addActionListener(e -> previewOnly(option));
+            menu.add(item);
+        }
+        more.addActionListener(e -> menu.show(more, 0, more.getHeight()));
+        actions.add(more);
+        header.add(actions, BorderLayout.EAST);
         return header;
     }
 
@@ -368,11 +389,55 @@ public class MessagesPanel extends JPanel {
         composerScroll.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
                 new EmptyBorder(1, 1, 1, 1)));
-        footer.add(composerScroll, BorderLayout.CENTER);
+        JPanel editor = new JPanel(new BorderLayout(0, 5));
+        editor.setOpaque(false);
+        editor.add(composerScroll, BorderLayout.CENTER);
+        JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        tools.setOpaque(false);
+        tools.add(iconButton("+", "Gửi tệp", () -> {
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                previewOnly("Gửi tệp: " + chooser.getSelectedFile().getName());
+            }
+        }));
+        tools.add(iconButton("🎙", "Gửi tin nhắn thoại", () -> previewOnly("Ghi âm giọng nói")));
+        JButton emoji = iconButton("☺", "Emoji", () -> {});
+        JPopupMenu emojiMenu = new JPopupMenu();
+        for (String symbol : new String[]{"😀", "😂", "❤️", "👍", "😍", "😢", "🎉", "🙏"}) {
+            JMenuItem item = new JMenuItem(symbol);
+            item.addActionListener(e -> composer.insert(symbol, composer.getCaretPosition()));
+            emojiMenu.add(item);
+        }
+        emoji.addActionListener(e -> emojiMenu.show(emoji, 0, -emojiMenu.getPreferredSize().height));
+        tools.add(emoji);
+        tools.add(iconButton("▧", "Nhãn dán", () -> previewOnly("Nhãn dán")));
+        editor.add(tools, BorderLayout.SOUTH);
+        footer.add(editor, BorderLayout.CENTER);
         sendButton.setPreferredSize(new Dimension(46, 46));
         sendButton.addActionListener(event -> submit());
         footer.add(sendButton, BorderLayout.EAST);
         return footer;
+    }
+
+    private JButton iconButton(String symbol, String tooltip, Runnable action) {
+        JButton button = new JButton(symbol);
+        button.setFont(MainTheme.font(Font.PLAIN, 20));
+        button.setForeground(MainTheme.NAVY);
+        button.setOpaque(false);
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setBorder(new EmptyBorder(5, 9, 5, 9));
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setToolTipText(tooltip);
+        button.getAccessibleContext().setAccessibleName(tooltip);
+        button.addActionListener(e -> action.run());
+        return button;
+    }
+
+    private void previewOnly(String feature) {
+        JOptionPane.showMessageDialog(this,
+                feature + " sẽ được kết nối ở bước tiếp theo.",
+                "StudyConnect", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private JButton createSendButton() {
