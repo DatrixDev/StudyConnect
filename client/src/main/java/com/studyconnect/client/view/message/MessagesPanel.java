@@ -7,32 +7,12 @@ import com.studyconnect.common.dto.MessageDTO;
 import com.studyconnect.common.dto.MessageStatus;
 import com.studyconnect.common.dto.UserDTO;
 
-import javax.swing.AbstractAction;
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
-import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.DefaultEditorKit;
-import java.awt.BorderLayout;
-import java.awt.CardLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -73,6 +53,21 @@ public class MessagesPanel extends JPanel {
     private Consumer<String> sendListener;
     private IntConsumer unreadCountListener;
     private long selectedUserId;
+
+
+    private JButton audioButton;
+    private JButton videoButton;
+    private JButton searchButton;
+    private JButton moreButton;
+
+    private JMenuItem infoItem;
+    private JMenuItem deleteItem;
+    private JMenuItem blockItem;
+
+    private JButton fileButton;
+    private JButton voiceButton;
+    private JButton emojiButton;
+    private JButton stickerButton;
 
     public MessagesPanel(long currentUserId) {
         if (currentUserId <= 0) throw new IllegalArgumentException("User ID không hợp lệ");
@@ -318,6 +313,7 @@ public class MessagesPanel extends JPanel {
         messageScroll.getViewport().setBackground(Color.WHITE);
         chatContent.add(messageScroll, BorderLayout.CENTER);
         chatContent.add(createComposer(), BorderLayout.SOUTH);
+
         chatDeck.add(chatContent, "chat");
         chatLayout.show(chatDeck, "empty");
         wrapper.add(chatDeck, BorderLayout.CENTER);
@@ -346,6 +342,36 @@ public class MessagesPanel extends JPanel {
         text.add(Box.createVerticalStrut(3));
         text.add(chatStatus);
         header.add(text, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));
+        actions.setOpaque(false);
+
+        audioButton = createButton("☎", "Gọi thoại");
+        videoButton = createButton("▣", "Gọi video");
+        searchButton = createButton("⌕", "Tìm tin nhắn");
+        moreButton = createButton("⋯", "Tùy chọn");
+        actions.add(audioButton);
+        actions.add(videoButton);
+        actions.add(searchButton);
+        actions.add(moreButton);
+
+        header.add(actions, BorderLayout.EAST);
+
+
+        JPopupMenu moreMenu = new JPopupMenu();
+
+        infoItem = new JMenuItem("Thông tin cuộc trò chuyện");
+        deleteItem = new JMenuItem("Xóa cuộc trò chuyện");
+        blockItem = new JMenuItem("Chặn người dùng");
+
+        moreMenu.add(infoItem);
+        moreMenu.add(deleteItem);
+        moreMenu.add(blockItem);
+
+        moreButton.addActionListener(e ->
+                moreMenu.show(moreButton, 0, moreButton.getHeight())
+        );
+
         return header;
     }
 
@@ -368,7 +394,25 @@ public class MessagesPanel extends JPanel {
         composerScroll.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
                 new EmptyBorder(1, 1, 1, 1)));
-        footer.add(composerScroll, BorderLayout.CENTER);
+        JPanel editor = new JPanel(new BorderLayout(0, 5));
+        editor.setOpaque(false);
+        editor.add(composerScroll, BorderLayout.CENTER);
+
+        JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        tools.setOpaque(false);
+
+        fileButton = createButton("+", "Gửi tệp");
+        voiceButton = createButton("🎙", "Ghi âm");
+        emojiButton = createButton("☺", "Emoji");
+        stickerButton = createButton("▧", "Nhãn dán");
+
+        tools.add(fileButton);
+        tools.add(voiceButton);
+        tools.add(emojiButton);
+        tools.add(stickerButton);
+
+        editor.add(tools, BorderLayout.SOUTH);
+        footer.add(editor, BorderLayout.CENTER);
         sendButton.setPreferredSize(new Dimension(46, 46));
         sendButton.addActionListener(event -> submit());
         footer.add(sendButton, BorderLayout.EAST);
@@ -499,6 +543,20 @@ public class MessagesPanel extends JPanel {
         refresh(avatarHost);
     }
 
+
+    public JButton createButton(String icon,String tooltip) {
+        JButton button = new JButton(icon);
+        button.setFont(MainTheme.font(Font.PLAIN,20));
+        button.setForeground(MainTheme.NAVY);
+        button.setPreferredSize(new Dimension(40,40));
+
+        button.setBorder(BorderFactory.createEmptyBorder(5,5,5,5));
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setToolTipText(tooltip);
+        return button;
+    }
     private boolean isNearBottom() {
         var bar = messageScroll.getVerticalScrollBar();
         return bar.getMaximum() - (bar.getValue() + bar.getVisibleAmount()) <= 90;
@@ -579,4 +637,61 @@ public class MessagesPanel extends JPanel {
     private String safe(String value) {
         return value == null ? "" : value;
     }
+
+    public void setAudioCallListener(Runnable listener) {
+        audioButton.addActionListener(e->listener.run());
+
+    }
+
+    public void setVideoCallListener(Runnable listener) {
+        videoButton.addActionListener(e->listener.run());
+    }
+    public void setMessageSearchListener(Runnable listener) {
+        searchButton.addActionListener(e -> listener.run());
+    }
+
+    public void setFileListener(Runnable listener) {
+        fileButton.addActionListener(e -> listener.run());
+    }
+
+    public void setVoiceListener(Runnable listener) {
+        voiceButton.addActionListener(e -> listener.run());
+    }
+
+    public void setEmojiListener(Runnable listener) {
+        emojiButton.addActionListener(e -> listener.run());
+    }
+
+    public void setStickerListener(Runnable listener) {
+        stickerButton.addActionListener(e -> listener.run());
+    }
+
+    public void setInfoListener(Runnable listener) {
+        infoItem.addActionListener(e -> listener.run());
+    }
+
+    public void setDeleteListener(Runnable listener) {
+        deleteItem.addActionListener(e -> listener.run());
+    }
+
+    public void setBlockListener(Runnable listener) {
+        blockItem.addActionListener(e -> listener.run());
+    }
+
+
+
+    public void setCallButtonsEnabled(boolean enabled) {
+        audioButton.setEnabled(enabled);
+        videoButton.setEnabled(enabled);
+    }
+
+    public void setFileButtonEnabled(boolean enabled) {
+        fileButton.setEnabled(enabled);
+    }
+
+    public void setVoiceButtonEnabled(boolean enabled) {
+        voiceButton.setEnabled(enabled);
+    }
 }
+
+

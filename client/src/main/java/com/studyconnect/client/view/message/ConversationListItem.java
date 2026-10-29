@@ -2,6 +2,7 @@ package com.studyconnect.client.view.message;
 
 import com.studyconnect.client.view.component.AvatarView;
 import com.studyconnect.client.view.component.MainTheme;
+import com.studyconnect.client.view.component.NotificationBadge;
 import com.studyconnect.common.dto.ConversationDTO;
 import com.studyconnect.common.dto.MessageDTO;
 
@@ -72,12 +73,8 @@ public class ConversationListItem extends JPanel {
         right.add(time);
         right.add(Box.createVerticalStrut(7));
         if (conversation.getUnreadCount() > 0) {
-            JLabel badge = new JLabel(String.valueOf(conversation.getUnreadCount()));
-            badge.setOpaque(true);
-            badge.setBackground(MainTheme.DANGER);
-            badge.setForeground(Color.WHITE);
-            badge.setFont(MainTheme.font(Font.BOLD, 11));
-            badge.setBorder(BorderFactory.createEmptyBorder(3, 7, 3, 7));
+            NotificationBadge badge =
+                    new NotificationBadge(conversation.getUnreadCount());
             badge.setAlignmentX(Component.RIGHT_ALIGNMENT);
             right.add(badge);
         }

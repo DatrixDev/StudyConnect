@@ -301,6 +301,7 @@ public class CallController implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+        stopAudio();
         tcpClient.removeServerEventListener(ServerEventType.CALL_UPDATED, callListener);
         closeIncomingDialog();
         closeCallWindow();

@@ -67,12 +67,7 @@ public class SidebarMenuButton extends JButton {
         if (badge != null && !badge.isBlank()) {
             int diameter = 24;
             int x = getWidth() - 35;
-            g.setColor(MainTheme.DANGER);
-            g.fillOval(x, 16, diameter, diameter);
-            g.setFont(MainTheme.font(Font.BOLD, 12));
-            g.setColor(Color.WHITE);
-            FontMetrics metrics = g.getFontMetrics();
-            g.drawString(badge, x + (diameter - metrics.stringWidth(badge)) / 2, 32);
+            NotificationBadge.drawBadge(g, badge, x, 16, diameter);
         }
         g.dispose();
     }
