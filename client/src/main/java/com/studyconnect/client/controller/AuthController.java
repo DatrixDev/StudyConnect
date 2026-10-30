@@ -3,10 +3,7 @@ package com.studyconnect.client.controller;
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.client.network.file.FileTransferClient;
 import com.studyconnect.client.network.tcp.TCPClient;
-import com.studyconnect.client.service.AuthService;
-import com.studyconnect.client.service.CommentService;
-import com.studyconnect.client.service.MessageService;
-import com.studyconnect.client.service.PostService;
+import com.studyconnect.client.service.*;
 import com.studyconnect.client.view.auth.LoginFrame;
 import com.studyconnect.client.view.auth.RegisterFrame;
 import com.studyconnect.client.view.main.MainFrame;
@@ -358,6 +355,27 @@ public class AuthController {
                 tcpClient,
                 currentUser.getId()
         );
+
+        CallService callService = new CallService(
+                tcpClient,CurrentUser.getToken()
+        );
+
+        CallController callController  = new CallController(
+                mainFrame,callService,tcpClient,currentUser.getId()
+        );
+
+        messageController.setCallController(callController);
+        mainFrame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                callController.close();
+            }
+
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                callController.close();
+            }
+        });
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
         mainFrame.setMessagesPanel(messagesPanel);
         mainFrame.setMessagesPageListener(messageController::loadConversations);

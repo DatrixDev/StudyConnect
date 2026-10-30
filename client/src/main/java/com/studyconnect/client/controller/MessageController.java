@@ -36,6 +36,8 @@ public class MessageController implements AutoCloseable {
     private final Consumer<ServerEvent<String>> onlineListener = this::onOnlineUsersChanged;
     private volatile boolean closed;
 
+    private CallController callController;
+
     public MessageController(
             MainFrame parent,
             MessagesPanel view,
@@ -63,7 +65,23 @@ public class MessageController implements AutoCloseable {
             @Override public void windowClosing(WindowEvent event) { close(); }
         });
     }
+    public void setCallController(CallController callController) {
+        this.callController  = callController;
 
+        view.setAudioCallListener(() -> {
+            long receiverId = view.getSelectedUserId();
+
+            if(receiverId > 0) {
+                callController.startAudioCall(receiverId);
+            }
+        });
+
+        view.setVideoCallListener(() -> {
+            long receiverId = view.getSelectedUserId();
+            if(receiverId> 0) {
+                callController.startVideoCall(receiverId);            }
+        });
+    }
 
     public void loadConversations() {
         if (closed) return;
