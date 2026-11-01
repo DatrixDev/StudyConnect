@@ -8,6 +8,7 @@ import com.studyconnect.server.model.dto.AdminUserDTO;
 import com.studyconnect.server.model.dto.ConnectedClientDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
 import com.studyconnect.server.network.file.FileTransferServer;
+import com.studyconnect.server.network.http.InternalAiHttpServer;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.tcp.ClientConnectionManager;
 import com.studyconnect.server.network.tcp.TCPServer;
@@ -16,6 +17,7 @@ import com.studyconnect.server.view.ServerFrame;
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -43,7 +45,7 @@ public class ServerController implements ServerEventListener {
     private Thread serverThread;
     private FileTransferServer fileTransferServer;
     private Thread fileTransferThread;
-
+    private InternalAiHttpServer aiHttpServer;
     public ServerController(ServerFrame view) {
         if (view == null) throw new IllegalArgumentException("ServerFrame không được null");
         this.view = view;
@@ -111,10 +113,24 @@ public class ServerController implements ServerEventListener {
         view.appendLog("Đang khởi động File Server tại cổng " + filePort);
         serverThread.start();
         fileTransferThread.start();
+        try{
+            aiHttpServer = new InternalAiHttpServer();
+            aiHttpServer.start();
+            view.appendLog("AI HTTP Server đang chạy tại cổng 8081");
+        } catch (IOException e) {
+            aiHttpServer = null;
+            view.appendLog("Không thể khởi động AI HTTP Server: "
+                    + e.getMessage());
+        }
         refreshDashboard();
     }
 
     private void stopServer() {
+        if(aiHttpServer !=null) {
+            aiHttpServer.stop();
+            aiHttpServer=null;
+
+        }
         TCPServer currentServer = server;
         server = null;
         if (currentServer != null) currentServer.stop();
