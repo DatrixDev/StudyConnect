@@ -312,4 +312,32 @@ public class PostAttachmentDAO {
             }
         }
     }
+
+    public boolean isVisibleDocument(long attachmentId) throws SQLException{
+
+        if(attachmentId<=0) {
+            return false;
+        }
+
+        String sql = """
+                    SELECT 1
+            FROM post_attachments pa
+            INNER JOIN posts p ON p.id = pa.post_id
+            WHERE pa.id = ?
+              AND pa.status = 'ACTIVE'
+              AND pa.attachment_type = 'DOCUMENT'
+              AND LOWER(pa.original_name) LIKE '%.pdf'
+              AND p.status = 'VISIBLE'
+            LIMIT 1
+            """;
+    try (
+            Connection connection = DatabaseConnection.getConnection();
+            PreparedStatement statement = connection.prepareStatement(sql)
+            ) {
+        statement.setLong(1,attachmentId);
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next();
+        }
+    }
+    }
 }
