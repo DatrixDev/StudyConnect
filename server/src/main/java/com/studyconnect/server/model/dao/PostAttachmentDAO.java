@@ -3,6 +3,7 @@ package com.studyconnect.server.model.dao;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.server.model.database.DatabaseConnection;
 
+import javax.xml.crypto.Data;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -281,6 +282,33 @@ public class PostAttachmentDAO {
                     return Optional.empty();
                 }
                 return Optional.of(storagePath);
+            }
+        }
+    }
+
+    public boolean canUserAccessAttachment(long attachmentId,long userId) throws SQLException{
+        if(attachmentId <=0 || userId <=0) {
+            return false;
+        }
+
+        String sql = """
+                    SELECT 1 
+                    FROM post_attachments pa 
+                    INNER JOIN posts p ON p.id = pa.post_id
+                    WHERE pa.id = ? 
+                       AND pa.status = 'ACTIVE'
+                       AND p.status = 'VISIBLE'
+                    LIMIT 1
+                """;
+
+        try(
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ) {
+            statement.setLong(1,attachmentId);
+
+            try(ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
             }
         }
     }

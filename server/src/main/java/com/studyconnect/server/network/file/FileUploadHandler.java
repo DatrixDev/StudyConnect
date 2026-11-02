@@ -404,6 +404,12 @@ public class FileUploadHandler implements Runnable {
             );
         }
 
+        if(!attachmentDAO.canUserAccessAttachment(attachmentId,userId)) {
+            throw new SecurityException(
+                    "Bạn không có quyền truy cập tài liệu này"
+            );
+        }
+
         String storagePath = attachmentDAO
                 .findActiveStoragePath(attachmentId)
                 .orElseThrow(() -> new IllegalArgumentException(
