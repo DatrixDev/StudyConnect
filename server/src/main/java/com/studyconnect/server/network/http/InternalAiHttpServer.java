@@ -1,5 +1,6 @@
 package com.studyconnect.server.network.http;
 
+import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.sun.net.httpserver.HttpServer;
 
@@ -105,7 +106,46 @@ public class InternalAiHttpServer {
 
                 String path = exchange.getRequestURI().getPath();
                 String prefix = "/internal/ai/attachments/";
+                if(path.startsWith(prefix) && path.endsWith("/metadata")) {
+                    String idText = path.substring(
+                            prefix.length(),
+                            path.length()  - "/metadata".length()
+                    );
+
+                    long id;
+                    try {
+                        id = Long.parseLong(idText);
+                        if(id<=0) {
+                            exchange.sendResponseHeaders(400,-1);
+                            return;
+                        }
+                    }
+                    catch (NumberFormatException e){
+                        exchange.sendResponseHeaders(400,-1);
+                        return;
+                    }
+                    var metadata = new PostAttachmentDAO().findAiDocumentMetadata(id);
+
+                    if(metadata.isEmpty()) {
+                        exchange.sendResponseHeaders(404,-1);
+                        return;
+                    }
+                    var doc = metadata.get();
+
+                    String json = JsonUtils.toJson(doc);
+                    byte[] response = json.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set(
+                            "Content-Type", "application/json; charset=UTF-8"
+                    );
+                    exchange.sendResponseHeaders(200,response.length);
+                    try(OutputStream outputStream = exchange.getResponseBody()) {
+                        outputStream.write(response);
+                    }
+                    return;
+                }
                 String suffix = "/content";
+
+
 
                 if(!path.startsWith(prefix) || !path.endsWith(suffix)) {
                     exchange.sendResponseHeaders(404,-1);
@@ -184,6 +224,7 @@ public class InternalAiHttpServer {
                 exchange.close();
             }
         });
+
         server.start();
         System.out.println("AI HTTP Server đang chạy tại cổng 8081");
     }
