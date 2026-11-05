@@ -1,7 +1,10 @@
 package com.studyconnect.server.network.http;
 
+import com.google.gson.JsonSyntaxException;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
+import com.studyconnect.server.network.session.SessionManager;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.File;
@@ -17,6 +20,11 @@ import java.sql.SQLException;
 
 public class InternalAiHttpServer {
     private HttpServer server;
+    private record RagAuthorizeRequest(String sessionToken) {}
+    private record RagAuthorizeResponse(
+            boolean authorized,
+            long userId
+    ){}
     public synchronized void start() throws IOException{
         if(server != null) {
             return;
@@ -224,9 +232,103 @@ public class InternalAiHttpServer {
                 exchange.close();
             }
         });
+        server.createContext("/internal/ai/rag/authorize",exchange -> {
+            try {
+                if(!"POST".equals(exchange.getRequestMethod())) {
+                    exchange.sendResponseHeaders(405,-1);
+                    return;
+                }
 
+                String providedSecret = exchange.getRequestHeaders().getFirst("X-StudyConnect-Internal-Secret");
+                boolean internalAuthorized = providedSecret != null && MessageDigest.isEqual(
+                        internalSecret.getBytes(StandardCharsets.UTF_8),
+                        providedSecret.getBytes(StandardCharsets.UTF_8)
+                );
+
+                if(!internalAuthorized) {
+                    exchange.sendResponseHeaders(403,-1);
+                    return;
+                }
+                String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
+
+                if(contentLength!=null) {
+                    try{
+                        long length = Long.parseLong(contentLength);
+                        if(length>4096) {
+                            exchange.sendResponseHeaders(413,-1);
+                            return;
+                        }
+                    }
+                    catch (NumberFormatException e) {
+                        exchange.sendResponseHeaders(400,-1);
+                        return;
+                    }
+                }
+
+                byte[] bodyBytes = exchange.getRequestBody().readNBytes(4097);
+
+                if(bodyBytes.length>4096) {
+                    exchange.sendResponseHeaders(413,-1);
+                    return;
+                }
+                RagAuthorizeRequest request;
+
+                try{
+                    request = JsonUtils.fromJson(
+                            new String(bodyBytes,StandardCharsets.UTF_8),
+                            RagAuthorizeRequest.class
+                    );
+                }
+                catch (JsonSyntaxException e) {
+                    exchange.sendResponseHeaders(400,-1);
+                    return;
+                }
+
+
+                if (request == null
+                        || request.sessionToken() == null
+                        || request.sessionToken().isBlank()) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+
+                Long userId = SessionManager.getInstance()
+                        .getUserId(request.sessionToken());
+
+                if (userId == null || userId <= 0) {
+                    sendJson(exchange, 401, new RagAuthorizeResponse(false, 0));
+                    return;
+                }
+
+                sendJson(exchange, 200, new RagAuthorizeResponse(true, userId));
+
+            } catch (IOException e) {
+                System.err.println("RAG authorization error: " + e.getMessage());
+            } finally {
+                exchange.close();
+            }
+        });
         server.start();
         System.out.println("AI HTTP Server đang chạy tại cổng 8081");
+    }
+
+    public static void sendJson(HttpExchange exchange,int status,Object data) throws IOException {
+        byte[] response =  JsonUtils.toJson(data).getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set(
+                "Content-Type",
+                "application/json; charset=UTF-8"
+        );
+
+        exchange.getResponseHeaders().set(
+                "Cache-Control",
+                "no-store"
+        );
+
+        exchange.sendResponseHeaders(status,response.length);
+        try(OutputStream outputStream = exchange.getResponseBody()) {
+            outputStream.write(response);
+        }
+
     }
     public synchronized void stop() {
         if(server!=null) {
