@@ -2,6 +2,7 @@ package com.studyconnect.client.view.main;
 
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.client.network.file.FileTransferClient;
+import com.studyconnect.client.view.ai.AiAsianPanel;
 import com.studyconnect.client.view.component.*;
 import com.studyconnect.client.view.message.MessagesPanel;
 import com.studyconnect.client.view.profile.ProfilePanel;
@@ -9,6 +10,7 @@ import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.UserDTO;
+import com.sun.tools.javac.Main;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -121,6 +123,7 @@ public class MainFrame extends JFrame {
         contentDeck.add(messagesHost, "messages");
         contentDeck.add(createPlaceholder("Nhóm học tập", "Cùng tạo và tham gia các nhóm học tập.", MainTheme.IconType.GROUP), "groups");
         contentDeck.add(createPlaceholder("Tài liệu", "Kho tài liệu học tập của bạn.", MainTheme.IconType.DOCUMENT), "documents");
+        contentDeck.add(new AiAsianPanel(),"ai-asian");
         contentDeck.add(profilePanel, "profile");
         profilePanel.setOpenFeedAction(() -> {
             if (!menuButtons.isEmpty()) {
@@ -154,6 +157,7 @@ public class MainFrame extends JFrame {
         );
         addMenu(upper, "Nhóm học tập", MainTheme.IconType.GROUP, null, "groups", false);
         addMenu(upper, "Tài liệu", MainTheme.IconType.DOCUMENT, null, "documents", false);
+        addMenu(upper,"AI ASIAN", MainTheme.IconType.CHAT,null,"ai-asian",false);
         addMenu(upper, "Hồ sơ", MainTheme.IconType.USER, null, "profile", false);
         sidebar.add(upper, BorderLayout.NORTH);
         sidebar.add(new SidebarDecoration(), BorderLayout.SOUTH);

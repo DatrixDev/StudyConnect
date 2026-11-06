@@ -368,8 +368,20 @@ public class PostAttachmentDAO {
         WHERE pa.id = ?
           AND pa.status = 'ACTIVE'
           AND pa.attachment_type = 'DOCUMENT'
-          AND LOWER(pa.mime_type) = 'application/pdf'
-          AND LOWER(pa.original_name) LIKE '%.pdf'
+          
+          AND (
+                (
+                    LOWER(pa.mime_type) = 'application/pdf'
+                    AND LOWER(pa.original_name) LIKE '%.pdf'
+         
+                )
+                OR 
+                (
+                    LOWER(pa.mime_type) = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    AND LOWER(pa.original_name) LIKE '%.docx'
+                )
+              )
+          
           AND p.status = 'VISIBLE'
         LIMIT 1
         """;

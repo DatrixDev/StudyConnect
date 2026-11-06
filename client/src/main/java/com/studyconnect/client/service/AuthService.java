@@ -43,7 +43,6 @@ public class AuthService {
         if (rawResponse.isSuccess() && rawResponse.getData() != null && !rawResponse.getData().isBlank()) {
             authData = JsonUtils.fromJson(rawResponse.getData(), AuthResponseDTO.class);
         }
-
         Response<AuthResponseDTO> response = new Response<>(
                 rawResponse.getRequestId(), rawResponse.getStatusCode(), rawResponse.getMessage(), authData
         );
