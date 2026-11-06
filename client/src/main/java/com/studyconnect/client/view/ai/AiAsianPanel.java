@@ -1,16 +1,22 @@
 package com.studyconnect.client.view.ai;
 
 import com.studyconnect.client.view.component.MainTheme;
-import com.sun.tools.javac.Main;
-
+import com.studyconnect.client.view.message.MessageBubble;
+import com.studyconnect.common.dto.MessageDTO;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
+import java.awt.geom.Path2D;
+import java.io.File;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,16 +29,23 @@ public class AiAsianPanel extends JPanel {
 
     private final List<DraftConversation> drafts = new ArrayList<>();
     private JPanel historyList = new JPanel();
-    private JPanel messagesList = new JPanel();
+    private final MainTheme.VerticalPanel messagesList =
+            new MainTheme.VerticalPanel();
     private JPanel chatCard = new JPanel(new CardLayout());
 
     private final JTextField search = new JTextField();
     private final JTextArea input = new JTextArea(3, 25);
 
-    private final JLabel chatTitle = new JLabel("AI ASIAN");
+    private final JLabel chatTitle = new JLabel("NEXORA AI");
     private final JScrollPane messagesScroll;
 
     private final JButton sendButton = new JButton("Gửi");
+    private final JPanel welcomeComposerHost = new JPanel(new BorderLayout());
+    private final JPanel conversationComposerHost = new JPanel(new BorderLayout());
+    private JPanel composerPanel;
+
+    private final List<File> selectedFiles = new ArrayList<>();
+    private final JLabel selectedFileLabel = new JLabel();
 
     private DraftConversation active;
 
@@ -41,76 +54,67 @@ public class AiAsianPanel extends JPanel {
         setBackground(BG);
         setBorder(new EmptyBorder(8, 12, 12, 12));
 
-        messagesScroll = new JScrollPane(messagesList);
-        messagesScroll.setBorder(null);
+        messagesScroll = MainTheme.scrollPane(messagesList);
+
+        messagesScroll.getViewport().setOpaque(true);
         messagesScroll.getViewport().setBackground(Color.WHITE);
+        messagesScroll.getVerticalScrollBar().setUnitIncrement(18);
 
         createUi();
         showWelcome();
     }
 
     private void createUi() {
-        JPanel header = new JPanel(new BorderLayout(12,
-                0));
-        header.setOpaque(false);
-        header.setBorder(new EmptyBorder(8, 10, 14, 10));
 
-        JLabel heading = new JLabel("✦  AI ASIAN");
-        heading.setFont(MainTheme.font(Font.BOLD, 25));
-        heading.setForeground(MainTheme.NAVY);
-
-        JLabel subtitle = new JLabel(
-                "Trợ lý học tập thông minh của StudyConnect"
-        );
-        subtitle.setFont(MainTheme.font(Font.PLAIN, 13));
-        subtitle.setForeground(MainTheme.MUTED);
-
-        JPanel headline = vertical();
-        headline.add(heading);
-        headline.add(Box.createVerticalStrut(3));
-        headline.add(subtitle);
-
-        header.add(headline, BorderLayout.WEST);
-
-        JLabel privacy = new JLabel(
-                "Lịch sử chat riêng tư (đang phát triển)"
-        );
-
-        privacy.setFont(MainTheme.font(Font.PLAIN, 12));
-        privacy.setForeground(MainTheme.MUTED);
-
-        header.add(privacy, BorderLayout.EAST);
-        add(header, BorderLayout.NORTH);
-
-        JPanel sidebar = new JPanel(new BorderLayout(0, 12));
+        MainTheme.RoundedPanel sidebar = new MainTheme.RoundedPanel(18);
+        sidebar.setLayout(new BorderLayout(0, 12));
         sidebar.setBackground(Color.WHITE);
         sidebar.setPreferredSize(new Dimension(285, 0));
 
-        sidebar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(MainTheme.BORDER),
-                new EmptyBorder(15, 13, 15, 13)
+        sidebar.setBorder(new EmptyBorder(15, 13, 15, 13));
+        JButton newChat = actionButton("Chat mới", true);
+
+        newChat.setIcon(MainTheme.svgIcon(
+                MainTheme.IconType.EDIT, 20, Color.WHITE
         ));
 
-        JButton newChat = actionButton("＋  Chat mới", true);
+        newChat.setIconTextGap(10);
+        newChat.setAlignmentX(Component.LEFT_ALIGNMENT);
+
         newChat.addActionListener(e -> newChat());
 
         JPanel sidebarTop = vertical();
         sidebarTop.add(newChat);
         sidebarTop.add(Box.createVerticalStrut(14));
 
+        search.setFont(MainTheme.font(Font.PLAIN, 13));
+
+        search.setAlignmentX(Component.LEFT_ALIGNMENT);
+        search.setPreferredSize(new Dimension(200, 46));
+        search.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+
         search.putClientProperty(
                 "JTextField.placeholderText",
                 "Tìm cuộc trò chuyện..."
         );
 
+        search.putClientProperty(
+                "JTextField.leadingIcon",
+                MainTheme.svgIcon(
+                        MainTheme.IconType.SEARCH,
+                        18,
+                        MainTheme.MUTED
+                )
+        );
 
-        search.setFont(MainTheme.font(Font.PLAIN, 13));
-        search.setMaximumSize(new Dimension(
-                Integer.MAX_VALUE, 37
-        ));
+        search.putClientProperty(
+                "JTextField.showClearButton", true
+        );
 
-        search.setPreferredSize(new Dimension(200, 37));
-
+        search.putClientProperty(
+                "FlatLaf.style",
+                "arc: 22; focusWidth: 1; innerFocusWidth: 0"
+        );
         sidebarTop.add(search);
         sidebarTop.add(Box.createVerticalStrut(18));
 
@@ -163,51 +167,81 @@ public class AiAsianPanel extends JPanel {
         sidebar.add(notice, BorderLayout.SOUTH);
 
 
-        JPanel right = new JPanel(new BorderLayout());
+        MainTheme.RoundedPanel right = new MainTheme.RoundedPanel(18);
+        right.setLayout(new BorderLayout());
         right.setBackground(Color.WHITE);
-        right.setBorder(
-                BorderFactory.createLineBorder(MainTheme.BORDER)
+        right.setBorder(new EmptyBorder(4, 4, 4, 4));
+
+
+
+
+        JPanel chatHeader = new JPanel(new BorderLayout(12, 0));
+        chatHeader.setBackground(Color.WHITE);
+        chatHeader.setBorder(new EmptyBorder(10, 12, 10, 12));
+
+        JLabel logo = new JLabel(
+                MainTheme.svgIcon(
+                        MainTheme.IconType.GRADUATION_CAP,
+                        36,
+                        MainTheme.TEAL
+                )
         );
 
-        JPanel chatHeader = new JPanel(new BorderLayout());
-        chatHeader.setBackground(Color.WHITE);
-        chatHeader.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(
-                        0, 0, 1, 0, MainTheme.BORDER
-                ),
-                new EmptyBorder(12, 18, 12, 18)
-        ));
+        JPanel titleGroup = new JPanel();
+        titleGroup.setOpaque(false);
+        titleGroup.setLayout(new BoxLayout(titleGroup, BoxLayout.Y_AXIS));
 
-        chatTitle.setFont(MainTheme.font(Font.BOLD, 17));
+        JPanel titleLine = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 10, 0)
+        );
+        titleLine.setOpaque(false);
+
+        chatTitle.setFont(MainTheme.font(Font.BOLD, 24));
         chatTitle.setForeground(MainTheme.NAVY);
-        chatHeader.add(chatTitle, BorderLayout.WEST);
 
         JLabel beta = new JLabel("BETA");
-        beta.setForeground(MainTheme.TEAL_DARK);
         beta.setFont(MainTheme.font(Font.BOLD, 12));
-        chatHeader.add(beta, BorderLayout.EAST);
+        beta.setForeground(MainTheme.TEAL_DARK);
+
+        titleLine.add(chatTitle);
+        titleLine.add(beta);
+        titleGroup.add(titleLine);
+        titleGroup.add(Box.createVerticalStrut(4));
+        chatHeader.add(logo, BorderLayout.WEST);
+        chatHeader.add(titleGroup, BorderLayout.CENTER);
 
         right.add(chatHeader, BorderLayout.NORTH);
 
+        welcomeComposerHost.setOpaque(false);
+        conversationComposerHost.setOpaque(false);
+
         JPanel welcome = makeWelcome();
 
-        messagesList.setLayout(
-                new BoxLayout(messagesList, BoxLayout.Y_AXIS)
-        );
+
         messagesList.setBackground(Color.WHITE);
-        messagesList.setBorder(
-                new EmptyBorder(18, 20, 20, 20)
-        );
+        messagesList.setOpaque(true);
+        messagesList.setBorder(new EmptyBorder(18, 20, 20, 20));
 
         chatCard.add(welcome, "welcome");
         chatCard.add(messagesScroll, "messages");
 
         right.add(chatCard, BorderLayout.CENTER);
-        right.add(makeComposer(), BorderLayout.SOUTH);
+
+        composerPanel = makeComposer();
+
+        right.add(conversationComposerHost, BorderLayout.SOUTH);
+
+
+
         JPanel body = new JPanel(new BorderLayout(12, 0));
         body.setOpaque(false);
 
-        body.add(sidebar, BorderLayout.WEST);
+        JPanel sidebarWrapper = new JPanel(new BorderLayout());
+        sidebarWrapper.setOpaque(false);
+        sidebarWrapper.setBorder(new EmptyBorder(0, 10, 0, 0));
+        sidebarWrapper.add(sidebar, BorderLayout.CENTER);
+
+        body.add(sidebarWrapper, BorderLayout.WEST);
         body.add(right, BorderLayout.CENTER);
 
         add(body, BorderLayout.CENTER);
@@ -216,177 +250,389 @@ public class AiAsianPanel extends JPanel {
     }
 
     private JPanel makeWelcome() {
-
-        JPanel outer = new JPanel(new GridBagLayout());
-        outer.setBackground(Color.WHITE);
+        JPanel outer = new WavePanel();
+        outer.setLayout(new GridBagLayout());
 
         JPanel inner = vertical();
         inner.setOpaque(false);
-        inner.setBorder(new EmptyBorder(24, 28, 24, 28));
+        inner.setBorder(new EmptyBorder(20, 20, 20, 20));
+        inner.setPreferredSize(new Dimension(790, 610));
 
-        JLabel symbol = new JLabel(
-                "✦", SwingConstants.CENTER
-        );
-        symbol.setFont(MainTheme.font(Font.BOLD, 58));
-        symbol.setForeground(MainTheme.TEAL);
-        symbol.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JLabel orb = new JLabel(new AiOrbIcon(126));
+        orb.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel hello = new JLabel(
-                "Xin chào! Mình là AI ASIAN",
+                "Xin chào! Mình là NEXORA AI",
                 SwingConstants.CENTER
         );
-        hello.setFont(MainTheme.font(Font.BOLD, 26));
+        hello.setFont(MainTheme.font(Font.BOLD, 29));
         hello.setForeground(MainTheme.NAVY);
         hello.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel sub = new JLabel(
-                "Bạn muốn học gì hôm nay?",
+        JLabel subtitle = new JLabel(
+                "Hôm nay bạn muốn hỏi gì về bài viết, tài liệu hay nhóm học tập?",
                 SwingConstants.CENTER
         );
-        sub.setFont(MainTheme.font(Font.PLAIN, 16));
-        sub.setForeground(MainTheme.MUTED);
-        sub.setAlignmentX(Component.CENTER_ALIGNMENT);
+        subtitle.setFont(MainTheme.font(Font.PLAIN, 15));
+        subtitle.setForeground(MainTheme.MUTED);
+        subtitle.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        inner.add(symbol);
-        inner.add(Box.createVerticalStrut(12));
-        inner.add(hello);
-        inner.add(Box.createVerticalStrut(8));
-        inner.add(sub);
-        inner.add(Box.createVerticalStrut(30));
-
-        JPanel suggestions = new JPanel(
-                new GridLayout(1, 3, 10, 0)
+        welcomeComposerHost.setAlignmentX(Component.CENTER_ALIGNMENT);
+        welcomeComposerHost.setPreferredSize(new Dimension(750, 145));
+        welcomeComposerHost.setMaximumSize(
+                new Dimension(Integer.MAX_VALUE, 145)
         );
-        suggestions.setOpaque(false);
 
-        suggestions.add(suggestion(
+        JPanel cards = new JPanel(new GridLayout(1, 3, 14, 0));
+        cards.setOpaque(false);
+        cards.setAlignmentX(Component.CENTER_ALIGNMENT);
+        cards.setPreferredSize(new Dimension(750, 175));
+        cards.setMaximumSize(
+                new Dimension(Integer.MAX_VALUE, 175)
+        );
+        cards.add(featureCard(
                 "Tóm tắt tài liệu",
+                "Rút gọn nội dung chính, ý quan trọng và kết luận.",
+                MainTheme.IconType.DOCUMENT,
                 "Tóm tắt nội dung tài liệu"
         ));
 
-        suggestions.add(suggestion(
+        cards.add(featureCard(
                 "Hỏi theo ngữ cảnh",
+                "Đặt câu hỏi dựa trên tài liệu và bài viết đang học.",
+                MainTheme.IconType.CHAT,
                 "Giải thích nội dung bài viết"
         ));
 
-        suggestions.add(suggestion(
+        cards.add(featureCard(
                 "Kiểm tra kiến thức",
+                "Tạo câu hỏi ôn tập và trắc nghiệm.",
+                MainTheme.IconType.DOCUMENT,
                 "Tạo câu hỏi ôn tập"
         ));
 
-        suggestions.setMaximumSize(
-                new Dimension(790, 92)
-        );
+        inner.add(orb);
+        inner.add(Box.createVerticalStrut(10));
+        inner.add(hello);
+        inner.add(Box.createVerticalStrut(8));
+        inner.add(subtitle);
+        inner.add(Box.createVerticalStrut(24));
+        inner.add(welcomeComposerHost);
+        inner.add(Box.createVerticalStrut(22));
+        inner.add(cards);
 
-        inner.add(suggestions);
         outer.add(inner);
 
         return outer;
     }
+    private JPanel featureCard(
+            String title,
+            String description,
+            MainTheme.IconType icon,
+            String prompt
+    ) {
+        MainTheme.RoundedPanel card =
+                new MainTheme.RoundedPanel(18);
 
-    private JButton suggestion(String text, String sample) {
+        card.setLayout(new BorderLayout());
+        card.setFill(Color.WHITE);
+        card.setBorder(new EmptyBorder(16, 18, 16, 18));
 
-        JButton button = new JButton(
-                "<html><center><b>" + text +
-                        "</b></center></html>"
+        card.setCursor(
+                Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         );
 
-        button.setFont(MainTheme.font(Font.PLAIN, 13));
-        button.setForeground(MainTheme.NAVY);
-        button.setBackground(TINT);
-        button.setOpaque(true);
-        button.setFocusPainted(false);
+        JPanel content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(
+                new BoxLayout(content, BoxLayout.Y_AXIS)
+        );
 
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(MainTheme.BORDER),
-                new EmptyBorder(13, 10, 13, 10)
-        ));
+        MainTheme.RoundedPanel iconBox =
+                new MainTheme.RoundedPanel(14);
 
-        button.addActionListener(e -> {
-            input.setText(sample);
-            input.requestFocusInWindow();
-        });
+        iconBox.setFill(MainTheme.MINT);
+        iconBox.setLayout(new GridBagLayout());
 
-        return button;
+        iconBox.setPreferredSize(new Dimension(44, 44));
+        iconBox.setMaximumSize(new Dimension(44, 44));
+        iconBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel iconLabel = new JLabel(
+                MainTheme.svgIcon(icon, 25, MainTheme.TEAL)
+        );
+
+        iconBox.add(iconLabel);
+
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(MainTheme.font(Font.BOLD, 16));
+        titleLabel.setForeground(MainTheme.NAVY);
+        titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        // Mô tả tự xuống dòng
+        JTextArea descriptionArea = new JTextArea(description);
+
+        descriptionArea.setFont(MainTheme.font(Font.PLAIN, 13));
+        descriptionArea.setForeground(MainTheme.MUTED);
+        descriptionArea.setOpaque(false);
+        descriptionArea.setEditable(false);
+        descriptionArea.setFocusable(false);
+        descriptionArea.setLineWrap(true);
+        descriptionArea.setWrapStyleWord(true);
+        descriptionArea.setRows(3);
+        descriptionArea.setColumns(17);
+        descriptionArea.setBorder(null);
+
+        descriptionArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+        descriptionArea.setMaximumSize(
+                new Dimension(Integer.MAX_VALUE, 65)
+        );
+
+        content.add(iconBox);
+        content.add(Box.createVerticalStrut(10));
+        content.add(titleLabel);
+        content.add(Box.createVerticalStrut(7));
+        content.add(descriptionArea);
+
+        card.add(content, BorderLayout.CENTER);
+
+        MouseAdapter click = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                input.setText(prompt);
+                input.requestFocusInWindow();
+            }
+        };
+
+        card.addMouseListener(click);
+        content.addMouseListener(click);
+        iconBox.addMouseListener(click);
+        iconLabel.addMouseListener(click);
+        titleLabel.addMouseListener(click);
+        descriptionArea.addMouseListener(click);
+
+        return card;
     }
+    private void chooseFile(String type) {
 
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Chọn tệp đính kèm");
+        chooser.setMultiSelectionEnabled(true);
 
+        if ("image".equals(type)) {
+            chooser.setFileFilter(
+                    new FileNameExtensionFilter(
+                            "Ảnh (*.png, *.jpg, *.jpeg, *.webp)",
+                            "png", "jpg", "jpeg", "webp"
+                    )
+            );
+            chooser.setAcceptAllFileFilterUsed(false);
+
+        } else if ("document".equals(type)) {
+            chooser.setFileFilter(
+                    new FileNameExtensionFilter(
+                            "Tài liệu (*.pdf, *.doc, *.docx, *.txt)",
+                            "pdf", "doc", "docx", "txt"
+                    )
+            );
+            chooser.setAcceptAllFileFilterUsed(false);
+        }
+
+        int result = chooser.showOpenDialog(this);
+
+        if (result != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        File[] files = chooser.getSelectedFiles();
+
+        for (File file : files) {
+            if (file.isFile() && !selectedFiles.contains(file)) {
+                selectedFiles.add(file);
+            }
+        }
+
+        if (!selectedFiles.isEmpty()) {
+            selectedFileLabel.setText(
+                    "Đã chọn " + selectedFiles.size() + " tệp"
+            );
+
+            selectedFileLabel.setToolTipText(
+                    selectedFiles.stream()
+                            .map(File::getName)
+                            .collect(java.util.stream.Collectors.joining(", "))
+            );
+        }
+    }
     private JPanel makeComposer() {
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+        wrapper.setBorder(new EmptyBorder(6, 12, 6, 12));
 
-        JPanel bottom = new JPanel(
-                new BorderLayout(12, 0)
-        );
-        bottom.setBackground(Color.WHITE);
-        bottom.setBorder(
-                new EmptyBorder(14, 18, 16, 18)
-        );
+        MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(20);
+        card.setLayout(new BorderLayout(0, 8));
+        card.setBackground(Color.WHITE);
+        card.setBorder(new EmptyBorder(10, 12, 10, 12));
 
         input.setFont(MainTheme.font(Font.PLAIN, 14));
+        input.setForeground(MainTheme.TEXT);
+        input.setBackground(Color.WHITE);
         input.setLineWrap(true);
         input.setWrapStyleWord(true);
-        input.setBorder(
-                new EmptyBorder(10, 12, 10, 12)
-        );
-        input.setBackground(BG);
+        input.setRows(2);
+        input.setBorder(new EmptyBorder(5, 6, 5, 6));
 
-        input.addKeyListener(new KeyAdapter() {
+        input.getInputMap().put(
+                KeyStroke.getKeyStroke("ENTER"), "send-ai"
+        );
+
+        input.getActionMap().put("send-ai", new AbstractAction() {
             @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER
-                        && !e.isShiftDown()) {
-                    e.consume();
-                    sendDraft();
-                }
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                sendDraft();
+            }
+        });
+
+        input.getInputMap().put(
+                KeyStroke.getKeyStroke("shift ENTER"), "insert-break"
+        );
+
+        input.getActionMap().put("insert-break", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                input.replaceSelection("\n");
             }
         });
 
         JScrollPane scroll = new JScrollPane(input);
-        scroll.setPreferredSize(new Dimension(200, 78));
-        scroll.setBorder(
-                BorderFactory.createLineBorder(MainTheme.BORDER)
+        scroll.setPreferredSize(new Dimension(200, 58));
+        scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
         );
 
-        bottom.add(scroll, BorderLayout.CENTER);
+        card.add(scroll, BorderLayout.CENTER);
 
-        sendButton.setPreferredSize(
-                new Dimension(92, 45)
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setOpaque(false);
+
+        JPanel tools = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 8, 0)
         );
-        sendButton.setFont(
-                MainTheme.font(Font.BOLD, 14)
+        tools.setOpaque(false);
+
+        JButton attachButton = new JButton(
+                MainTheme.svgIcon(
+                        MainTheme.IconType.ATTACH, 20, MainTheme.NAVY
+                )
         );
-        sendButton.setForeground(Color.WHITE);
+
+        JButton imageButton = new JButton(
+                MainTheme.svgIcon(
+                        MainTheme.IconType.IMAGE, 20, MainTheme.TEAL
+                )
+        );
+
+        JButton documentButton = new JButton(
+                MainTheme.svgIcon(
+                        MainTheme.IconType.DOCUMENT, 20, MainTheme.NAVY
+                )
+        );
+
+        for (JButton button : new JButton[]{
+                attachButton, imageButton, documentButton
+        }) {
+            button.setFocusPainted(false);
+            button.setCursor(
+                    Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            );
+            button.putClientProperty(
+                    "JButton.buttonType", "toolBarButton"
+            );
+        }
+
+        attachButton.setToolTipText("Đính kèm tệp");
+        imageButton.setToolTipText("Chọn ảnh");
+        documentButton.setToolTipText("Chọn tài liệu");
+
+        attachButton.addActionListener(e -> chooseFile("all"));
+        imageButton.addActionListener(e -> chooseFile("image"));
+        documentButton.addActionListener(e -> chooseFile("document"));
+
+        tools.add(attachButton);
+        tools.add(imageButton);
+        tools.add(documentButton);
+
+        selectedFileLabel.setFont(MainTheme.font(Font.PLAIN, 12));
+        selectedFileLabel.setForeground(MainTheme.MUTED);
+        tools.add(selectedFileLabel);
+
+        sendButton.setText("");
+        sendButton.setIcon(MainTheme.svgIcon(
+                MainTheme.IconType.SEND, 20, Color.WHITE
+        ));
+
+        sendButton.setPreferredSize(new Dimension(44, 44));
         sendButton.setBackground(MainTheme.TEAL);
         sendButton.setFocusPainted(false);
-        sendButton.setBorder(
-                new EmptyBorder(8, 10, 8, 10)
+        sendButton.setCursor(
+                Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         );
 
+        sendButton.putClientProperty(
+                "JButton.buttonType", "roundRect"
+        );
+        sendButton.putClientProperty(
+                "FlatLaf.style",
+                "arc: 22; borderWidth: 0; focusWidth: 0"
+        );
+
+        sendButton.setToolTipText("Gửi câu hỏi");
         sendButton.addActionListener(e -> sendDraft());
 
-        bottom.add(sendButton, BorderLayout.EAST);
+        toolbar.add(tools, BorderLayout.WEST);
+        toolbar.add(sendButton, BorderLayout.EAST);
 
-        return bottom;
+        card.add(toolbar, BorderLayout.SOUTH);
+        wrapper.add(card, BorderLayout.CENTER);
+
+        return wrapper;
     }
-
-
     private void newChat() {
         active = null;
         input.setText("");
+        selectedFiles.clear();
+        selectedFileLabel.setText("");
+        selectedFileLabel.setToolTipText(null);
         showWelcome();
         redrawHistory();
         input.requestFocusInWindow();
     }
 
     private void showWelcome() {
-        chatTitle.setText("AI ASIAN - Chat mới");
+        chatTitle.setText("NEXORA AI");
+
+        moveComposer(welcomeComposerHost);
 
         ((CardLayout) chatCard.getLayout())
                 .show(chatCard, "welcome");
+
+        chatCard.revalidate();
+        chatCard.repaint();
     }
 
     private void sendDraft() {
 
         String question = input.getText().trim();
+        if (!selectedFiles.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Tính năng gửi tệp cho AI đang được phát triển.",
+                    "NEXORA AI",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
 
         if (question.isEmpty()) {
             return;
@@ -401,61 +647,161 @@ public class AiAsianPanel extends JPanel {
             drafts.add(0, active);
         }
 
-        active.questions.add(question);
+        active.messages.add(
+                new AiEntry(
+                        question,
+                        true,
+                        System.currentTimeMillis()
+                )
+        );
         input.setText("");
 
         showConversation(active);
         redrawHistory();
+
     }
 
 
     private void showConversation(DraftConversation draft) {
+        renderConversation(draft, true, -1);
+    }
+    private boolean isNearBottom() {
+        JScrollBar bar = messagesScroll.getVerticalScrollBar();
 
+        return bar.getMaximum()
+                - (bar.getValue() + bar.getVisibleAmount()) <= 90;
+    }
+
+    public String getActiveConversationLocalId() {
+        return active == null ? null : active.localId;
+    }
+
+    public void addAssistantReply(
+            String conversationLocalId,
+            String reply
+    ) {
+        if (conversationLocalId == null
+                || reply == null
+                || reply.isBlank()) {
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> {
+
+            DraftConversation target = null;
+
+            for (DraftConversation draft : drafts) {
+                if (draft.localId.equals(conversationLocalId)) {
+                    target = draft;
+                    break;
+                }
+            }
+
+            if (target == null) {
+                return;
+            }
+
+            boolean isVisible = target == active;
+
+            boolean scrollBottom =
+                    isVisible && isNearBottom();
+
+            int oldValue = isVisible
+                    ? messagesScroll.getVerticalScrollBar().getValue()
+                    : -1;
+
+            target.messages.add(
+                    new AiEntry(
+                            reply,
+                            false,
+                            System.currentTimeMillis()
+                    )
+            );
+
+            if (isVisible) {
+                renderConversation(
+                        target,
+                        scrollBottom,
+                        oldValue
+                );
+            }
+
+            redrawHistory();
+        });
+    }
+    private void renderConversation(
+            DraftConversation draft,
+            boolean scrollBottom,
+            int oldScrollValue
+    ) {
         active = draft;
+
+        moveComposer(conversationComposerHost);
         chatTitle.setText(draft.title);
 
         messagesList.removeAll();
 
-        for (String question : draft.questions) {
+        LocalDate previousDate = null;
 
-            JPanel line = new JPanel(
-                    new FlowLayout(FlowLayout.RIGHT, 0, 4)
+        for (AiEntry entry : draft.messages) {
+
+            LocalDate date = Instant.ofEpochMilli(entry.createdAt())
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate();
+
+            if (!date.equals(previousDate)) {
+
+                String dateText;
+
+                if (date.equals(LocalDate.now())) {
+                    dateText = "Hôm nay";
+                } else if (date.equals(LocalDate.now().minusDays(1))) {
+                    dateText = "Hôm qua";
+                } else {
+                    dateText = DateTimeFormatter
+                            .ofPattern("dd/MM/yyyy")
+                            .format(date);
+                }
+
+                JLabel separator = new JLabel(
+                        dateText,
+                        SwingConstants.CENTER
+                );
+
+                separator.setFont(MainTheme.font(Font.PLAIN, 11));
+                separator.setForeground(MainTheme.MUTED);
+                separator.setBorder(new EmptyBorder(9, 0, 9, 0));
+                separator.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+                separator.setMaximumSize(
+                        new Dimension(Integer.MAX_VALUE, 36)
+                );
+
+                messagesList.add(separator);
+                previousDate = date;
+            }
+
+            MessageDTO message = new MessageDTO();
+
+            message.setContent(entry.content());
+            message.setCreatedAt(entry.createdAt());
+            message.setSenderName(
+                    entry.mine() ? "Bạn" : "NEXORA AI"
             );
-            line.setOpaque(false);
 
-            JTextArea user = new JTextArea(question);
-            user.setFont(MainTheme.font(Font.PLAIN, 14));
-            user.setForeground(MainTheme.TEXT);
-            user.setBackground(TINT);
-            user.setEditable(false);
-            user.setLineWrap(true);
-            user.setWrapStyleWord(true);
-
-            user.setBorder(
-                    new EmptyBorder(12, 15, 12, 15)
+            String time = HOUR.format(
+                    Instant.ofEpochMilli(entry.createdAt())
+                            .atZone(ZoneId.systemDefault())
             );
 
-            user.setColumns(
-                    Math.min(46, Math.max(18, question.length()))
+            MessageBubble bubble = new MessageBubble(
+                    message,
+                    entry.mine(),
+                    time
             );
 
-            line.add(user);
-            line.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-            messagesList.add(line);
+            messagesList.add(bubble);
         }
-
-        JLabel mock = new JLabel(
-                "Giao diện thử nghiệm: chưa kết nối AI ASIAN / n8n."
-        );
-        mock.setFont(MainTheme.font(Font.ITALIC, 12));
-        mock.setForeground(MainTheme.MUTED);
-        mock.setBorder(
-                new EmptyBorder(15, 8, 8, 8)
-        );
-        mock.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        messagesList.add(mock);
 
         messagesList.revalidate();
         messagesList.repaint();
@@ -463,14 +809,19 @@ public class AiAsianPanel extends JPanel {
         ((CardLayout) chatCard.getLayout())
                 .show(chatCard, "messages");
 
-        SwingUtilities.invokeLater(() ->
-                messagesScroll.getVerticalScrollBar().setValue(
-                        messagesScroll.getVerticalScrollBar()
-                                .getMaximum()
-                )
-        );
-    }
+        chatCard.revalidate();
+        chatCard.repaint();
 
+        SwingUtilities.invokeLater(() -> {
+            JScrollBar bar = messagesScroll.getVerticalScrollBar();
+
+            if (scrollBottom) {
+                bar.setValue(bar.getMaximum());
+            } else if (oldScrollValue >= 0) {
+                bar.setValue(oldScrollValue);
+            }
+        });
+    }
     private void redrawHistory() {
 
         historyList.removeAll();
@@ -513,11 +864,12 @@ public class AiAsianPanel extends JPanel {
                     draft == active ? TINT : Color.WHITE
             );
 
-            item.setOpaque(true);
             item.setFocusPainted(false);
-            item.setBorder(
-                    new EmptyBorder(12, 10, 12, 10)
-            );
+            item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+            item.putClientProperty("JButton.buttonType", "roundRect");
+            item.putClientProperty("FlatLaf.style",
+                    "arc: 16; borderWidth: 0; focusWidth: 0; innerFocusWidth: 0");
 
             item.setMaximumSize(
                     new Dimension(Integer.MAX_VALUE, 65)
@@ -560,6 +912,7 @@ public class AiAsianPanel extends JPanel {
     ) {
         JButton button = new JButton(caption);
 
+        button.setFont(MainTheme.font(Font.BOLD, 15));
         button.setForeground(
                 primary ? Color.WHITE : MainTheme.NAVY
         );
@@ -567,31 +920,197 @@ public class AiAsianPanel extends JPanel {
                 primary ? MainTheme.TEAL : Color.WHITE
         );
 
-        button.setOpaque(true);
         button.setFocusPainted(false);
-        button.setBorder(
-                new EmptyBorder(12, 12, 12, 12)
+        button.setCursor(
+                Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         );
-        button.setFont(
-                MainTheme.font(Font.BOLD, 15)
+
+        button.putClientProperty(
+                "JButton.buttonType", "roundRect"
         );
+
+        button.putClientProperty(
+                "FlatLaf.style",
+                "arc: 22; borderWidth: 0; focusWidth: 0"
+        );
+
+        button.setPreferredSize(new Dimension(200, 46));
         button.setMaximumSize(
-                new Dimension(Integer.MAX_VALUE, 45)
+                new Dimension(Integer.MAX_VALUE, 46)
         );
 
         return button;
     }
 
+
+    private void moveComposer(JPanel target) {
+        Container parent = composerPanel.getParent();
+
+        if (parent != null) {
+            parent.remove(composerPanel);
+            parent.revalidate();
+            parent.repaint();
+        }
+
+        target.add(composerPanel, BorderLayout.CENTER);
+        target.revalidate();
+        target.repaint();
+    }
     private static final class DraftConversation {
+
+        final String localId = java.util.UUID.randomUUID().toString();
 
         final String title;
 
         final String time = LocalDateTime.now().format(HOUR);
 
-        final List<String> questions = new ArrayList<>();
+        final List<AiEntry> messages = new ArrayList<>();
 
         DraftConversation(String title) {
             this.title = title;
+        }
+    }
+
+    private record AiEntry(
+            String content,
+            boolean mine,
+            long createdAt
+    ) {
+    }
+
+    private static final class AiOrbIcon implements Icon {
+        private final int size;
+
+        AiOrbIcon(int size) {
+            this.size = size;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            int d = size - 30;
+            int cx = x + size / 2;
+            int cy = y + size / 2;
+
+            for (int i = 12; i >= 1; i--) {
+                g2.setColor(new Color(0, 190, 165, 5));
+                g2.fillOval(
+                        cx - d / 2 - i,
+                        cy - d / 2 - i,
+                        d + 2 * i,
+                        d + 2 * i
+                );
+            }
+
+            g2.setPaint(new GradientPaint(
+                    cx - d / 2, cy - d / 2,
+                    new Color(188, 255, 245),
+                    cx + d / 2, cy + d / 2,
+                    MainTheme.TEAL
+            ));
+
+            g2.fillOval(cx - d / 2, cy - d / 2, d, d);
+
+            g2.setColor(new Color(255, 255, 255, 190));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawOval(cx - d / 2, cy - d / 2, d, d);
+
+            g2.setColor(Color.WHITE);
+
+            Path2D left = new Path2D.Double();
+            left.moveTo(cx - 2, cy - 13);
+            left.quadTo(cx - 16, cy - 23, cx - 24, cy - 17);
+            left.lineTo(cx - 24, cy + 13);
+            left.quadTo(cx - 13, cy + 8, cx - 2, cy + 17);
+            left.closePath();
+            g2.fill(left);
+
+            Path2D right = new Path2D.Double();
+            right.moveTo(cx + 2, cy - 13);
+            right.quadTo(cx + 16, cy - 23, cx + 24, cy - 17);
+            right.lineTo(cx + 24, cy + 13);
+            right.quadTo(cx + 13, cy + 8, cx + 2, cy + 17);
+            right.closePath();
+            g2.fill(right);
+
+            g2.dispose();
+        }
+    }
+
+    private static final class WavePanel extends JPanel {
+
+        WavePanel() {
+            setBackground(Color.WHITE);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            int w = getWidth();
+            int h = getHeight();
+
+            Path2D top = new Path2D.Double();
+            top.moveTo(0, 0);
+            top.lineTo(w, 0);
+            top.lineTo(w, 75);
+            top.curveTo(
+                    w * 0.75, 145,
+                    w * 0.50, 10,
+                    w * 0.25, 85
+            );
+            top.curveTo(
+                    w * 0.12, 120,
+                    w * 0.06, 70,
+                    0, 90
+            );
+            top.closePath();
+
+            g2.setPaint(new GradientPaint(
+                    0, 0, new Color(244, 255, 252),
+                    w, 120, new Color(165, 244, 226)
+            ));
+            g2.fill(top);
+
+            Path2D bottom = new Path2D.Double();
+            bottom.moveTo(0, h - 85);
+            bottom.curveTo(
+                    w * 0.25, h - 15,
+                    w * 0.55, h + 15,
+                    w, h - 90
+            );
+            bottom.lineTo(w, h);
+            bottom.lineTo(0, h);
+            bottom.closePath();
+
+            g2.setPaint(new GradientPaint(
+                    0, h - 100, new Color(237, 255, 251),
+                    w, h, new Color(157, 240, 225)
+            ));
+            g2.fill(bottom);
+
+            g2.dispose();
         }
     }
 }

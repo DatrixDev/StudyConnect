@@ -37,9 +37,14 @@ public class MessageBubble extends JPanel {
     private static final int MAX_TEXT_WIDTH = 360;
     private static final int MIN_TEXT_WIDTH = 34;
 
+    public MessageBubble(MessageDTO message, boolean mine) {
+        this(message, mine, null);
+    }
+
     public MessageBubble(
             MessageDTO message,
-            boolean mine
+            boolean mine,
+            String metadataOverride
     ) {
         super(new BorderLayout());
 
@@ -120,12 +125,11 @@ public class MessageBubble extends JPanel {
         stack.add(Box.createVerticalStrut(3));
 
         JLabel metadata = new JLabel(
-                metadataText(message, mine),
-                mine
-                        ? JLabel.RIGHT
-                        : JLabel.LEFT
+                metadataOverride != null
+                        ? metadataOverride
+                        : metadataText(message, mine),
+                mine ? JLabel.RIGHT : JLabel.LEFT
         );
-
         metadata.setFont(
                 MainTheme.font(Font.PLAIN, 10)
         );
