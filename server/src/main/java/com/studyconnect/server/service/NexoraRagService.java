@@ -1,0 +1,51 @@
+package com.studyconnect.server.service;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
+public final class NexoraRagService {
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3)).build();
+
+    public String ask(String question, String sessionToken) throws IOException {
+        String url = System.getenv().getOrDefault(
+                "NEXORA_RAG_URL", "http://localhost:5678/webhook/studyconnect/ai/rag/query");
+        JsonObject payload = new JsonObject();
+        payload.addProperty("question", question);
+        payload.addProperty("sessionToken", sessionToken);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()));
+        String auth = System.getenv("NEXORA_RAG_AUTH_VALUE");
+        if (auth != null && !auth.isBlank()) {
+            builder.header(System.getenv().getOrDefault("NEXORA_RAG_AUTH_HEADER", "Authorization"), auth);
+        }
+        try {
+            HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IOException("NEXORA workflow trả về HTTP " + response.statusCode());
+            }
+            JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
+            if (body.has("success") && !body.get("success").getAsBoolean()) {
+                throw new IOException("NEXORA workflow báo lỗi");
+            }
+            if (!body.has("answer") || body.get("answer").isJsonNull()
+                    || body.get("answer").getAsString().isBlank()) {
+                throw new IOException("NEXORA workflow không trả về answer");
+            }
+            return body.get("answer").getAsString();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Yêu cầu AI bị gián đoạn", e);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw new IOException("Phản hồi AI không hợp lệ", e);
+        }
+    }
+}
