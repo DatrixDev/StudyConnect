@@ -14,12 +14,14 @@ import com.studyconnect.server.network.udp.AudioRelayServer;
 import com.studyconnect.server.service.*;
 
 import java.sql.SQLException;
+import java.io.IOException;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 public class RequestRouter {
+    private final NexoraRagService nexoraRagService = new NexoraRagService();
     private final AuthService authService;
     private final PostService postService;
     private final CommentService commentService;
@@ -99,6 +101,7 @@ public class RequestRouter {
         try {
             return switch (request.getAction()) {
                 case PING -> handlePing(request);
+                case AI_RAG_QUERY -> handleAiRagQuery(request, sourceConnection);
                 case REGISTER -> handleRegister(request);
                 case LOGIN -> handleLogin(request);
                 case LOGOUT -> handleLogout(
@@ -171,6 +174,9 @@ public class RequestRouter {
                     StatusCode.BAD_REQUEST,
                     exception.getMessage()
             );
+        } catch (IOException exception) {
+            return Response.error(request.getRequestId(), StatusCode.SERVER_ERROR,
+                    "Không thể kết nối NEXORA AI: " + exception.getMessage());
         } catch (SQLException exception) {
             exception.printStackTrace();
             return Response.error(
@@ -543,6 +549,25 @@ public class RequestRouter {
         connectionManager.sendToUser(senderId, event);
     }
 
+
+    private Response<String> handleAiRagQuery(Request<String> request, ClientHandler sourceConnection)
+            throws IOException {
+        requireUserId(request, sourceConnection);
+        requireData(request);
+        com.google.gson.JsonObject payload =
+                com.google.gson.JsonParser.parseString(request.getData()).getAsJsonObject();
+        if (!payload.has("question") || payload.get("question").isJsonNull()) {
+            throw new IllegalArgumentException("Thiếu câu hỏi AI");
+        }
+        String question = payload.get("question").getAsString().trim();
+        if (question.isEmpty() || question.length() > 4000) {
+            throw new IllegalArgumentException("Câu hỏi AI phải từ 1 đến 4000 ký tự");
+        }
+        String answer = nexoraRagService.ask(question, request.getToken());
+        com.google.gson.JsonObject result = new com.google.gson.JsonObject();
+        result.addProperty("answer", answer);
+        return Response.success(request.getRequestId(), "NEXORA AI đã trả lời", result.toString());
+    }
 
     private long requireUserId(
             Request<String> request,
