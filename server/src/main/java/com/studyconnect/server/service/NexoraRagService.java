@@ -27,8 +27,11 @@ public final class NexoraRagService {
         if (auth != null && !auth.isBlank()) {
             builder.header(System.getenv().getOrDefault("NEXORA_RAG_AUTH_HEADER", "Authorization"), auth);
         }
+        long started = System.nanoTime();
+        System.out.println("[NEXORA][N8N] POST " + url + " questionLength=" + question.length());
         try {
             HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            System.out.println("[NEXORA][N8N] HTTP " + response.statusCode() + " elapsedMs=" + ((System.nanoTime() - started) / 1_000_000));
             if (response.statusCode() != 200) {
                 throw new IOException("NEXORA workflow trả về HTTP " + response.statusCode());
             }
@@ -40,7 +43,12 @@ public final class NexoraRagService {
                     || body.get("answer").getAsString().isBlank()) {
                 throw new IOException("NEXORA workflow không trả về answer");
             }
-            return body.get("answer").getAsString();
+            String answer = body.get("answer").getAsString();
+            System.out.println("[NEXORA][N8N] Answer received length=" + answer.length());
+            return answer;
+        } catch (IOException e) {
+            System.err.println("[NEXORA][N8N] ERROR " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            throw e;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Yêu cầu AI bị gián đoạn", e);
