@@ -2,6 +2,7 @@ package com.studyconnect.common.protocol;
 
 public enum ActionType {
     PING,
+    AI_RAG_QUERY,
 
     REGISTER,
     LOGIN,
