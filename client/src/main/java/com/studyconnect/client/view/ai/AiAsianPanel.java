@@ -17,6 +17,12 @@ public class AiAsianPanel extends JPanel {
     private static final Color TINT = MainTheme.MINT;
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
 
+    private java.util.function.BiConsumer<String, String> questionSender;
+
+    public void setQuestionSender(java.util.function.BiConsumer<String, String> sender) {
+        this.questionSender = sender;
+    }
+
     private final List<DraftConversation> drafts = new ArrayList<>();
     private JPanel historyList = new JPanel();
     private JPanel chatCard = new JPanel(new CardLayout());
