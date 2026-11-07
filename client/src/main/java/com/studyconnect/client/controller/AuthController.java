@@ -330,6 +330,24 @@ public class AuthController {
 
         mainFrame = new MainFrame(fileTransferClient);
 
+        mainFrame.setNexoraQuestionSender((conversationId, question) ->
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+                        body.addProperty("question", question);
+                        com.studyconnect.common.protocol.Request<String> request =
+                                new com.studyconnect.common.protocol.Request<>(
+                                        com.studyconnect.common.protocol.ActionType.AI_RAG_QUERY,
+                                        CurrentUser.getToken(), body.toString());
+                        com.studyconnect.common.protocol.Response<String> response = tcpClient.sendRequest(request);
+                        if (!response.isSuccess()) throw new IllegalStateException(response.getMessage());
+                        return com.google.gson.JsonParser.parseString(response.getData())
+                                .getAsJsonObject().get("answer").getAsString();
+                    } catch (Exception exception) {
+                        return "Không thể nhận phản hồi AI: " + exception.getMessage();
+                    }
+                }).thenAccept(answer -> mainFrame.showNexoraReply(conversationId, answer)));
+
         mainController = new MainController(
                 mainFrame,
                 postService,
