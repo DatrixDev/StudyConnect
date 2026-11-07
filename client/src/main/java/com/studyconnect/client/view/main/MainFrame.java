@@ -88,6 +88,16 @@ public class MainFrame extends JFrame {
                     new Color(30, 126, 229)
             );
 
+    private AiAsianPanel nexoraPanel;
+
+    public void setNexoraQuestionSender(java.util.function.BiConsumer<String, String> sender) {
+        if (nexoraPanel != null) nexoraPanel.setQuestionSender(sender);
+    }
+
+    public void showNexoraReply(String conversationId, String answer) {
+        if (nexoraPanel != null) nexoraPanel.addAssistantReply(conversationId, answer);
+    }
+
     public MainFrame(FileTransferClient fileTransferClient) {
         if (fileTransferClient == null) {
             throw new IllegalArgumentException(
@@ -123,7 +133,8 @@ public class MainFrame extends JFrame {
         contentDeck.add(messagesHost, "messages");
         contentDeck.add(createPlaceholder("Nhóm học tập", "Cùng tạo và tham gia các nhóm học tập.", MainTheme.IconType.GROUP), "groups");
         contentDeck.add(createPlaceholder("Tài liệu", "Kho tài liệu học tập của bạn.", MainTheme.IconType.DOCUMENT), "documents");
-        contentDeck.add(new AiAsianPanel(),"ai-asian");
+        nexoraPanel = new AiAsianPanel();
+        contentDeck.add(nexoraPanel,"ai-asian");
         contentDeck.add(profilePanel, "profile");
         profilePanel.setOpenFeedAction(() -> {
             if (!menuButtons.isEmpty()) {
