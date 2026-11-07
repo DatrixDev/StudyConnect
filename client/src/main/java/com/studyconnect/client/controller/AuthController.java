@@ -333,6 +333,7 @@ public class AuthController {
         mainFrame.setNexoraQuestionSender((conversationId, question) ->
                 java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                     try {
+                        System.out.println("[NEXORA][CLIENT] Sending question length=" + question.length());
                         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
                         body.addProperty("question", question);
                         com.studyconnect.common.protocol.Request<String> request =
@@ -340,10 +341,12 @@ public class AuthController {
                                         com.studyconnect.common.protocol.ActionType.AI_RAG_QUERY,
                                         CurrentUser.getToken(), body.toString());
                         com.studyconnect.common.protocol.Response<String> response = tcpClient.sendRequest(request);
+                        System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
                         if (!response.isSuccess()) throw new IllegalStateException(response.getMessage());
                         return com.google.gson.JsonParser.parseString(response.getData())
                                 .getAsJsonObject().get("answer").getAsString();
                     } catch (Exception exception) {
+                        System.err.println("[NEXORA][CLIENT] ERROR " + exception.getClass().getSimpleName() + ": " + exception.getMessage());
                         return "Không thể nhận phản hồi AI: " + exception.getMessage();
                     }
                 }).thenAccept(answer -> mainFrame.showNexoraReply(conversationId, answer)));
