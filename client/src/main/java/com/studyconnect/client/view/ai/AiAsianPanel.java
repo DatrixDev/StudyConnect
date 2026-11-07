@@ -282,6 +282,13 @@ public class AiAsianPanel extends JPanel {
         showConversation(active);
         redrawHistory();
 
+        System.out.println("[NEXORA][UI] Sending question length=" + question.length());
+        if (questionSender != null) {
+            questionSender.accept(active.localId, question);
+        } else {
+            System.err.println("[NEXORA][UI] ERROR: questionSender is not configured");
+            addAssistantReply(active.localId, "NEXORA AI chưa được kết nối với Client Controller.");
+        }
     }
 
 
