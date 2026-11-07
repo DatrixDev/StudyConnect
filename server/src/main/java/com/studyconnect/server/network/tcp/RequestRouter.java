@@ -175,6 +175,7 @@ public class RequestRouter {
                     exception.getMessage()
             );
         } catch (IOException exception) {
+            System.err.println("[NEXORA][SERVER] ERROR requestId=" + request.getRequestId() + " " + exception.getMessage());
             return Response.error(request.getRequestId(), StatusCode.SERVER_ERROR,
                     "Không thể kết nối NEXORA AI: " + exception.getMessage());
         } catch (SQLException exception) {
@@ -552,6 +553,7 @@ public class RequestRouter {
 
     private Response<String> handleAiRagQuery(Request<String> request, ClientHandler sourceConnection)
             throws IOException {
+        System.out.println("[NEXORA][SERVER] Received AI_RAG_QUERY requestId=" + request.getRequestId());
         requireUserId(request, sourceConnection);
         requireData(request);
         com.google.gson.JsonObject payload =
@@ -563,7 +565,9 @@ public class RequestRouter {
         if (question.isEmpty() || question.length() > 4000) {
             throw new IllegalArgumentException("Câu hỏi AI phải từ 1 đến 4000 ký tự");
         }
+        System.out.println("[NEXORA][SERVER] Valid question length=" + question.length());
         String answer = nexoraRagService.ask(question, request.getToken());
+        System.out.println("[NEXORA][SERVER] Reply ready requestId=" + request.getRequestId());
         com.google.gson.JsonObject result = new com.google.gson.JsonObject();
         result.addProperty("answer", answer);
         return Response.success(request.getRequestId(), "NEXORA AI đã trả lời", result.toString());
