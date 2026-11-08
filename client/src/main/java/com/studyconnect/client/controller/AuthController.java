@@ -1,5 +1,8 @@
 package com.studyconnect.client.controller;
 
+import com.formdev.flatlaf.json.Json;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.client.network.file.FileTransferClient;
 import com.studyconnect.client.network.tcp.TCPClient;
@@ -10,11 +13,14 @@ import com.studyconnect.client.view.main.MainFrame;
 import com.studyconnect.client.view.component.CommentDialog;
 import com.studyconnect.client.view.message.MessagesPanel;
 import com.studyconnect.common.dto.*;
+import com.studyconnect.common.protocol.ActionType;
+import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
 
 import javax.swing.SwingWorker;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.concurrent.CompletableFuture;
 
 public class AuthController {
 
@@ -329,6 +335,29 @@ public class AuthController {
         }
 
         mainFrame = new MainFrame(fileTransferClient);
+        mainFrame.setNexoraQuestionSender((conversationId,question) ->
+                CompletableFuture.supplyAsync(()-> {
+                    try {
+                        System.out.println("[NEXORA][CLIENT] Sending question length=" + question.length());
+                        JsonObject body = new JsonObject();
+                        body.addProperty("question",question);
+                        Request<String> request = new Request<>(ActionType.AI_RAG_QUERY,CurrentUser.getToken(),body.toString());
+                        Response<String> response = tcpClient.sendRequest(request);
+                        System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
+
+                        if (!response.isSuccess())
+                            throw new IllegalStateException(response.getMessage());
+
+                        return JsonParser.parseString(response.getData())
+                                .getAsJsonObject().get("answer").getAsString();
+
+                    } catch (Exception exception) {
+                        System.err.println("[NEXORA][CLIENT] ERROR "
+                                + exception.getClass().getSimpleName() + ": " + exception.getMessage());
+
+                        return "Không thể nhận phản hồi AI: " + exception.getMessage();
+                    }
+                }).thenAccept(answer -> mainFrame.showNexoraReply(conversationId, answer)));
 
         mainController = new MainController(
                 mainFrame,
@@ -382,22 +411,6 @@ public class AuthController {
         messageController.loadConversations();
 
         mainFrame.setVisible(true);
-
-        /*
-         * Tạm thời tải bài viết và in ra console.
-         * Sau này callback này sẽ gọi hàm hiển thị
-         * bài viết trong MainFrame.
-         */
-//        mainController.loadAllPosts(posts -> {
-//            System.out.println(
-//                    "Số bài viết nhận được: "
-//                            + posts.size()
-//            );
-//
-//            for (PostDTO post : posts) {
-//                System.out.println(post);
-//            }
-//        });
 
         mainFrame.setFeedLoading(true);
 
