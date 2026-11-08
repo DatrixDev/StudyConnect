@@ -1,6 +1,8 @@
 package com.studyconnect.server.network.tcp;
 
 import com.formdev.flatlaf.json.Json;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -13,6 +15,7 @@ import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.udp.AudioRelayServer;
 import com.studyconnect.server.service.*;
 
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -31,6 +34,8 @@ public class RequestRouter {
     private final ClientConnectionManager connectionManager;
     private final UserDAO userDAO;
     private final Consumer<PostDTO> postCreatedListener;
+
+    private final NexoraRagService nexoraRagService = new NexoraRagService();
 
 
 
@@ -146,6 +151,8 @@ public class RequestRouter {
                 case REJECT_CALL -> handleCallDecision(request,sourceConnection,"REJECT");
                 case END_CALL -> handleCallDecision(request,sourceConnection,"END");
 
+
+                case AI_RAG_QUERY -> handleAiRagQuery(request,sourceConnection);
                 default -> Response.error(
                         request.getRequestId(),
                         StatusCode.BAD_REQUEST,
@@ -185,6 +192,14 @@ public class RequestRouter {
                     StatusCode.BAD_REQUEST,
                     "Dữ liệu gửi lên không hợp lệ"
             );
+        }catch (IOException exception) {
+            System.err.println("[NEXORA][SERVER] ERROR requestId="
+                    + request.getRequestId() + " " + exception.getMessage());
+
+            return Response.error(
+                    request.getRequestId(),
+                    StatusCode.SERVER_ERROR,
+                    "Không thể kết nối NEXORA AI: " + exception.getMessage());
         }
     }
 
@@ -544,6 +559,37 @@ public class RequestRouter {
     }
 
 
+    private Response<String> handleAiRagQuery(Request<String> request,ClientHandler sourceConnection) throws IOException{
+        System.out.println("[NEXORA][SERVER] Received AI_RAG_QUERY requestId="
+                + request.getRequestId());
+        requireUserId(request,sourceConnection);
+        requireData(request);
+
+        JsonObject payload =
+                JsonParser.parseString(request.getData()).getAsJsonObject();
+        if (!payload.has("question") || payload.get("question").isJsonNull()) {
+            throw new IllegalArgumentException("Thiếu câu hỏi AI");
+        }
+        String question = payload.get("question").getAsString().trim();
+        if (!payload.has("question") || payload.get("question").isJsonNull()) {
+            throw new IllegalArgumentException("Thiếu câu hỏi AI");
+        }
+
+        System.out.println("[NEXORA][SERVER] Valid question length="
+                + question.length());
+        String answer = nexoraRagService.ask(question,request.getToken());
+        System.out.println("[NEXORA][SERVER] Reply ready requestId="
+                + request.getRequestId());
+
+
+        JsonObject result = new JsonObject();
+        result.addProperty("answer", answer);
+
+        return Response.success(
+                request.getRequestId(),
+                "NEXORA AI đã trả lời",
+                result.toString());
+    }
     private long requireUserId(
             Request<String> request,
             ClientHandler sourceConnection
