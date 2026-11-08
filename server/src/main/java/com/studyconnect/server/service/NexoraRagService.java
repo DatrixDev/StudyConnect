@@ -24,8 +24,12 @@ public final class NexoraRagService {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString()));
         String auth = System.getenv("NEXORA_RAG_AUTH_VALUE");
+        if (auth == null || auth.isBlank()) {
+            auth = System.getenv("STUDYCONNECT_AI_INTERNAL_SECRET");
+        }
         if (auth != null && !auth.isBlank()) {
-            builder.header(System.getenv().getOrDefault("NEXORA_RAG_AUTH_HEADER", "Authorization"), auth);
+            String headerName = System.getenv().getOrDefault("NEXORA_RAG_AUTH_HEADER", "X-StudyConnect-Secret");
+            builder.header(headerName, auth);
         }
         long started = System.nanoTime();
         System.out.println("[NEXORA][N8N] POST " + url + " questionLength=" + question.length());
