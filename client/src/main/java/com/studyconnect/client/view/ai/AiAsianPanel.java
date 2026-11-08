@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 
 public class AiAsianPanel extends JPanel {
     private static final Color BG = MainTheme.BACKGROUND;
@@ -31,6 +32,11 @@ public class AiAsianPanel extends JPanel {
     private final AiWelcomePanel welcomePanel = new AiWelcomePanel(chatPanel::setPrompt);
 
     private DraftConversation active;
+
+    private BiConsumer<String,String> questionSender;
+    public void setQuestionSender(java.util.function.BiConsumer<String, String> sender) {
+        this.questionSender = sender;
+    }
 
     public AiAsianPanel() {
         setLayout(new BorderLayout());
@@ -276,6 +282,14 @@ public class AiAsianPanel extends JPanel {
         showConversation(active);
         redrawHistory();
 
+        System.out.println("[NEXORA][UI] Sending question length=" + question.length());
+        if(questionSender != null) {
+            questionSender.accept(active.localId,question);
+        }
+        else {
+            System.err.println("[NEXORA][UI] ERROR: questionSender is not configured");
+            addAssistantReply(active.localId, "NEXORA AI chưa được kết nối với Client Controller.");
+        }
     }
 
 
