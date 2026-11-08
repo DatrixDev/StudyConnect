@@ -11,7 +11,9 @@ import java.time.Duration;
 
 public final class NexoraRagService {
     private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3)).build();
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
 
     public String ask(String question, String sessionToken) throws IOException {
         String url = System.getenv().getOrDefault(

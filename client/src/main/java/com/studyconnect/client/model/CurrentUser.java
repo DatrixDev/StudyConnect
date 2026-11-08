@@ -21,6 +21,7 @@ public final class CurrentUser {
     }
 
     public static String getToken() {
+        System.out.println(token);
         return token;
     }
 
