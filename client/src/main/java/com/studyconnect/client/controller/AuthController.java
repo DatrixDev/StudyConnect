@@ -500,7 +500,7 @@ public class AuthController {
 
         if (content.isBlank()) {
             dialog.showError(
-                    "Vui lòng nhập nội dung bình luận."
+                    "Vui lòng nhập nội dung bình luận"
             );
             return;
         }
