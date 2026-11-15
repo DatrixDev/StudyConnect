@@ -93,9 +93,28 @@ public class MainFrame extends JFrame {
     public void setNexoraQuestionSender(BiConsumer<String,String> sender) {
         if(nexoraPanel != null) nexoraPanel.setQuestionSender(sender);
     }
+
     public void showNexoraReply(String conversationId,String answer) {
-        if(nexoraPanel!=null) nexoraPanel.addAssistantReply(conversationId,answer);
+        if(nexoraPanel != null) {
+            nexoraPanel.addAssistantReply(
+                    conversationId,answer
+            );
+        }
     }
+    public void openNexoraWithDocument(PostAttachmentDTO attachmentDTO) {
+        if(attachmentDTO == null ||  nexoraPanel  == null) {
+            return;
+        }
+
+        nexoraPanel.openDocumentChat(attachmentDTO);
+        contentLayout.show(
+                contentDeck,"ai-asian"
+        );
+        for(int i = 0 ;  i< menuButtons.size() ; i++) {
+            menuButtons.get(i).setActive(i == 4);
+        }
+    }
+
     public MainFrame(FileTransferClient fileTransferClient) {
         if (fileTransferClient == null) {
             throw new IllegalArgumentException(
@@ -1511,7 +1530,7 @@ public class MainFrame extends JFrame {
                 likeListener.accept(post.getId(), !card.isLiked());
             }
         });
-
+        card.setAskAiListener(this::openNexoraWithDocument);
         return card;
     }
 

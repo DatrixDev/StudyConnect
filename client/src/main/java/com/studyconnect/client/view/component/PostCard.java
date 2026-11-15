@@ -15,12 +15,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 
 public class PostCard extends MainTheme.RoundedPanel {
     private static final int MAX_IMAGE_WIDTH = 620;
     private static final int MAX_IMAGE_HEIGHT = 420;
 
     private final long postId;
+    private Consumer<PostAttachmentDTO> askAiListener;
+    public void setAskAiListener(
+            Consumer<PostAttachmentDTO> listener
+    ){
+        this.askAiListener = listener;
+    }
     private final JButton likeButton;
     private final JButton commentButton;
     private int likeCount;
@@ -118,15 +125,31 @@ public class PostCard extends MainTheme.RoundedPanel {
                         authToken
                 );
             } else {
-                component = new AttachmentCard(
-                        valueOrEmpty(attachment.getOriginalName()),
-                        formatAttachmentSize(attachment.getSizeBytes()),
-                        resolveFileType(
-                                attachment.getOriginalName(),
-                                attachment.getMimeType()
-                        )
-                );
-            }
+               JPanel wrapper = new JPanel(new BorderLayout(8,0));
+               wrapper.setOpaque(false);
+
+               AttachmentCard fileCard = new AttachmentCard(
+                       valueOrEmpty(attachment.getOriginalName()),
+                       formatAttachmentSize(attachment.getSizeBytes()),
+                       resolveFileType(
+                               attachment.getOriginalName(),
+                               attachment.getMimeType()
+                       )
+               );
+
+               wrapper.add(fileCard,BorderLayout.CENTER);
+               String fileName  = attachment.getOriginalName();
+                if (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith((".pdf"))) {
+                    JButton askButton = new JButton("Hỏi AI");
+                    askButton.addActionListener(event -> {
+                        if(askAiListener != null) {
+                            askAiListener.accept(attachment);
+                        }
+                    });
+                    wrapper.add(askButton,BorderLayout.EAST);
+                }
+                component = wrapper;
+                }
 
             component.setAlignmentX(Component.LEFT_ALIGNMENT);
             add(component);

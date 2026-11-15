@@ -1,6 +1,8 @@
 package com.studyconnect.client.view.ai;
 
 import com.studyconnect.client.view.component.MainTheme;
+import com.studyconnect.common.dto.PostAttachmentDTO;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
@@ -32,6 +34,7 @@ public class AiAsianPanel extends JPanel {
     private final AiWelcomePanel welcomePanel = new AiWelcomePanel(chatPanel::setPrompt);
 
     private DraftConversation active;
+    private PostAttachmentDTO selectedDocument;
 
     private BiConsumer<String,String> questionSender;
     public void setQuestionSender(java.util.function.BiConsumer<String, String> sender) {
@@ -501,5 +504,21 @@ public class AiAsianPanel extends JPanel {
         DraftConversation(String title) {
             this.title = title;
         }
+    }
+
+    public void openDocumentChat(PostAttachmentDTO attachment) {
+        if(attachment == null || attachment.getId() <=0 ) {
+            return;
+        }
+
+        selectedDocument = attachment;
+        newChat();
+        chatTitle.setText("NEXORA AI - " + attachment.getOriginalName());
+
+        System.out.println(
+                "[NEXORA] Attached document: "
+                        + attachment.getOriginalName()
+                        + " | ID=" + attachment.getId()
+        );
     }
 }
