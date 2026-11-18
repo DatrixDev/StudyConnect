@@ -335,12 +335,15 @@ public class AuthController {
         }
 
         mainFrame = new MainFrame(fileTransferClient);
-        mainFrame.setNexoraQuestionSender((conversationId,question) ->
+        mainFrame.setNexoraQuestionSender((conversationId,question,attachmentID) ->
                 CompletableFuture.supplyAsync(()-> {
                     try {
                         System.out.println("[NEXORA][CLIENT] Sending question length=" + question.length());
                         JsonObject body = new JsonObject();
                         body.addProperty("question",question);
+                        if(attachmentID != null && attachmentID > 0) {
+                            body.addProperty("attachmentID",attachmentID);
+                        }
                         Request<String> request = new Request<>(ActionType.AI_RAG_QUERY,CurrentUser.getToken(),body.toString());
                         Response<String> response = tcpClient.sendRequest(request);
                         System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());

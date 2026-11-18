@@ -90,10 +90,15 @@ public class MainFrame extends JFrame {
             );
 
 
-    public void setNexoraQuestionSender(BiConsumer<String,String> sender) {
-        if(nexoraPanel != null) nexoraPanel.setQuestionSender(sender);
-    }
 
+    public void setNexoraQuestionSender(
+            AiAsianPanel.QuestionSender sender
+    )
+    {
+        nexoraPanel.setQuestionSender(
+                sender
+        );
+    }
     public void showNexoraReply(String conversationId,String answer) {
         if(nexoraPanel != null) {
             nexoraPanel.addAssistantReply(
