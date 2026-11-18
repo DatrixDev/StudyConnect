@@ -10,6 +10,7 @@ import com.studyconnect.common.protocol.ServerEvent;
 import com.studyconnect.common.protocol.ServerEventType;
 import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.JsonUtils;
+import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.udp.AudioRelayServer;
@@ -37,8 +38,8 @@ public class RequestRouter {
 
     private final NexoraRagService nexoraRagService
             = new NexoraRagService();
-    private final PostAttachmentDTO postAttachmentDTO
-            = new PostAttachmentDTO();
+    private final PostAttachmentDAO postAttachmentDAO
+            = new PostAttachmentDAO();
 
 
 
