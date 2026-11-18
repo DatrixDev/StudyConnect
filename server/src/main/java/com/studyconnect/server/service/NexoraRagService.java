@@ -14,7 +14,7 @@ import java.time.Duration;
 public final class  NexoraRagService {
     private final HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3))
             .build();
-    public String ask(String question, String sessionToken ) throws IOException {
+    public String ask(String question, String sessionToken ,Long attachmentId) throws IOException {
         String url = System.getenv().getOrDefault(
                 "NEXORA_RAG_URL",
                 "http://localhost:5678/webhook/studyconnect/ai/rag/query");
@@ -22,6 +22,9 @@ public final class  NexoraRagService {
         JsonObject payload = new JsonObject();
         payload.addProperty("question", question);
         payload.addProperty("sessionToken", sessionToken);
+        if(attachmentId != null) {
+            payload.addProperty("attachmentId",attachmentId);
+        }
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(12))

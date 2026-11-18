@@ -35,7 +35,10 @@ public class RequestRouter {
     private final UserDAO userDAO;
     private final Consumer<PostDTO> postCreatedListener;
 
-    private final NexoraRagService nexoraRagService = new NexoraRagService();
+    private final NexoraRagService nexoraRagService
+            = new NexoraRagService();
+    private final PostAttachmentDTO postAttachmentDTO
+            = new PostAttachmentDTO();
 
 
 
@@ -559,37 +562,79 @@ public class RequestRouter {
     }
 
 
-    private Response<String> handleAiRagQuery(Request<String> request,ClientHandler sourceConnection) throws IOException{
-        System.out.println("[NEXORA][SERVER] Received AI_RAG_QUERY requestId="
-                + request.getRequestId());
-        requireUserId(request,sourceConnection);
+
+    private Response<String> handleAiRagQuery(
+            Request<String> request,
+            ClientHandler sourceConnection
+    ) throws IOException, SQLException {
+
+        long userId = requireUserId(request, sourceConnection);
         requireData(request);
 
         JsonObject payload =
-                JsonParser.parseString(request.getData()).getAsJsonObject();
-        if (!payload.has("question") || payload.get("question").isJsonNull()) {
+                JsonParser.parseString(request.getData())
+                        .getAsJsonObject();
+
+        if (!payload.has("question")
+                || payload.get("question").isJsonNull()) {
             throw new IllegalArgumentException("Thiếu câu hỏi AI");
         }
-        String question = payload.get("question").getAsString().trim();
-        if (!payload.has("question") || payload.get("question").isJsonNull()) {
-            throw new IllegalArgumentException("Thiếu câu hỏi AI");
+
+        String question = payload.get("question")
+                .getAsString()
+                .trim();
+
+        if (question.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Câu hỏi AI không được để trống"
+            );
         }
+        Long attachmentId = null;
 
-        System.out.println("[NEXORA][SERVER] Valid question length="
-                + question.length());
-        String answer = nexoraRagService.ask(question,request.getToken());
-        System.out.println("[NEXORA][SERVER] Reply ready requestId="
-                + request.getRequestId());
+        if (payload.has("attachmentId")
+                && !payload.get("attachmentId").isJsonNull()) {
 
+            try {
+                attachmentId = payload.get("attachmentId")
+                        .getAsLong();
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException(
+                        "attachmentId không hợp lệ"
+                );
+            }
 
+            if (attachmentId <= 0) {
+                throw new IllegalArgumentException(
+                        "attachmentId phải lớn hơn 0"
+                );
+            }
+            if (!postAttachmentDAO.canUserAccessAttachment(
+                    attachmentId, userId)) {
+                throw new SecurityException(
+                        "Bạn không có quyền truy cập tài liệu này"
+                );
+            }
+            if (!postAttachmentDAO.isVisibleDocument(attachmentId)) {
+                throw new IllegalArgumentException(
+                        "Tài liệu không phải PDF hợp lệ hoặc đã bị ẩn"
+                );
+            }
+        }
+        String answer = nexoraRagService.ask(
+                question,
+                request.getToken(),
+                attachmentId
+        );
         JsonObject result = new JsonObject();
         result.addProperty("answer", answer);
 
         return Response.success(
                 request.getRequestId(),
                 "NEXORA AI đã trả lời",
-                result.toString());
+                result.toString()
+        );
     }
+
     private long requireUserId(
             Request<String> request,
             ClientHandler sourceConnection
