@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 
+import static java.util.UUID.randomUUID;
+
 public class AiAsianPanel extends JPanel {
     private static final Color BG = MainTheme.BACKGROUND;
     private static final Color TINT = MainTheme.MINT;
@@ -36,8 +38,14 @@ public class AiAsianPanel extends JPanel {
     private DraftConversation active;
     private PostAttachmentDTO selectedDocument;
 
-    private BiConsumer<String,String> questionSender;
-    public void setQuestionSender(java.util.function.BiConsumer<String, String> sender) {
+    @FunctionalInterface
+    public interface  QuestionSender{
+        void send(
+                String conversationId,String question,Long attachmentId
+        );
+    }
+    private QuestionSender questionSender;
+    public void setQuestionSender(QuestionSender sender) {
         this.questionSender = sender;
     }
 
@@ -232,6 +240,8 @@ public class AiAsianPanel extends JPanel {
 
     private void newChat() {
         active = null;
+        selectedDocument = null;
+
         chatPanel.clearInput();
         chatPanel.clearFiles();
         showWelcome();
@@ -269,7 +279,7 @@ public class AiAsianPanel extends JPanel {
                     ? question.substring(0, 38) + "..."
                     : question;
 
-            active = new DraftConversation(title);
+            active = new DraftConversation(title,selectedDocument);
             drafts.add(0, active);
         }
 
@@ -287,7 +297,11 @@ public class AiAsianPanel extends JPanel {
 
         System.out.println("[NEXORA][UI] Sending question length=" + question.length());
         if(questionSender != null) {
-            questionSender.accept(active.localId,question);
+            questionSender.send(
+                    active.localId,
+                    question,
+                    active.attachmentId
+            );
         }
         else {
             System.err.println("[NEXORA][UI] ERROR: questionSender is not configured");
@@ -362,6 +376,12 @@ public class AiAsianPanel extends JPanel {
             int oldScrollValue
     ) {
         active = draft;
+        selectedDocument = null;
+        chatTitle.setText(
+                draft.documentName == null
+                        ? "NEXORA AI"
+                        : "NEXORA AI - " + draft.documentName
+        );
 //        chatTitle.setText(draft.title);
         chatPanel.renderMessages(draft.messages, scrollBottom, oldScrollValue);
         ((CardLayout) chatCard.getLayout()).show(chatCard, "messages");
@@ -493,16 +513,20 @@ public class AiAsianPanel extends JPanel {
 
     private static final class DraftConversation {
 
-        final String localId = java.util.UUID.randomUUID().toString();
+        final String localId = randomUUID().toString();
 
         final String title;
 
         final String time = LocalDateTime.now().format(HOUR);
-
+        final Long attachmentId;
+        final String documentName;
         final List<AiChatPanel.AiEntry> messages = new ArrayList<>();
 
-        DraftConversation(String title) {
+        DraftConversation(String title,  PostAttachmentDTO attachmentDTO)
+        {
             this.title = title;
+            this.attachmentId = attachmentDTO == null ? null : attachmentDTO.getId();
+            this.documentName = attachmentDTO == null ? null : attachmentDTO.getOriginalName();
         }
     }
 
@@ -511,8 +535,9 @@ public class AiAsianPanel extends JPanel {
             return;
         }
 
-        selectedDocument = attachment;
         newChat();
+        selectedDocument = attachment;
+
         chatTitle.setText("NEXORA AI - " + attachment.getOriginalName());
 
         System.out.println(
