@@ -5,7 +5,7 @@ CREATE DATABASE IF NOT EXISTS studyconnect
 USE studyconnect;
 
 -- ==============================
--- BẢNG NGƯỜI DÙNG
+-- BẢNG NGƯỜI DÙNGG
 -- ==============================
 
 CREATE TABLE IF NOT EXISTS users (
