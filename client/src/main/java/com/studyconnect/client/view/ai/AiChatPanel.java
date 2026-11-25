@@ -82,6 +82,9 @@ public class AiChatPanel extends JPanel {
     public boolean hasSelectedFiles() {
         return !selectedFiles.isEmpty();
     }
+    public List<File> getSelectedFiles () {
+        return new ArrayList<>(selectedFiles);
+    }
 
     public void clearFiles() {
         selectedFiles.clear();

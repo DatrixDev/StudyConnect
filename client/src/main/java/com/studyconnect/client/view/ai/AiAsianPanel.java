@@ -8,6 +8,7 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.io.File;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -260,6 +261,16 @@ public class AiAsianPanel extends JPanel {
     private void sendDraft() {
 
         String question = chatPanel.getQuestion();
+        List<File> files = chatPanel.getSelectedFiles();
+        System.out.println(
+                "[NEXORA][FILES] Số file được chọn: " + files.size()
+        );
+        for(File file : files) {
+            System.out.println(
+                    "[NEXORA][FILES] " + file.getName() + " | size: " + file.length() + "bytes"
+            );
+        }
+
         if (chatPanel.hasSelectedFiles()) {
             JOptionPane.showMessageDialog(
                     this,
