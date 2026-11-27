@@ -87,6 +87,11 @@ public class FileUploadHandler implements Runnable {
         ) {
             try {
                 String operation = input.readUTF();
+                if("UPLOAD_AI_ATTACHMENT".equals(operation) ) {
+                    AiFileUploadHandler aiFileUploadHandler = new AiFileUploadHandler();
+                    aiFileUploadHandler.handleUpload(input,output);
+                    return;
+                }
 
                 if ("DOWNLOAD_POST_ATTACHMENT".equals(operation)) {
                     handleDownload(input, output);
