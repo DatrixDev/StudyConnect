@@ -99,6 +99,9 @@ public class MainFrame extends JFrame {
                 sender
         );
     }
+    public void setNexoraAiPdfUploader (AiAsianPanel.AiPdfUploader uploader) {
+        nexoraPanel.setAiPdfUploader(uploader);
+    }
     public void showNexoraReply(String conversationId,String answer) {
         if(nexoraPanel != null) {
             nexoraPanel.addAssistantReply(

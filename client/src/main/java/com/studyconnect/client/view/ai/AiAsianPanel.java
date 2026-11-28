@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 
 import static java.util.UUID.randomUUID;
@@ -40,12 +41,22 @@ public class AiAsianPanel extends JPanel {
     private PostAttachmentDTO selectedDocument;
 
     @FunctionalInterface
+    public interface AiPdfUploader {
+        CompletableFuture<Long> upload (File file);
+    }
     public interface  QuestionSender{
         void send(
-                String conversationId,String question,Long attachmentId
+                String conversationId,
+                String question,
+                Long attachmentId,
+                String sourceType
         );
     }
     private QuestionSender questionSender;
+    private AiPdfUploader aiPdfUploader;
+    public void setAiPdfUploader(AiPdfUploader uploader) {
+        this.aiPdfUploader = uploader;
+    }
     public void setQuestionSender(QuestionSender sender) {
         this.questionSender = sender;
     }
@@ -258,66 +269,131 @@ public class AiAsianPanel extends JPanel {
         chatCard.repaint();
     }
 
+
     private void sendDraft() {
-
-        String question = chatPanel.getQuestion();
+        String question = chatPanel.getQuestion().trim();
         List<File> files = chatPanel.getSelectedFiles();
-        System.out.println(
-                "[NEXORA][FILES] Số file được chọn: " + files.size()
-        );
-        for(File file : files) {
-            System.out.println(
-                    "[NEXORA][FILES] " + file.getName() + " | size: " + file.length() + "bytes"
-            );
-        }
 
-        if (chatPanel.hasSelectedFiles()) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Tính năng gửi tệp cho AI đang được phát triển.",
-                    "NEXORA AI",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+        if (question.isEmpty() && files.isEmpty()) {
             return;
         }
 
-        if (question.isEmpty()) {
+        if (files.size() > 1) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Hiện tại vui lòng tải lên từng PDF một."
+            );
             return;
         }
 
         if (active == null) {
-            String title = question.length() > 38
-                    ? question.substring(0, 38) + "..."
-                    : question;
+            String title;
 
-            active = new DraftConversation(title,selectedDocument);
+            if (!question.isEmpty()) {
+                title = question.length() > 38
+                        ? question.substring(0, 38) + "..."
+                        : question;
+            } else {
+                title = files.get(0).getName();
+            }
+
+            active = new DraftConversation(title, selectedDocument);
             drafts.add(0, active);
         }
 
-        active.messages.add(
+        DraftConversation target = active;
+
+        if (!files.isEmpty()) {
+            if (aiPdfUploader == null) {
+                addAssistantReply(
+                        target.localId,
+                        "Chưa cấu hình chức năng upload PDF."
+                );
+                return;
+            }
+
+            File file = files.get(0);
+
+            // Giữ lại câu hỏi nếu người dùng nhập cùng file
+            chatPanel.clearFiles();
+
+            target.messages.add(
+                    new AiChatPanel.AiEntry(
+                            "Tải tài liệu: " + file.getName(),
+                            true,
+                            System.currentTimeMillis()
+                    )
+            );
+
+            showConversation(target);
+            redrawHistory();
+
+            aiPdfUploader.upload(file).whenComplete(
+                    (attachmentId, error) ->
+                            SwingUtilities.invokeLater(() -> {
+                                if (error != null) {
+                                    addAssistantReply(
+                                            target.localId,
+                                            "Upload thất bại: "
+                                                    + error.getMessage()
+                                    );
+                                    return;
+                                }
+
+                                target.aiAttachmentId = attachmentId;
+
+                                addAssistantReply(
+                                        target.localId,
+                                        "Đã upload " + file.getName()
+                                                + " (ID: " + attachmentId
+                                                + "). Chờ lập chỉ mục "
+                                                + "trước khi hỏi đáp."
+                                );
+                            })
+            );
+
+            return;
+        }
+
+        target.messages.add(
                 new AiChatPanel.AiEntry(
                         question,
                         true,
                         System.currentTimeMillis()
                 )
         );
-        chatPanel.clearInput();
 
-        showConversation(active);
+        chatPanel.clearInput();
+        showConversation(target);
         redrawHistory();
 
-        System.out.println("[NEXORA][UI] Sending question length=" + question.length());
-        if(questionSender != null) {
-            questionSender.send(
-                    active.localId,
-                    question,
-                    active.attachmentId
+        if (questionSender == null) {
+            addAssistantReply(
+                    target.localId,
+                    "NEXORA AI chưa được kết nối."
             );
+            return;
         }
-        else {
-            System.err.println("[NEXORA][UI] ERROR: questionSender is not configured");
-            addAssistantReply(active.localId, "NEXORA AI chưa được kết nối với Client Controller.");
+
+        Long attachmentId;
+        String sourceType;
+
+        if (target.aiAttachmentId != null) {
+            attachmentId = target.aiAttachmentId;
+            sourceType = "ai_attachment";
+        } else {
+            attachmentId = target.attachmentId;
+            sourceType = attachmentId == null
+                    ? null
+                    : "post_attachment";
         }
+
+        questionSender.send(
+                target.localId,
+                question,
+                attachmentId,
+                sourceType
+        );
     }
 
 
@@ -523,6 +599,7 @@ public class AiAsianPanel extends JPanel {
 
 
     private static final class DraftConversation {
+        Long aiAttachmentId;
 
         final String localId = randomUUID().toString();
 

@@ -160,4 +160,94 @@ public class FileTransferClient {
             return fileOutput.toByteArray();
         }
     }
+
+    public long uploadAiPdf(File file, String authToken)
+            throws IOException {
+
+        if (file == null || !file.isFile()
+                || !file.getName().toLowerCase(
+                java.util.Locale.ROOT
+        ).endsWith(".pdf")) {
+            throw new IllegalArgumentException(
+                    "Vui lòng chọn file PDF hợp lệ"
+            );
+        }
+
+        if (authToken == null || authToken.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Bạn chưa đăng nhập"
+            );
+        }
+
+        long fileSize = file.length();
+
+        if (fileSize <= 0 || fileSize > 25L * 1024 * 1024) {
+            throw new IllegalArgumentException(
+                    "PDF phải có dung lượng tối đa 25 MB"
+            );
+        }
+
+        try (
+                Socket socket = new Socket(host, port);
+                DataOutputStream output = new DataOutputStream(
+                        new BufferedOutputStream(socket.getOutputStream())
+                );
+                DataInputStream input = new DataInputStream(
+                        new BufferedInputStream(socket.getInputStream())
+                );
+                InputStream fileInput = new BufferedInputStream(
+                        Files.newInputStream(file.toPath())
+                )
+        ) {
+            socket.setSoTimeout(60_000);
+
+            output.writeUTF("UPLOAD_AI_ATTACHMENT");
+            output.writeUTF(authToken);
+            output.writeUTF(file.getName());
+            output.writeUTF("application/pdf");
+            output.writeLong(fileSize);
+
+            byte[] buffer = new byte[8192];
+            long remaining = fileSize;
+
+            while (remaining > 0) {
+                int read = fileInput.read(
+                        buffer,
+                        0,
+                        (int) Math.min(buffer.length, remaining)
+                );
+
+                if (read < 0) {
+                    throw new EOFException(
+                            "Không thể đọc đủ dữ liệu PDF"
+                    );
+                }
+
+                if (read == 0) continue;
+
+                output.write(buffer, 0, read);
+                remaining -= read;
+            }
+
+            output.flush();
+
+            boolean success = input.readBoolean();
+            String message = input.readUTF();
+
+            if (!success) {
+                throw new IOException(message);
+            }
+
+            long attachmentId = input.readLong();
+
+            if (attachmentId <= 0) {
+                throw new IOException(
+                        "Server không trả về ID hợp lệ"
+                );
+            }
+
+            return attachmentId;
+        }
+    }
+
 }

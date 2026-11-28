@@ -20,7 +20,9 @@ import com.studyconnect.common.protocol.Response;
 import javax.swing.SwingWorker;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 public class AuthController {
 
@@ -335,7 +337,22 @@ public class AuthController {
         }
 
         mainFrame = new MainFrame(fileTransferClient);
-        mainFrame.setNexoraQuestionSender((conversationId,question,attachmentId) ->
+        mainFrame.setNexoraAiPdfUploader(
+                file -> CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return fileTransferClient.uploadAiPdf(
+                                file,
+                                CurrentUser.getToken()
+                        );
+                    } catch (IOException e) {
+                        throw new CompletionException(e);
+                    }
+                })
+        );
+        mainFrame.setNexoraQuestionSender((conversationId,
+                                           question,
+                                           attachmentId,
+                                           sourceType) ->
                 CompletableFuture.supplyAsync(()-> {
                     try {
                         System.out.println("[NEXORA][CLIENT] Sending question length=" + question.length());
@@ -344,9 +361,12 @@ public class AuthController {
                         if(attachmentId != null && attachmentId > 0) {
                             body.addProperty("attachmentId",attachmentId);
                         }
+                        if (sourceType != null) {
+                            body.addProperty("sourceType", sourceType);
+                        }
                         Request<String> request = new Request<>(ActionType.AI_RAG_QUERY,CurrentUser.getToken(),body.toString());
                         Response<String> response = tcpClient.sendRequest(request);
-                        System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
+                         System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
 
                         if (!response.isSuccess())
                             throw new IllegalStateException(response.getMessage());
