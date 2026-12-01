@@ -354,6 +354,7 @@ public class AuthController {
                                            attachmentId,
                                            sourceType) ->
                 CompletableFuture.supplyAsync(()-> {
+
                     try {
                         System.out.println("[NEXORA][CLIENT] Sending question length=" + question.length());
                         JsonObject body = new JsonObject();
