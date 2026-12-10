@@ -9,7 +9,7 @@ import com.studyconnect.server.model.dto.ConnectedClientDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
 import com.studyconnect.server.network.file.FileTransferServer;
 import com.studyconnect.server.network.http.InternalAiHttpServer;
-import com.studyconnect.server.network.session.SessionManager;
+import com.studyconnect.server.service.AuthService;
 import com.studyconnect.server.network.tcp.ClientConnectionManager;
 import com.studyconnect.server.network.tcp.TCPServer;
 import com.studyconnect.server.view.ServerFrame;
@@ -35,11 +35,13 @@ public class ServerController implements ServerEventListener {
     private final ServerFrame view;
     private final UserDAO userDAO = new UserDAO();
     private final PostDAO postDAO = new PostDAO();
-    private final SessionManager sessionManager = SessionManager.getInstance();
+    private final AuthService authService = new AuthService();
     private final AtomicBoolean dashboardLoading = new AtomicBoolean();
     private final AtomicBoolean usersLoading = new AtomicBoolean();
     private final AtomicBoolean postsLoading = new AtomicBoolean();
     private final Timer refreshTimer;
+    private final Timer networkTimer;
+    private final Map<Long, String> usernames = new HashMap<>();
 
     private volatile TCPServer server;
     private Thread serverThread;
@@ -53,6 +55,9 @@ public class ServerController implements ServerEventListener {
         refreshTimer = new Timer(5_000, event -> refreshDashboard());
         refreshTimer.setCoalesce(true);
         refreshTimer.start();
+        networkTimer = new Timer(1_000, event -> refreshNetwork());
+        networkTimer.setCoalesce(true);
+        networkTimer.start();
         refreshDashboard();
         refreshUsers();
         refreshPosts();
@@ -67,6 +72,27 @@ public class ServerController implements ServerEventListener {
         view.addUserDetailListener(event -> view.showSelectedUserDetail());
         view.addPostDetailListener(event -> view.showSelectedPostDetail());
         view.addUserStatusListener(event -> toggleSelectedUserStatus());
+        view.getNetworkPanel().setDisconnectListener(id -> {
+            TCPServer current = server;
+            if (current == null) return;
+            new SwingWorker<Boolean, Void>() {
+                @Override
+                protected Boolean doInBackground() { return current.disconnectClient(id); }
+
+                @Override
+                protected void done() {
+                    try {
+                        view.appendLog(get() ? "[ADMIN] Đã ngắt kết nối " + id
+                                : "[ADMIN] Kết nối đã đóng: " + id);
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException exception) {
+                        view.showError("Không thể ngắt kết nối: " + rootMessage(exception));
+                    }
+                    refreshNetwork();
+                }
+            }.execute();
+        });
         view.addPageChangeListener(page -> {
             if (ServerFrame.USERS_PAGE.equals(page)) refreshUsers();
             if (ServerFrame.POSTS_PAGE.equals(page)) refreshPosts();
@@ -77,6 +103,7 @@ public class ServerController implements ServerEventListener {
             @Override
             public void windowClosing(WindowEvent event) {
                 refreshTimer.stop();
+                networkTimer.stop();
                 stopServer();
                 view.dispose();
             }
@@ -117,7 +144,7 @@ public class ServerController implements ServerEventListener {
             aiHttpServer = new InternalAiHttpServer();
             aiHttpServer.start();
             view.appendLog("AI HTTP Server đang chạy tại cổng 8081");
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             aiHttpServer = null;
             view.appendLog("Không thể khởi động AI HTTP Server: "
                     + e.getMessage());
@@ -208,13 +235,21 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
+    private void refreshNetwork() {
+        TCPServer current = server;
+        view.getNetworkPanel().setSnapshots(current != null && current.isRunning(),
+                current == null ? List.of() : current.getConnectionSnapshots(),
+                current == null ? null : current.getUdpSnapshot(), usernames);
+    }
+
     private void refreshUsers() {
         if (!usersLoading.compareAndSet(false, true)) return;
         view.setUserLoading(true);
         new SwingWorker<List<AdminUserDTO>, Void>() {
             @Override
             protected List<AdminUserDTO> doInBackground() throws Exception {
-                Set<Long> onlineIds = sessionManager.getActiveUserIds();
+                TCPServer current = server;
+                Set<Long> onlineIds = current == null ? Set.of() : current.getOnlineUserIds();
                 List<AdminUserDTO> result = new ArrayList<>();
                 for (AdminUserDTO user : userDAO.findAllForAdmin()) {
                     result.add(user.withOnline(onlineIds.contains(user.id())));
@@ -227,7 +262,10 @@ public class ServerController implements ServerEventListener {
                 usersLoading.set(false);
                 view.setUserLoading(false);
                 try {
-                    view.setUsers(get());
+                    List<AdminUserDTO> users = get();
+                    usernames.clear();
+                    for (AdminUserDTO user : users) usernames.put(user.id(), user.username());
+                    view.setUsers(users);
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException exception) {
@@ -272,7 +310,12 @@ public class ServerController implements ServerEventListener {
         new SwingWorker<Boolean, Void>() {
             @Override
             protected Boolean doInBackground() throws Exception {
-                return userDAO.updateStatus(user.id(), nextStatus);
+                boolean updated = authService.updateAccountStatus(user.id(), nextStatus);
+                TCPServer current = server;
+                if (updated && "LOCKED".equals(nextStatus) && current != null) {
+                    current.disconnectUser(user.id());
+                }
+                return updated;
             }
 
             @Override
@@ -280,6 +323,7 @@ public class ServerController implements ServerEventListener {
                 view.setUserLoading(false);
                 try {
                     if (!get()) view.showError("Không tìm thấy người dùng cần cập nhật.");
+                    else view.appendLog("[ADMIN] User #" + user.id() + ": " + nextStatus);
                     refreshUsers();
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();

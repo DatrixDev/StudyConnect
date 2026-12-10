@@ -11,6 +11,17 @@ import java.util.*;
 
 public class UserDAO {
 
+    public boolean isActive(long userId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT 1 FROM users WHERE id = ? AND status = 'ACTIVE'")) {
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
     public List<AdminUserDTO> findAllForAdmin() throws SQLException {
         String sql = """
                 SELECT id, username, full_name, email, avatar_url,

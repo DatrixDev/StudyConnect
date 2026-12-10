@@ -8,6 +8,10 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
@@ -23,6 +27,12 @@ public class TCPServer {
     private final AudioRelayServer audioRelayServer;
     private final AtomicBoolean stopped =
             new AtomicBoolean(false);
+    private final AtomicBoolean started = new AtomicBoolean();
+    private final ScheduledExecutorService sessionCleaner = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "studyconnect-session-cleaner");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private volatile ServerSocket serverSocket;
     private volatile boolean running;
@@ -31,14 +41,22 @@ public class TCPServer {
             int port,
             ServerEventListener eventListener
     ) {
+        this(port, 50000, 128, eventListener);
+    }
+
+    public TCPServer(int port, int udpPort, int maximumClients, ServerEventListener eventListener) {
+        if (port < 0 || port > 65535 || maximumClients < 1) {
+            throw new IllegalArgumentException("Cấu hình TCP Server không hợp lệ");
+        }
         this.port = port;
         this.eventListener = eventListener;
-        this.clientPool = Executors.newCachedThreadPool();
+        this.clientPool = new ThreadPoolExecutor(0, maximumClients, 60, TimeUnit.SECONDS,
+                new SynchronousQueue<>());
         this.connectionManager =
                 new ClientConnectionManager();
 
         try {
-            this.audioRelayServer = new AudioRelayServer(50000);
+            this.audioRelayServer = new AudioRelayServer(udpPort);
 
         } catch (SocketException e) {
             throw new IllegalStateException(
@@ -54,7 +72,7 @@ public class TCPServer {
     }
 
     public void run() {
-        if (running) {
+        if (!started.compareAndSet(false, true)) {
             log("Server đã chạy.");
             return;
         }
@@ -67,12 +85,22 @@ public class TCPServer {
         }
 
         try {
-            serverSocket = new ServerSocket(port);
-            audioRelayServer.start();
-            running = true;
+            synchronized (this) {
+                if (stopped.get()) return;
+                serverSocket = new ServerSocket(port);
+                audioRelayServer.start();
+                running = true;
+                sessionCleaner.scheduleWithFixedDelay(() -> {
+                    try {
+                        connectionManager.disconnectExpiredSessions();
+                    } catch (RuntimeException exception) {
+                        log("Không thể dọn phiên hết hạn: " + exception.getClass().getSimpleName());
+                    }
+                }, 30, 30, TimeUnit.SECONDS);
+            }
             log("================================");
-            log("Server đang chạy tại cổng " + port);
-            log("UDP Audio Relay đang chạy tại cổng 50000");
+            log("Server đang chạy tại cổng " + getPort());
+            log("UDP Audio Relay đang chạy tại cổng " + audioRelayServer.getSnapshot().port());
             log("Server đang chờ client...");
             log("================================");
             notifyStatusChanged(true);
@@ -106,10 +134,7 @@ public class TCPServer {
                     } catch (RejectedExecutionException exception) {
                         connectionManager.unregister(handler);
                         handler.close();
-                        log(
-                                "Không thể tạo luồng xử lý client: "
-                                        + exception.getMessage()
-                        );
+                        log("Từ chối kết nối: đã đạt giới hạn Client hoặc Server đang dừng.");
                     }
                 } catch (SocketException exception) {
                     if (running) {
@@ -143,6 +168,7 @@ public class TCPServer {
         }
 
         running = false;
+        sessionCleaner.shutdownNow();
         audioRelayServer.close();
         closeServerSocket();
         connectionManager.closeAll();
@@ -215,11 +241,29 @@ public class TCPServer {
     }
 
     public int getPort() {
-        return port;
+        ServerSocket current = serverSocket;
+        return current == null ? port : current.getLocalPort();
     }
 
     public int getClientCount() {
         return connectionManager.getConnectionCount();
+    }
+
+    public AudioRelayServer.Snapshot getUdpSnapshot() {
+        return audioRelayServer.getSnapshot();
+    }
+
+    public boolean disconnectClient(String connectionId) {
+        return connectionManager.disconnect(connectionId);
+    }
+
+    public void disconnectUser(long userId) {
+        connectionManager.disconnectUser(userId);
+        notifyClientCountChanged();
+    }
+
+    public java.util.Set<Long> getOnlineUserIds() {
+        return connectionManager.getOnlineUserIds();
     }
 
     public List<ClientConnectionManager.ConnectionSnapshot>

@@ -5,29 +5,40 @@ import java.io.IOException;
 import java.net.*;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 
 public class AudioRelayServer implements AutoCloseable {
 
-    private final DatagramSocket socket;
+    private final int port;
+    private volatile DatagramSocket socket;
+    private final LongAdder receivedPackets = new LongAdder();
+    private final LongAdder sentPackets = new LongAdder();
+    private final LongAdder receivedBytes = new LongAdder();
+    private final LongAdder sentBytes = new LongAdder();
+    private final LongAdder errors = new LongAdder();
+    private boolean closed;
     private final Map<String, InetSocketAddress[]> sessions =
             new ConcurrentHashMap<>();
 
     private volatile boolean running;
 
     public AudioRelayServer(int port) throws SocketException {
-        socket = new DatagramSocket(port);
+        if (port < 0 || port > 65535) throw new IllegalArgumentException("UDP port không hợp lệ");
+        this.port = port;
     }
 
     public void registerCall(String callId) {
-        sessions.put(callId, new InetSocketAddress[2]);
+        sessions.putIfAbsent(callId, new InetSocketAddress[2]);
     }
 
     public void removeCall(String callId) {
         sessions.remove(callId);
     }
 
-    public void start() {
+    public synchronized void start() throws SocketException {
         if (running) return;
+        if (closed) throw new SocketException("UDP Relay đã đóng");
+        socket = new DatagramSocket(port);
         running = true;
 
         Thread thread = new Thread(() -> {
@@ -39,11 +50,14 @@ public class AudioRelayServer implements AutoCloseable {
                             new DatagramPacket(buffer, buffer.length);
 
                     socket.receive(packet);
+                    receivedPackets.increment();
+                    receivedBytes.add(packet.getLength());
 
                     processPacket(packet);
 
                 } catch (IOException e) {
                     if (running) {
+                        errors.increment();
                         System.err.println(e.getMessage());
                     }
                 }
@@ -100,14 +114,28 @@ public class AudioRelayServer implements AutoCloseable {
                         target.getAddress(),
                         target.getPort()
                 ));
+                sentPackets.increment();
+                sentBytes.add(length);
             }
         }
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        closed = true;
         running = false;
-        socket.close();
+        if (socket != null) socket.close();
         sessions.clear();
+    }
+
+    public Snapshot getSnapshot() {
+        DatagramSocket current = socket;
+        return new Snapshot(running, current == null ? port : current.getLocalPort(),
+                receivedPackets.sum(), sentPackets.sum(), receivedBytes.sum(), sentBytes.sum(),
+                sessions.size(), errors.sum());
+    }
+
+    public record Snapshot(boolean running, int port, long receivedPackets, long sentPackets,
+                           long receivedBytes, long sentBytes, int sessions, long errors) {
     }
 }

@@ -11,9 +11,13 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.FilterInputStream;
+import java.io.FilterOutputStream;
 import java.net.Socket;
 import java.net.SocketException;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
 
 public class ClientHandler implements Runnable {
@@ -24,6 +28,11 @@ public class ClientHandler implements Runnable {
     private final Runnable disconnectCallback;
     private final Object writeLock = new Object();
     private final long connectedAt = System.currentTimeMillis();
+    private final String connectionId = UUID.randomUUID().toString();
+    private final LongAdder receivedBytes = new LongAdder();
+    private final LongAdder sentBytes = new LongAdder();
+    private final LongAdder requests = new LongAdder();
+    private final LongAdder responses = new LongAdder();
 
     private volatile DataInputStream input;
     private volatile DataOutputStream output;
@@ -52,10 +61,36 @@ public class ClientHandler implements Runnable {
     public void run() {
         try {
             input = new DataInputStream(
-                    socket.getInputStream()
+                    new FilterInputStream(socket.getInputStream()) {
+                        @Override
+                        public int read() throws IOException {
+                            int value = in.read();
+                            if (value >= 0) receivedBytes.increment();
+                            return value;
+                        }
+
+                        @Override
+                        public int read(byte[] buffer, int offset, int length) throws IOException {
+                            int count = in.read(buffer, offset, length);
+                            if (count > 0) receivedBytes.add(count);
+                            return count;
+                        }
+                    }
             );
             output = new DataOutputStream(
-                    socket.getOutputStream()
+                    new FilterOutputStream(socket.getOutputStream()) {
+                        @Override
+                        public void write(int value) throws IOException {
+                            out.write(value);
+                            sentBytes.increment();
+                        }
+
+                        @Override
+                        public void write(byte[] buffer, int offset, int length) throws IOException {
+                            out.write(buffer, offset, length);
+                            sentBytes.add(length);
+                        }
+                    }
             );
 
             while (isOpen()) {
@@ -143,6 +178,7 @@ public class ClientHandler implements Runnable {
                 : null;
         String data = currentInput.readUTF();
         long timestamp = currentInput.readLong();
+        requests.increment();
 
         ActionType action;
         try {
@@ -197,6 +233,7 @@ public class ClientHandler implements Runnable {
             );
             currentOutput.writeLong(response.getTimestamp());
             currentOutput.flush();
+            responses.increment();
         }
     }
 
@@ -256,6 +293,12 @@ public class ClientHandler implements Runnable {
     public long getConnectedAt() {
         return connectedAt;
     }
+
+    public String getConnectionId() { return connectionId; }
+    public long getReceivedBytes() { return receivedBytes.sum(); }
+    public long getSentBytes() { return sentBytes.sum(); }
+    public long getRequestCount() { return requests.sum(); }
+    public long getResponseCount() { return responses.sum(); }
 
     public void close() {
         if (socket.isClosed()) {

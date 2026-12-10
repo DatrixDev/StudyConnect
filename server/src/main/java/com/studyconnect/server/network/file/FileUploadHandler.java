@@ -3,7 +3,7 @@ package com.studyconnect.server.network.file;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
-import com.studyconnect.server.network.session.SessionManager;
+import com.studyconnect.server.service.AuthService;
 
 import java.io.*;
 import java.net.Socket;
@@ -45,14 +45,13 @@ public class FileUploadHandler implements Runnable {
             );
 
     private final Socket socket;
-    private final SessionManager sessionManager;
+    private final AuthService authService;
     private final PostAttachmentDAO attachmentDAO;
     private final Path uploadDirectory;
 
     public FileUploadHandler(Socket socket) {
         this.socket = socket;
-        this.sessionManager =
-                SessionManager.getInstance();
+        this.authService = new AuthService();
         this.attachmentDAO =
                 new PostAttachmentDAO();
 
@@ -106,14 +105,8 @@ public class FileUploadHandler implements Runnable {
 
                 String token = input.readUTF();
 
-                Long uploaderId =
-                        sessionManager.getUserId(token);
-
-                if (uploaderId == null) {
-                    throw new SecurityException(
-                            "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"
-                    );
-                }
+                long uploaderId =
+                        authService.requireActiveUser(token);
 
                 String receivedName = input.readUTF();
                 String receivedMimeType = input.readUTF();
@@ -395,12 +388,7 @@ public class FileUploadHandler implements Runnable {
             DataOutputStream output
     ) throws IOException, SQLException {
         String token = input.readUTF();
-        Long userId = sessionManager.getUserId(token);
-        if (userId == null) {
-            throw new SecurityException(
-                    "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"
-            );
-        }
+        long userId = authService.requireActiveUser(token);
 
         long attachmentId = input.readLong();
         if (attachmentId <= 0) {

@@ -14,6 +14,7 @@ import com.studyconnect.server.util.PasswordUtils;
 
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public class AuthService {
@@ -25,8 +26,15 @@ public class AuthService {
     private final SessionManager sessionManager;
 
     public AuthService() {
-        this.userDAO = new UserDAO();
-        this.sessionManager = SessionManager.getInstance();
+        this(new UserDAO(), SessionManager.getInstance());
+    }
+
+    public AuthService(UserDAO userDAO, SessionManager sessionManager) {
+        if (userDAO == null || sessionManager == null) {
+            throw new IllegalArgumentException("Thành phần xác thực không được null");
+        }
+        this.userDAO = userDAO;
+        this.sessionManager = sessionManager;
     }
 
     public Response<String> register(String requestId, RegisterDTO registerDTO) {
@@ -38,7 +46,7 @@ public class AuthService {
 
         try {
             String username  = registerDTO.getUsername().trim();
-            String email = registerDTO.getEmail().trim().toLowerCase();
+            String email = registerDTO.getEmail().trim().toLowerCase(Locale.ROOT);
 
             registerDTO.setUsername(username);
             registerDTO.setEmail(email);
@@ -56,7 +64,8 @@ public class AuthService {
 
             UserDTO userDTO = userDAO.createUser(registerDTO, passwordHash);
 
-            String token = sessionManager.createSession(userDTO.getId());
+            String token = createActiveSession(userDTO.getId());
+            if (token == null) return Response.error(requestId, StatusCode.FORBIDDEN, "Tài khoản đã bị khóa");
 
             AuthResponseDTO authResponse = new AuthResponseDTO(token, userDTO);
 
@@ -95,7 +104,8 @@ public class AuthService {
 
             UserDTO userDTO = new UserDTO(user.getId(), user.getUsername(), user.getFullname(), user.getEmail(), user.getAvatarUrl(), true);
 
-            String token = sessionManager.createSession(user.getId());
+            String token = createActiveSession(user.getId());
+            if (token == null) return Response.error(requestId, StatusCode.FORBIDDEN, "Tài khoản đã bị khóa");
 
             AuthResponseDTO authResponse = new AuthResponseDTO(token, userDTO);
 
@@ -110,6 +120,40 @@ public class AuthService {
         return Response.error(requestId, StatusCode.UNAUTHORIZED, "Tên đăng nhập hoặc mật khẩu không đúng");
     }
 
+    public long requireActiveUser(String token) throws SQLException {
+        Long userId = sessionManager.getUserId(token);
+        if (userId == null) {
+            throw new SecurityException("Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
+        }
+        if (!userDAO.isActive(userId)) {
+            sessionManager.removeUserSessions(userId);
+            throw new SecurityException("Tài khoản đã bị khóa hoặc không còn tồn tại");
+        }
+        if (!userId.equals(sessionManager.getUserId(token))) {
+            throw new SecurityException("Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
+        }
+        return userId;
+    }
+
+    public boolean updateAccountStatus(long userId, String status) throws SQLException {
+        boolean updated = userDAO.updateStatus(userId, status);
+        if (updated && "LOCKED".equals(status)) sessionManager.removeUserSessions(userId);
+        return updated;
+    }
+
+    private String createActiveSession(long userId) throws SQLException {
+        String token = sessionManager.createSession(userId);
+        // Tạo token trước lần kiểm tra cuối để thao tác khóa không bỏ sót token mới.
+        try {
+            if (userDAO.isActive(userId)) return token;
+            sessionManager.removeUserSessions(userId);
+            return null;
+        } catch (SQLException exception) {
+            sessionManager.removeSession(token);
+            throw exception;
+        }
+    }
+
     private String validateRegister(RegisterDTO dto) {
         if (dto == null) return "Dữ liệu đăng ký không hợp lệ";
 
@@ -121,13 +165,17 @@ public class AuthService {
             return "Mật khẩu phải có ít nhất 6 ký tự";
         }
 
+        if (dto.getPassword().length() > 256) return "Mật khẩu không được vượt quá 256 ký tự";
+
         if (isBlank(dto.getFullName())) {
             return "Họ tên không được để trống";
         }
+        if (dto.getFullName().trim().length() > 100) return "Họ tên không được vượt quá 100 ký tự";
 
         if (isBlank(dto.getEmail()) || !EMAIL_PATTERN.matcher(dto.getEmail().trim()).matches()) {
             return "Email không hợp lệ";
         }
+        if (dto.getEmail().trim().length() > 255) return "Email không được vượt quá 255 ký tự";
 
         return null;
     }

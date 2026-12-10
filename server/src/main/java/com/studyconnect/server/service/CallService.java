@@ -166,4 +166,9 @@ public class CallService {
         );
     }
 
+    public synchronized CallDTO disconnectUser(long userId) {
+        String callId = activeCallsByUser.get(userId);
+        return callId == null ? null : endCall(userId, callId);
+    }
+
 }

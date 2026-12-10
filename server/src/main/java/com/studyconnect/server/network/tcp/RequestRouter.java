@@ -1,6 +1,5 @@
 package com.studyconnect.server.network.tcp;
 
-import com.formdev.flatlaf.json.Json;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.studyconnect.common.dto.*;
@@ -64,6 +63,13 @@ public class RequestRouter {
         this.callService = new CallService(this.connectionManager);
         this.postCreatedListener = postCreatedListener;
         this.connectionManager.setPresenceChangedListener(this::pushOnlineUsers);
+        this.connectionManager.setUserDisconnectedListener(userId -> {
+            CallDTO call = callService.disconnectUser(userId);
+            if (call != null) {
+                audioRelayServer.removeCall(call.getCallId());
+                pushCallUpdate(call, true);
+            }
+        });
 
     }
 
@@ -108,8 +114,8 @@ public class RequestRouter {
         try {
             return switch (request.getAction()) {
                 case PING -> handlePing(request);
-                case REGISTER -> handleRegister(request);
-                case LOGIN -> handleLogin(request);
+                case REGISTER -> authenticateResponse(handleRegister(request), sourceConnection);
+                case LOGIN -> authenticateResponse(handleLogin(request), sourceConnection);
                 case LOGOUT -> handleLogout(
                         request,
                         sourceConnection
@@ -248,10 +254,11 @@ public class RequestRouter {
     private Response<String> handleLogout(
             Request<String> request,
             ClientHandler sourceConnection
-    ) {
-        long userId = requireUserId(request, sourceConnection);
+    ) throws SQLException {
+        requireUserId(request, sourceConnection);
         sessionManager.removeSession(request.getToken());
         connectionManager.unauthenticate(sourceConnection);
+        connectionManager.disconnectExpiredSessions();
         return Response.success(
                 request.getRequestId(),
                 "Đăng xuất thành công",
@@ -639,7 +646,7 @@ public class RequestRouter {
     private long requireUserId(
             Request<String> request,
             ClientHandler sourceConnection
-    ) {
+    ) throws SQLException {
         String token = request.getToken();
         if (token == null || token.isBlank()) {
             throw new SecurityException(
@@ -647,16 +654,12 @@ public class RequestRouter {
             );
         }
 
-        Long userId = sessionManager.getUserId(token);
-        if (userId == null) {
-            throw new SecurityException(
-                    "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"
-            );
-        }
+        long userId = authService.requireActiveUser(token);
 
         connectionManager.authenticate(
                 sourceConnection,
-                userId
+                userId,
+                token
         );
         return userId;
     }
@@ -672,7 +675,7 @@ public class RequestRouter {
     }
 
 
-    private Response<String> handleRequestCall(Request<String> request, ClientHandler sourceConnection) {
+    private Response<String> handleRequestCall(Request<String> request, ClientHandler sourceConnection) throws SQLException {
         long callerId = requireUserId(request, sourceConnection);
         requireData(request);
         CallRequestDTO command = JsonUtils.fromJson(
@@ -690,7 +693,7 @@ public class RequestRouter {
 
     }
 
-    private Response<String> handleCallDecision(Request<String> request,ClientHandler sourceConnection,String decision) {
+    private Response<String> handleCallDecision(Request<String> request,ClientHandler sourceConnection,String decision) throws SQLException {
         long userId = requireUserId(request,sourceConnection);
         requireData(request);
 
@@ -754,6 +757,14 @@ public class RequestRouter {
                 call.getCalleeId(),
                 event
         );
+    }
+
+    private Response<String> authenticateResponse(Response<String> response, ClientHandler connection) {
+        if (response.isSuccess()) {
+            AuthResponseDTO auth = JsonUtils.fromJson(response.getData(), AuthResponseDTO.class);
+            connectionManager.authenticate(connection, auth.getUser().getId(), auth.getToken());
+        }
+        return response;
     }
 
 }

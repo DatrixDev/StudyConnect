@@ -19,12 +19,14 @@ public class ServerFrame extends JFrame {
     public static final String DASHBOARD_PAGE = "dashboard";
     public static final String USERS_PAGE = "users";
     public static final String POSTS_PAGE = "posts";
+    public static final String NETWORK_PAGE = "network";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageDeck = new JPanel(pageLayout);
     private final DashboardPanel dashboardPanel = new DashboardPanel();
     private final UserManagementPanel userPanel = new UserManagementPanel();
     private final PostManagementPanel postPanel = new PostManagementPanel();
+    private final NetworkMonitoringPanel networkPanel = new NetworkMonitoringPanel();
     private final JLabel pageTitle = new JLabel("Bảng điều khiển Server");
     private final JLabel pageSubtitle = new JLabel("Theo dõi hoạt động server và quản lý hệ thống StudyConnect");
     private final JLabel clockLabel = new JLabel();
@@ -83,6 +85,7 @@ public class ServerFrame extends JFrame {
                 dashboardPanel,
                 DASHBOARD_PAGE
         );
+        pageDeck.add(networkPanel, NETWORK_PAGE);
         pageDeck.add(
                 userPanel,
                 USERS_PAGE
@@ -264,6 +267,7 @@ public class ServerFrame extends JFrame {
                 USERS_PAGE,
                 false
         );
+        addMenu(upper, "Giám sát mạng", "server", NETWORK_PAGE, false);
 
         addMenu(
                 upper,
@@ -468,6 +472,7 @@ public class ServerFrame extends JFrame {
         pageLayout.show(pageDeck, page);
         for (JButton button : menuButtons) styleMenuButton(button, button == selectedButton);
         switch (page) {
+            case NETWORK_PAGE -> setHeader("Giám sát mạng", "Số liệu trực tiếp từ kết nối TCP và UDP Audio Relay");
             case USERS_PAGE -> setHeader("Quản lý người dùng", "Theo dõi tài khoản và trạng thái hoạt động");
             case POSTS_PAGE -> setHeader("Quản lý bài viết", "Tra cứu nội dung và tệp đính kèm");
             case "comments" -> setHeader("Quản lý bình luận", "Chức năng đang được hoàn thiện");
@@ -649,6 +654,7 @@ public class ServerFrame extends JFrame {
     public void addClearLogListener(ActionListener listener) { dashboardPanel.addClearLogListener(listener); }
     public void addPageChangeListener(Consumer<String> listener) { if (listener != null) pageListeners.add(listener); }
     public void updateDashboard(DashboardSnapshot snapshot) { dashboardPanel.setSnapshot(snapshot); }
+    public NetworkMonitoringPanel getNetworkPanel() { return networkPanel; }
     public void setUsers(List<AdminUserDTO> users) { userPanel.setUsers(users); }
     public void setPosts(List<PostDTO> posts) { postPanel.setPosts(posts); }
     public void addOrUpdatePost(PostDTO post) { postPanel.addOrUpdatePost(post); }

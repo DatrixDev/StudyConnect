@@ -1,6 +1,7 @@
 package com.studyconnect.server.network.tcp;
 
 import com.studyconnect.common.protocol.ServerEvent;
+import com.studyconnect.server.network.session.SessionManager;
 
 import java.io.IOException;
 import java.util.Set;
@@ -9,6 +10,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 public class ClientConnectionManager {
     private final Set<ClientHandler> connections =
@@ -17,39 +19,43 @@ public class ClientConnectionManager {
             connectionsByUser = new ConcurrentHashMap<>();
     private final ConcurrentMap<ClientHandler, Long>
             usersByConnection = new ConcurrentHashMap<>();
+    private final ConcurrentMap<ClientHandler, String> tokensByConnection = new ConcurrentHashMap<>();
+    private final Object membershipLock = new Object();
+    private final SessionManager sessionManager = SessionManager.getInstance();
 
     private volatile Runnable presenceChangedListener;
+    private volatile LongConsumer userDisconnectedListener;
 
     public void register(ClientHandler handler) {
         if (handler != null) {
-            connections.add(handler);
+            synchronized (membershipLock) {
+                connections.add(handler);
+            }
         }
     }
 
     public void authenticate(
             ClientHandler handler,
-            long userId
+            long userId,
+            String token
     ) {
         if (handler == null || userId <= 0) {
             return;
         }
 
-        Long previousUser = usersByConnection.put(
-                handler,
-                userId
-        );
-        if (previousUser != null && previousUser.longValue() == userId) {
-            return;
+        Long offlineUser = null;
+        synchronized (membershipLock) {
+            Long sessionUser = sessionManager.getUserId(token);
+            if (!connections.contains(handler) || !handler.isOpen()
+                    || sessionUser == null || sessionUser != userId) return;
+            Long previousUser = usersByConnection.put(handler, userId);
+            tokensByConnection.put(handler, token);
+            if (previousUser != null && previousUser == userId) return;
+            if (previousUser != null && removeFromUser(previousUser, handler)) offlineUser = previousUser;
+            connectionsByUser.computeIfAbsent(userId,
+                    ignored -> ConcurrentHashMap.newKeySet()).add(handler);
         }
-        if (previousUser != null) {
-            removeFromUser(previousUser, handler);
-        }
-
-        connectionsByUser.computeIfAbsent(
-                userId,
-                ignored -> ConcurrentHashMap.newKeySet()
-        ).add(handler);
-
+        if (offlineUser != null) notifyUserDisconnected(offlineUser);
         notifyPresenceChanged();
     }
 
@@ -57,12 +63,17 @@ public class ClientConnectionManager {
         if (handler == null) {
             return;
         }
-        Long userId = usersByConnection.remove(handler);
-        if (userId == null) return;
-
-        boolean userBecameOffline = removeFromUser(userId, handler);
+        boolean userBecameOffline;
+        Long userId;
+        synchronized (membershipLock) {
+            tokensByConnection.remove(handler);
+            userId = usersByConnection.remove(handler);
+            if (userId == null) return;
+            userBecameOffline = removeFromUser(userId, handler);
+        }
 
         if (userBecameOffline) {
+            notifyUserDisconnected(userId);
             notifyPresenceChanged();
         }
     }
@@ -71,7 +82,9 @@ public class ClientConnectionManager {
         if (handler == null) {
             return;
         }
-        connections.remove(handler);
+        synchronized (membershipLock) {
+            connections.remove(handler);
+        }
         unauthenticate(handler);
     }
 
@@ -85,7 +98,7 @@ public class ClientConnectionManager {
 
         for (ClientHandler handler : usersByConnection.keySet()) {
             if (handler == excludedConnection
-                    || !handler.isOpen()) {
+                    || !handler.isOpen() || !hasValidSession(handler)) {
                 continue;
             }
 
@@ -114,7 +127,9 @@ public class ClientConnectionManager {
         }
         boolean delivered = false;
         for (ClientHandler handler : new ArrayList<>(userConnections)) {
-            if (!handler.isOpen()) {
+            if (!Long.valueOf(userId).equals(usersByConnection.get(handler))) continue;
+            if (!handler.isOpen() || !hasValidSession(handler)) {
+                handler.close();
                 unregister(handler);
                 continue;
             }
@@ -138,12 +153,15 @@ public class ClientConnectionManager {
     }
 
     public void closeAll() {
-        for (ClientHandler handler : connections) {
-            handler.close();
+        synchronized (membershipLock) {
+            for (ClientHandler handler : connections) {
+                handler.close();
+            }
+            connections.clear();
+            connectionsByUser.clear();
+            usersByConnection.clear();
+            tokensByConnection.clear();
         }
-        connections.clear();
-        connectionsByUser.clear();
-        usersByConnection.clear();
     }
 
     private boolean removeFromUser(
@@ -178,20 +196,30 @@ public class ClientConnectionManager {
     }
 
     public Set<Long> getOnlineUserIds() {
-        return Set.copyOf(connectionsByUser.keySet());
+        Set<Long> online = new java.util.HashSet<>();
+        for (ClientHandler handler : usersByConnection.keySet()) {
+            Long userId = usersByConnection.get(handler);
+            if (userId != null && handler.isOpen() && hasValidSession(handler)) online.add(userId);
+        }
+        return Set.copyOf(online);
     }
 
     public List<ConnectionSnapshot> getConnectionSnapshots() {
         List<ConnectionSnapshot> snapshots = new ArrayList<>();
         for (ClientHandler handler : connections) {
             if (!handler.isOpen()) continue;
-            Long userId = usersByConnection.get(handler);
+            Long userId = hasValidSession(handler) ? usersByConnection.get(handler) : null;
             snapshots.add(new ConnectionSnapshot(
+                    handler.getConnectionId(),
                     userId,
                     handler.getRemoteHost(),
                     handler.getRemotePort(),
                     handler.getConnectedAt(),
-                    userId != null
+                    userId != null,
+                    handler.getRequestCount(),
+                    handler.getResponseCount(),
+                    handler.getReceivedBytes(),
+                    handler.getSentBytes()
             ));
         }
         snapshots.sort(Comparator.comparingLong(ConnectionSnapshot::connectedAt));
@@ -202,14 +230,69 @@ public class ClientConnectionManager {
         this.presenceChangedListener = presenceChangedListener;
     }
 
+    public void setUserDisconnectedListener(LongConsumer listener) {
+        userDisconnectedListener = listener;
+    }
+
+    private void notifyUserDisconnected(long userId) {
+        LongConsumer listener = userDisconnectedListener;
+        if (listener == null) return;
+        try {
+            listener.accept(userId);
+        } catch (RuntimeException exception) {
+            System.err.println("Không thể kết thúc cuộc gọi khi offline: " + exception.getClass().getSimpleName());
+        }
+    }
+
+    public boolean disconnect(String connectionId) {
+        if (connectionId == null) return false;
+        for (ClientHandler handler : connections) {
+            if (connectionId.equals(handler.getConnectionId())) {
+                handler.close();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void disconnectUser(long userId) {
+        for (ClientHandler handler : usersByConnection.keySet()) {
+            if (Long.valueOf(userId).equals(usersByConnection.get(handler))) {
+                handler.close();
+                unregister(handler);
+            }
+        }
+    }
+
+    public void disconnectExpiredSessions() {
+        sessionManager.removeExpiredSessions();
+        for (ClientHandler handler : tokensByConnection.keySet()) {
+            if (!hasValidSession(handler)) {
+                handler.close();
+                unregister(handler);
+            }
+        }
+    }
+
+    private boolean hasValidSession(ClientHandler handler) {
+        String token = tokensByConnection.get(handler);
+        Long userId = usersByConnection.get(handler);
+        return userId != null && userId.equals(sessionManager.getUserId(token));
+    }
+
 
 
     public record ConnectionSnapshot(
+            String connectionId,
             Long userId,
             String ipAddress,
             int port,
             long connectedAt,
-            boolean authenticated
+            boolean authenticated,
+            long requests,
+            long responses,
+            long receivedBytes,
+            long sentBytes
     ) {
     }
 }
