@@ -25,16 +25,21 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-
+/**
+ * Gửi/nhận video qua relay UDP của Server.
+ * Mỗi frame được nén JPEG, chia thành các mảnh theo MediaPacket
+ * (callId 36 byte, frameId int, chunkIndex short, chunkCount short, dữ liệu ≤ 1200 byte).
+ * Khi không có hình để gửi (camera tắt/lỗi) vẫn gửi gói giữ kết nối để relay biết địa chỉ UDP của mình.
+ */
 public class VideoTransport implements AutoCloseable {
     static final int MAX_WIDTH = 320;
     static final int MAX_HEIGHT = 240;
     static final float JPEG_QUALITY = 0.6f;
-
+    /** Tối đa 15 frame/giây; camera chụp khoảng 12 frame/giây. */
     static final long FRAME_INTERVAL_MILLIS = 1000 / 15;
     static final long KEEP_ALIVE_MILLIS = 1000;
     private static final long POLL_MILLIS = 15;
-
+    /** Frame nhận về lớn hơn mức này bị bỏ để tránh giải nén ảnh khổng lồ. */
     private static final int MAX_DECODE_WIDTH = 1280;
     private static final int MAX_DECODE_HEIGHT = 960;
 
@@ -52,7 +57,10 @@ public class VideoTransport implements AutoCloseable {
     private boolean closed;
     private int nextFrameId;
 
-
+    /**
+     * @param frameSource   trả về ảnh cần gửi, null nếu hiện không có (gọi trên luồng gửi)
+     * @param frameListener nhận ảnh của đối phương (gọi trên luồng nhận, không phải EDT)
+     */
     public VideoTransport(String relayHost, int relayPort, String callId,
                           Supplier<BufferedImage> frameSource, Consumer<BufferedImage> frameListener) {
         if (relayHost == null || relayHost.isBlank()) throw new IllegalArgumentException("Địa chỉ Server không hợp lệ");
@@ -64,7 +72,7 @@ public class VideoTransport implements AutoCloseable {
         this.frameListener = frameListener;
     }
 
-
+    /** Mở socket và chạy luồng gửi/nhận. Có thể phân giải DNS nên không gọi trên EDT. */
     public synchronized void start() throws IOException {
         if (closed || running) return;
         relayAddress = InetAddress.getByName(relayHost);
@@ -72,6 +80,7 @@ public class VideoTransport implements AutoCloseable {
         try {
             socket.setReceiveBufferSize(256 * 1024);
         } catch (IOException ignored) {
+            // Chỉ là gợi ý cho hệ điều hành.
         }
         running = true;
 
@@ -102,6 +111,7 @@ public class VideoTransport implements AutoCloseable {
         while (running) {
             long now = System.currentTimeMillis();
             try {
+                // Chỉ lấy ảnh khi đã đủ khoảng cách giữa hai frame để giới hạn tốc độ gửi.
                 BufferedImage image = frameSource != null && now - lastFrameAt >= FRAME_INTERVAL_MILLIS
                         ? frameSource.get()
                         : null;
@@ -160,14 +170,14 @@ public class VideoTransport implements AutoCloseable {
         }
     }
 
-
+    /** Gói giữ kết nối: callId + 1 byte, relay chuyển tiếp nhưng bên nhận bỏ qua vì không đủ header video. */
     static byte[] keepAlivePacket(byte[] callIdBytes) {
         byte[] packet = new byte[MediaPacket.CALL_ID_LENGTH + 1];
         System.arraycopy(callIdBytes, 0, packet, 0, MediaPacket.CALL_ID_LENGTH);
         return packet;
     }
 
-
+    /** Chia frame thành các gói ≤ MAX_VIDEO_CHUNK byte dữ liệu; frame rỗng hoặc quá 256 mảnh trả về danh sách rỗng. */
     static List<byte[]> fragment(byte[] callIdBytes, int frameId, byte[] frame) {
         List<byte[]> packets = new ArrayList<>();
         if (frame == null || frame.length == 0) return packets;
@@ -182,13 +192,14 @@ public class VideoTransport implements AutoCloseable {
         return packets;
     }
 
-
+    /** Thu nhỏ (giữ tỉ lệ) để vừa khung maxWidth x maxHeight rồi nén JPEG. */
     static byte[] encodeJpeg(BufferedImage source, int maxWidth, int maxHeight, float quality) throws IOException {
         double scale = Math.min(1.0, Math.min(maxWidth / (double) source.getWidth(),
                 maxHeight / (double) source.getHeight()));
         int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
         int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
 
+        // JPEG không có kênh alpha nên luôn vẽ lại sang ảnh RGB.
         BufferedImage rgb = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = rgb.createGraphics();
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -209,7 +220,7 @@ public class VideoTransport implements AutoCloseable {
         return out.toByteArray();
     }
 
-
+    /** Giải nén JPEG; dữ liệu hỏng hoặc ảnh quá lớn trả về null. */
     static BufferedImage decodeJpeg(byte[] jpeg) {
         try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(jpeg))) {
             Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("jpeg");

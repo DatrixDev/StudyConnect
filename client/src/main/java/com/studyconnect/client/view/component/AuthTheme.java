@@ -10,7 +10,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.net.URL;
 
-
+/** Reusable colors, images and painted controls for authentication views. */
 public final class AuthTheme {
     public static final Color NAVY = new Color(7, 59, 112);
     public static final Color TEAL = new Color(0, 155, 131);
@@ -281,6 +281,7 @@ public final class AuthTheme {
                     RenderingHints.VALUE_ANTIALIAS_ON
             );
 
+            // Màu dự phòng khi không tìm thấy ảnh
             g.setColor(MINT);
             g.fillRect(0, 0, getWidth(), getHeight());
 
@@ -292,7 +293,10 @@ public final class AuthTheme {
                         BACKGROUND_IMAGE.getHeight(null);
 
                 if (imageWidth > 0 && imageHeight > 0) {
-
+                    /*
+                     * COVER:
+                     * Ảnh phủ kín toàn bộ sidebar và không bị kéo méo.
+                     */
                     double scale = Math.max(
                             (double) getWidth() / imageWidth,
                             (double) getHeight() / imageHeight
@@ -306,7 +310,9 @@ public final class AuthTheme {
                             imageHeight * scale
                     );
 
-
+                    /*
+                     * Căn giữa ảnh.
+                     */
                     int drawX =
                             (getWidth() - drawWidth) / 2;
 

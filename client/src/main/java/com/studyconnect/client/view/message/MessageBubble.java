@@ -231,6 +231,7 @@ public class MessageBubble extends JPanel {
     }
 
     private String statusText(MessageStatus status) {
+        // Avoid a compiler-generated enum switch map (MessageBubble$1) in IDE builds.
         if (status == MessageStatus.SENT) return "Đã gửi";
         if (status == MessageStatus.DELIVERED) return "Đã nhận";
         if (status == MessageStatus.READ) return "Đã xem";

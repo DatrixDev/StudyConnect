@@ -76,14 +76,17 @@ public class MainFrame extends JFrame {
     private SidebarMenuButton messagesMenuButton;
     private Runnable messagesPageListener;
 
+    // tìm kiếm người dùng
     private final MainTheme.SearchField searchField =
             new MainTheme.SearchField("Tìm bạn bè theo họ tên hoặc tên đăng nhập...");
+    // Popup thường (không phải JPopupMenu) để ô tìm kiếm không bị mất focus khi gõ.
     private final JPanel searchPopupContent = new JPanel(new BorderLayout());
     private final MainTheme.VerticalPanel searchResults = new MainTheme.VerticalPanel();
     private Popup searchPopup;
     private final Timer searchTimer = new Timer(350, event -> fireUserSearch());
     private String pendingSearchQuery;
 
+    // thông báo
     private final NotificationPanel notificationPanel = new NotificationPanel();
     private final JPopupMenu notificationPopup = new JPopupMenu();
     private final NotificationButton notificationButton = new NotificationButton();
@@ -99,6 +102,7 @@ public class MainFrame extends JFrame {
     private Runnable notificationsOpenListener;
     private Runnable logoutListener;
 
+    // file
     private static final int MAX_ATTACHMENTS = 5;
     private final List<File> selectedAttachments = new ArrayList<>();
     private final Map<File, JProgressBar> uploadProgressBars = new HashMap<>();
@@ -391,8 +395,10 @@ public class MainFrame extends JFrame {
         try {
             BufferedImage source = ImageIO.read(imageUrl);
 
+            // Cắt khoảng trống trong suốt
             source = cropTransparentArea(source);
 
+            // Thu nhỏ dần để tránh ảnh bị nhòe
             while (source.getWidth() / 2 >= targetSize
                     && source.getHeight() / 2 >= targetSize) {
 
@@ -403,6 +409,7 @@ public class MainFrame extends JFrame {
                 );
             }
 
+            // Tạo canvas vuông trong suốt
             BufferedImage result = new BufferedImage(
                     targetSize,
                     targetSize,
@@ -541,6 +548,8 @@ public class MainFrame extends JFrame {
     private SidebarMenuButton addMenu(JPanel parent, String label, MainTheme.IconType icon, String badge, String card, boolean active) {
         SidebarMenuButton button = new SidebarMenuButton(label, icon, badge);
         button.setActive(active);
+        // Keep the same center alignment as the brand so BoxLayout grants the
+        // button the full sidebar width instead of collapsing it by half.
         button.setAlignmentX(Component.CENTER_ALIGNMENT);
         button.addActionListener(event -> {
             if ("profile".equals(card)) {
@@ -620,11 +629,12 @@ public class MainFrame extends JFrame {
         runOnEdt(() -> notificationPopup.setVisible(false));
     }
 
-    
+    /** Chạy khi mở popup thông báo (để tải lại danh sách mới nhất). */
     public void setNotificationsOpenListener(Runnable listener) {
         this.notificationsOpenListener = listener;
     }
 
+    // ===== Tìm kiếm người dùng =====
 
     private void configureUserSearch() {
         searchTimer.setRepeats(false);
@@ -657,6 +667,7 @@ public class MainFrame extends JFrame {
         searchPopupContent.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true));
         searchPopupContent.add(scroll, BorderLayout.CENTER);
 
+        // Nhấn chuột ra ngoài ô tìm kiếm/kết quả thì đóng danh sách.
         AWTEventListener outsideClick = event -> {
             if (searchPopup == null || event.getID() != MouseEvent.MOUSE_PRESSED
                     || !(event.getSource() instanceof Component source)) {
@@ -718,7 +729,7 @@ public class MainFrame extends JFrame {
         }
     }
 
-    
+    /** Kết quả SEARCH_USERS; bỏ qua nếu người dùng đã gõ từ khóa khác. */
     public void showUserSearchResults(String query, List<UserDTO> users) {
         runOnEdt(() -> {
             if (query == null || !query.equals(pendingSearchQuery)) {
@@ -804,12 +815,15 @@ public class MainFrame extends JFrame {
         feedPanel.setOpaque(false);
         feedPanel.setBorder(new EmptyBorder(12, 8, 24, 10));
 
+        // Lời chào
         addFeedComponent(feedPanel, createGreeting());
         addFeedSpacing(feedPanel, 16);
 
+        // Khung tạo bài viết
         addFeedComponent(feedPanel, createComposer());
         addFeedSpacing(feedPanel, 16);
 
+        // Danh mục
         addFeedComponent(feedPanel, createCategories());
         addFeedSpacing(feedPanel, 14);
 
@@ -889,6 +903,7 @@ public class MainFrame extends JFrame {
         );
         composer.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        // Avatar
         AvatarView avatar = createCurrentUserAvatar(48);
 
         JPanel avatarWrapper = new JPanel(
@@ -918,6 +933,7 @@ public class MainFrame extends JFrame {
 
         avatarWrapper.add(avatar);
 
+        // Ô nhập tiêu đề
         postTitleField.setFont(MainTheme.font(Font.BOLD, 14));
         postTitleField.setForeground(MainTheme.TEXT);
         postTitleField.setBackground(Color.WHITE);
@@ -941,6 +957,7 @@ public class MainFrame extends JFrame {
                 """
         );
 
+        // Ô nhập nội dung nhiều dòng
         postContentArea.setFont(MainTheme.font(Font.PLAIN, 14));
         postContentArea.setForeground(MainTheme.TEXT);
         postContentArea.setBackground(Color.WHITE);
@@ -1010,6 +1027,7 @@ public class MainFrame extends JFrame {
 
         composer.add(inputRow, BorderLayout.CENTER);
 
+        // Khu vực hành động
         JPanel actions = new JPanel(new BorderLayout());
         actions.setOpaque(false);
 
@@ -1031,6 +1049,7 @@ public class MainFrame extends JFrame {
 
         actions.add(types, BorderLayout.CENTER);
 
+        // Nút tạo bài viết
         createPostButton.setIcon(
                 MainTheme.svgIcon(
                         MainTheme.IconType.SEND,
@@ -1177,7 +1196,7 @@ public class MainFrame extends JFrame {
                 + PostCard.formatAttachmentSize(file.length());
     }
 
-    
+    /** Tiến độ upload một tệp đính kèm của bài viết đang đăng. */
     public void setAttachmentUploadProgress(File file, int percent) {
         runOnEdt(() -> {
             JProgressBar bar = uploadProgressBars.get(file);
@@ -1193,7 +1212,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** Ẩn tiến độ upload (sau khi đăng lỗi) để người dùng thử lại. */
     public void resetAttachmentUploadProgress() {
         runOnEdt(this::refreshAttachmentPreview);
     }
@@ -1360,6 +1379,7 @@ public class MainFrame extends JFrame {
             UserDTO currentUser =
                     CurrentUser.getUser();
 
+            ///  không hiển thị chính mình trong danh sách
             safeUsers.removeIf(user ->
                     user == null
                             || (currentUser != null
@@ -1472,12 +1492,13 @@ public class MainFrame extends JFrame {
         return "Bạn";
     }
 
+    // ===== Hồ sơ và người dùng hiện tại =====
 
     public ProfilePanel getProfilePanel() {
         return profilePanel;
     }
 
-    
+    /** Mở trang cá nhân của userId (userId &lt;= 0: của chính mình). */
     public void openProfile(long userId) {
         runOnEdt(() -> {
             hideNotifications();
@@ -1489,7 +1510,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** Yêu cầu tải hồ sơ khi trang cá nhân được mở. */
     public void setProfileOpenListener(LongConsumer listener) {
         this.profileOpenListener = listener;
     }
@@ -1498,7 +1519,7 @@ public class MainFrame extends JFrame {
         return profilePanel.isShowing();
     }
 
-    
+    /** Cập nhật tên, ảnh đại diện của người dùng hiện tại ở mọi nơi đang hiển thị. */
     public void refreshCurrentUser() {
         runOnEdt(() -> {
             UserDTO user = CurrentUser.getUser();
@@ -1518,7 +1539,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** Vai trò người dùng đã biết: hiện/ẩn nút sửa, xóa trên bài viết. */
     public void refreshPostPermissions() {
         runOnEdt(() -> {
             feedCards.values().forEach(PostCard::refreshPermissions);
@@ -1542,7 +1563,7 @@ public class MainFrame extends JFrame {
         this.deletePostListener = listener;
     }
 
-    
+    /** Mở hộp thoại bình luận của bài viết (dùng khi nhấn vào thông báo). */
     public void openPostComments(PostDTO post) {
         runOnEdt(() -> {
             if (post != null && commentListener != null) {
@@ -1551,6 +1572,7 @@ public class MainFrame extends JFrame {
         });
     }
 
+    // ===== Bảng tin =====
 
     public void addOrUpdatePost(PostDTO post) {
         if (post == null || post.getId() <= 0) return;
@@ -1560,6 +1582,7 @@ public class MainFrame extends JFrame {
 
             PostDTO existing = feed.get(post.getId());
             if (!isPostVisibleInSelectedSubject(post)) {
+                // Chủ đề bị đổi sang chủ đề khác bộ lọc hiện tại.
                 if (existing != null) {
                     removeFromFeed(post.getId());
                 }
@@ -1576,7 +1599,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** POST_REMOVED hoặc xóa thành công: gỡ khỏi bảng tin và hồ sơ. */
     public void removePost(long postId) {
         runOnEdt(() -> {
             profilePanel.removePost(postId);
@@ -1591,7 +1614,7 @@ public class MainFrame extends JFrame {
         }
     }
 
-    
+    /** Bài viết đang hiển thị (bảng tin hoặc hồ sơ), null nếu không có. */
     public PostDTO findPost(long postId) {
         PostDTO post = feed.get(postId);
         return post != null ? post : profilePanel.findPost(postId);
@@ -1610,6 +1633,7 @@ public class MainFrame extends JFrame {
     private boolean isPostVisibleInSelectedSubject(
             PostDTO post
     ) {
+        // selectedSubject == null nghĩa là đang xem "Tất cả"
         if (selectedSubject == null || selectedSubject.isBlank()) {
             return true;
         }
@@ -1689,6 +1713,7 @@ public class MainFrame extends JFrame {
                     loading ? "Đang đăng..." : "Tạo bài viết"
             );
             if (!loading) {
+                // Bỏ trạng thái "đang tải lên" nếu bài viết chưa được đăng.
                 refreshAttachmentPreview();
             }
         });
@@ -1723,7 +1748,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** Không tải được bảng tin: hiện lỗi và nút thử lại thay cho danh sách. */
     public void showFeedError(String message) {
         runOnEdt(() -> {
             feed.clear();
@@ -1750,7 +1775,7 @@ public class MainFrame extends JFrame {
         });
     }
 
-    
+    /** Vẽ lại danh sách theo thứ tự của feed, dùng lại PostCard đã có (không tải lại ảnh). */
     private void renderFeed() {
         postsContainer.removeAll();
 
@@ -1812,7 +1837,7 @@ public class MainFrame extends JFrame {
         );
     }
 
-    
+    /** Tạo thẻ bài viết dùng chung cho bảng tin và trang cá nhân. */
     private PostCard createPostCard(PostDTO post) {
         if (post == null) {
             throw new IllegalArgumentException("PostDTO không được null");
@@ -1926,7 +1951,7 @@ public class MainFrame extends JFrame {
         }
     }
 
-    
+    /** Nút chuông với số thông báo chưa đọc thật từ Server. */
     private static class NotificationButton extends JButton {
         private int unreadCount;
 
@@ -2021,6 +2046,7 @@ public class MainFrame extends JFrame {
                 int imageWidth = backgroundImage.getWidth(this);
                 int imageHeight = backgroundImage.getHeight(this);
 
+                // Thu nhỏ ảnh và giữ nguyên tỉ lệ
                 double scale = Math.min(
                         (double) componentWidth / imageWidth,
                         (double) componentHeight / imageHeight
@@ -2029,6 +2055,7 @@ public class MainFrame extends JFrame {
                 int drawWidth = (int) (imageWidth * scale);
                 int drawHeight = (int) (imageHeight * scale);
 
+                // Căn giữa ảnh
                 int x = (componentWidth - drawWidth) / 2;
                 int y = componentHeight - drawHeight;
 

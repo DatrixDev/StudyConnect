@@ -205,6 +205,7 @@ public class TCPClient implements AutoCloseable {
 
     private void writeRequest(Request<String> request)
             throws IOException {
+        // Mã hóa trước: dữ liệu quá lớn bị từ chối mà không ghi dở frame.
         byte[] data = FrameData.encode(request.getData());
         synchronized (writeLock) {
             if (!isConnected() || output == null) {
@@ -372,6 +373,7 @@ public class TCPClient implements AutoCloseable {
     }
 
     private void handleReaderStopped(Throwable failure) {
+        // Reader của kết nối cũ kết thúc muộn thì không được đóng kết nối mới.
         if (Thread.currentThread() != readerThread) return;
         running = false;
         closeTransport();
@@ -385,19 +387,19 @@ public class TCPClient implements AutoCloseable {
         if (!closed && listener != null) listener.run();
     }
 
-
+    /** Được gọi (từ thread mạng) mỗi khi kết nối bị mất mà không phải do {@link #close()}. */
     public void setDisconnectListener(Runnable listener) {
         disconnectListener = listener;
     }
 
-
+    /** Chủ động bỏ kết nối hiện tại (ví dụ PING quá hạn) để kết nối lại; vẫn dùng lại được đối tượng này. */
     public void dropConnection() {
         running = false;
         closeTransport();
         failPendingRequests(new IOException("Kết nối đến server không phản hồi"));
     }
 
-
+    /** Gỡ toàn bộ listener sự kiện (khi đăng xuất, các controller của phiên cũ không còn dùng). */
     public void removeAllServerEventListeners() {
         eventListeners.clear();
     }

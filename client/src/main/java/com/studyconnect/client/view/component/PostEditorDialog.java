@@ -8,7 +8,7 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.util.function.Consumer;
 
-
+/** Hộp thoại sửa tiêu đề, nội dung và chủ đề của bài viết. */
 public class PostEditorDialog extends JDialog {
     private static final int MIN_TITLE_LENGTH = 3;
     private static final int MAX_TITLE_LENGTH = 200;
