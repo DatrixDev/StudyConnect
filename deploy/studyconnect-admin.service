@@ -1,0 +1,17 @@
+[Unit]
+Description=StudyConnect Admin Swing (captured XFCE session)
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/studyconnect
+EnvironmentFile=-/opt/studyconnect/shared/server.env
+ExecStart=/usr/bin/python3 /opt/studyconnect/current/deploy/runtime.py run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=35
+KillMode=control-group
+UMask=0077
+
+# Started by the XFCE autostart entry, not default.target without a desktop.

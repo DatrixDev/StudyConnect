@@ -19,10 +19,15 @@ public class ServerApplication {
         SwingUtilities.invokeLater(() -> {
             ServerFrame view = new ServerFrame();
 
-            new ServerController(view);
+            ServerController controller = new ServerController(view);
+            Runtime.getRuntime().addShutdownHook(new Thread(controller::stopServicesForShutdown,
+                    "studyconnect-service-shutdown"));
 
             view.setLocationRelativeTo(null);
             view.setVisible(true);
+            if (java.util.Arrays.asList(args).contains("--auto-start")) {
+                controller.startServices();
+            }
         });
     }
 

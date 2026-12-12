@@ -48,3 +48,4 @@ build/
 /.integration-backup-location
 /.verification-build/
 /.runtime/
+/deploy/**/__pycache__/

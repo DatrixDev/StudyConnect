@@ -257,6 +257,28 @@ public class ServerController implements ServerEventListener {
     }
 
 
+    /** Deployment uses the same lifecycle as the dashboard Start button. */
+    public void startServices() {
+        if (SwingUtilities.isEventDispatchThread()) startServer();
+        else SwingUtilities.invokeLater(this::startServer);
+    }
+
+    /** systemd sends SIGTERM; close existing services without waiting on Swing's EDT. */
+    public void stopServicesForShutdown() {
+        TCPServer tcp = server;
+        FileTransferServer files = fileTransferServer;
+        InternalAiHttpServer ai = aiHttpServer;
+        try {
+            if (tcp != null) tcp.stop();
+        } finally {
+            try {
+                if (files != null) files.stop();
+            } finally {
+                if (ai != null) ai.stop();
+            }
+        }
+    }
+
     private void startServer() {
         TCPServer current = server;
         if (transitioning || (current != null && current.isRunning())) {

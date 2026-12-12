@@ -2,6 +2,12 @@
 
 Cập nhật: 12/12/2026. Trạng thái tổng thể: **đã tích hợp M3–M5 vào máy chính; đang nghiệm thu M6, chưa nghiệm thu toàn dự án**.
 
+## CI/CD VPS — đã soạn và kiểm thử cục bộ, chưa triển khai
+
+Workflow `.github/workflows/deploy.yml` build/test Common+Server, đóng gói runtime bằng profile `deploy-dist`, chỉ push main hoặc manual main mới SSH deploy. Phiên XFCE được ghi từ desktop thật; preflight kiểm tra trước stop, systemd user service chạy Admin `--auto-start`, health kiểm đúng release/PID/4 listener/PING/JDBC và giữ listener AI 8081 nếu đã hoạt động trước đó. Rollback đổi code release trước, không đổi DB/config/upload. Tài liệu setup một lần: `docs/CICD_SETUP.md`.
+
+Kiểm chứng: 12 test Python safety/rollback/protocol/archive đạt, Bash syntax đạt. `mvn -B -ntp '-Pisolated-build,deploy-dist' -pl 'common,server' -am verify '-Dstudyconnect.test.gui=true'`: BUILD SUCCESS, 54 test phát hiện, 47 đạt, 7 test DB/E2E opt-in bỏ qua. Runtime dependencies đã được đóng gói thật. Chưa SSH vào VPS, chưa chạy workflow/deploy, chưa commit/push theo yêu cầu phiên này. Bước tiếp theo là chủ dự án bootstrap từ XFCE và kiểm thử deploy/rollback thật; không coi unit test mô phỏng service là bằng chứng VPS hoạt động.
+
 Mốc bàn giao Git: chủ dự án đã yêu cầu commit/push toàn bộ đợt tích hợp và các bản sửa Client lên `origin/main`. Phiên tiếp theo lấy HEAD mới nhất của `main`; `66237a1` chỉ là nền lịch sử. Chat nhóm, gọi nhóm, nhóm học tập và thư viện tài liệu chưa được triển khai trong đợt này.
 
 ## M6 — Tích hợp bàn giao và kiểm thử trên máy chính (12/12/2026)

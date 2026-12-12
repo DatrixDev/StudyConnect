@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12 — CI/CD Server cho VPS XFCE
+
+- Thêm workflow build/test Common+Server khi đổi source/infra; push main mới deploy, PR chỉ kiểm thử. Runtime distribution gồm Server và dependencies, loại database.properties khỏi JAR.
+- Triển khai qua SSH host key đã xác minh; release/symlink, flock, kiểm tra phiên XFCE trước stop, health theo PID/TCP PING/UDP listener/JDBC chỉ đọc, giữ yêu cầu AI HTTP nếu bản trước có; rollback code khi lỗi. Không tự chạy migration hay đụng config/uploads/volumes.
+- Thêm `--auto-start` dùng luồng Khởi động hiện có và shutdown hook đóng dịch vụ khi systemd gửi SIGTERM. Không thay logic nghiệp vụ/AI.
+- Hướng dẫn VPS một lần tại docs/CICD_SETUP.md. Cục bộ: 12 test deployment safety đạt, Bash syntax đạt; build/profile runtime thành công, 47 test Server đạt, 7 test MySQL/E2E bỏ qua. Chưa SSH, chạy workflow, deploy, commit hoặc push.
+
 ## 2026-12-12 — Hướng ảnh camera gửi đi
 
 - Theo phản hồi bên nhận thấy chữ đảo trái/phải trong khi camera nhỏ đúng hướng: lật ngang bản sao frame gửi đi trong `CameraCapture.takeFrame`, khớp hướng preview đang lật trong `VideoCallFrame`. Không sửa frame gốc/preview, không thêm nút, không lật thêm ở bên nhận.
