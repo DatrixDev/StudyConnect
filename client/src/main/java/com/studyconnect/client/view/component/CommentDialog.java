@@ -26,7 +26,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-
+/**
+ * Hộp thoại bình luận theo phong cách mạng xã hội.
+ *
+ * <p>Lớp này chỉ quản lý giao diện. Việc tải và gửi bình luận vẫn do
+ * MainController xử lý thông qua các API public hiện có.</p>
+ */
 public class CommentDialog extends JDialog {
     private static final int MAX_RENDER_DEPTH = 4;
     private static final int REPLY_INDENT = 28;
@@ -329,6 +334,7 @@ public class CommentDialog extends JDialog {
             renderNode(root, 0, children, rendered, visiting);
         }
 
+        // Dữ liệu parent hỏng hoặc tạo vòng vẫn được hiển thị an toàn.
         for (CommentDTO comment : commentsById.values()) {
             if (!rendered.contains(comment.getId())) {
                 renderNode(comment, 0, children, rendered, visiting);
@@ -535,7 +541,7 @@ public class CommentDialog extends JDialog {
         return avatar;
     }
 
-
+    /** Tác giả bình luận, chủ bài viết hoặc quản trị viên được xóa (giống quy tắc của Server). */
     private boolean canDelete(CommentDTO comment) {
         long currentUserId = CurrentUser.getUserId();
         if (deleteHandler == null || postRemoved || currentUserId <= 0) {
@@ -563,7 +569,7 @@ public class CommentDialog extends JDialog {
         deleteHandler.accept(comment);
     }
 
-
+    /** Xử lý yêu cầu xóa bình luận (MainController gọi DELETE_COMMENT). */
     public void setDeleteHandler(Consumer<CommentDTO> handler) {
         runOnEdt(() -> {
             deleteHandler = handler;
@@ -578,7 +584,7 @@ public class CommentDialog extends JDialog {
         });
     }
 
-
+    /** Gỡ bình luận đã bị xóa/ẩn; các trả lời của nó hiển thị như bình luận gốc. */
     public void removeComment(long commentId) {
         runOnEdt(() -> {
             if (commentsById.remove(commentId) != null) {
@@ -590,7 +596,7 @@ public class CommentDialog extends JDialog {
         });
     }
 
-
+    /** Bài viết đã bị xóa hoặc ẩn: khóa ô nhập và báo cho người dùng. */
     public void showPostRemoved(String message) {
         runOnEdt(() -> {
             postRemoved = true;

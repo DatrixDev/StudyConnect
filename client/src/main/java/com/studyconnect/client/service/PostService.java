@@ -34,6 +34,7 @@ public class PostService {
         this.authToken = authToken;
     }
 
+    // gửi yêu cầu tạo bài viết mới
     public Response<PostDTO> createPost(
             CreatePostDTO createPostDTO
     ) throws IOException {
@@ -59,11 +60,13 @@ public class PostService {
         return convertPostResponse(rawResponse);
     }
 
+    // lấy tất cả bài viết
     public Response<List<PostDTO>> getPosts()
             throws IOException {
         return getPosts(null);
     }
 
+    // lấy bài viết theo chủ đề
     public Response<List<PostDTO>> getPosts(
             String subject
     ) throws IOException {
@@ -89,6 +92,7 @@ public class PostService {
         return convertPostListResponse(rawResponse);
     }
 
+    // lấy thông tin chi tiết của một bài viết
     public Response<PostDTO> getPostDetail(
             long postId
     ) throws IOException {
@@ -112,6 +116,7 @@ public class PostService {
         return convertPostResponse(rawResponse);
     }
 
+    // lấy bài viết của một người dùng (userId <= 0: của chính mình)
     public Response<List<PostDTO>> getUserPosts(long userId)
             throws IOException {
         requireLogin();
@@ -125,6 +130,7 @@ public class PostService {
         return convertPostListResponse(tcpClient.sendRequest(request));
     }
 
+    // sửa tiêu đề/nội dung/chủ đề bài viết
     public Response<PostDTO> updatePost(UpdatePostDTO updatePostDTO)
             throws IOException {
         requireLogin();
@@ -142,6 +148,7 @@ public class PostService {
         return convertPostResponse(tcpClient.sendRequest(request));
     }
 
+    // xóa bài viết, server trả về mã bài viết đã xóa
     public Response<Long> deletePost(long postId) throws IOException {
         requireLogin();
 

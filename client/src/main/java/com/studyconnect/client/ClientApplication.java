@@ -14,13 +14,14 @@ import java.io.IOException;
 
 public class ClientApplication {
 
-    private static final String DEFAULT_SERVER_HOST = "161.248.4.200";
+    private static final String DEFAULT_SERVER_HOST = "localhost";
     private static final int DEFAULT_SERVER_PORT = 2006;
 
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");
 
+        // Tham số: [host] [cổng TCP] [cổng File Server]; khớp với "Cài đặt Server" nếu đã đổi cổng.
         String serverHost = (args.length > 0) ? args[0] : DEFAULT_SERVER_HOST;
         int serverPort = parsePort(args, 1, DEFAULT_SERVER_PORT);
         int filePort = parsePort(args, 2, serverPort + 1);
@@ -85,6 +86,7 @@ public class ClientApplication {
             int port = Integer.parseInt(args[index].trim());
             if (port > 0 && port < 65536) return port;
         } catch (NumberFormatException ignored) {
+            // Dùng cổng mặc định bên dưới.
         }
         System.err.println("Cổng không hợp lệ: " + args[index] + ", dùng " + fallback);
         return fallback;
@@ -93,6 +95,7 @@ public class ClientApplication {
     private static void configureLookAndFeel() {
         FlatLightLaf.setup();
 
+        // Tự động chọn font hiển thị tối ưu theo Hệ điều hành
         UIManager.put("defaultFont", getSystemOptimalFont());
 
         UIManager.put("Component.arc", 14);

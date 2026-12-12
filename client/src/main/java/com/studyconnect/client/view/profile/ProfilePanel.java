@@ -29,7 +29,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
 
-
+/**
+ * Trang cá nhân của một người dùng (của mình hoặc người khác) với dữ liệu thật
+ * từ GET_PROFILE, GET_USER_POSTS, GET_FOLLOWERS và GET_FOLLOWING.
+ * Mọi phương thức public phải được gọi trên EDT.
+ */
 public class ProfilePanel extends JPanel {
     private static final Color SOFT_BACKGROUND = new Color(245, 251, 250);
     private static final Color CHIP_BACKGROUND = new Color(232, 247, 244);
@@ -88,8 +92,9 @@ public class ProfilePanel extends JPanel {
         showContent(createStateCard("Hồ sơ", "Chọn \"Hồ sơ\" để xem trang cá nhân.", false));
     }
 
+    // ===== Trạng thái tải hồ sơ =====
 
-    
+    /** Bắt đầu tải hồ sơ của userId. */
     public void showLoading(long userId) {
         if (userId != profileUserId) {
             profile = null;
@@ -143,6 +148,7 @@ public class ProfilePanel extends JPanel {
         return profileUserId > 0 && profileUserId == CurrentUser.getUserId();
     }
 
+    // ===== Bài viết =====
 
     public void setPosts(long userId, List<PostDTO> loadedPosts) {
         if (userId != profileUserId) {
@@ -168,7 +174,7 @@ public class ProfilePanel extends JPanel {
         }
     }
 
-    
+    /** Bài viết mới hoặc vừa sửa: chỉ hiển thị nếu thuộc người đang xem hồ sơ. */
     public void addOrUpdatePost(PostDTO post) {
         if (post == null || post.getId() <= 0 || !postsLoaded || post.getAuthorId() != profileUserId) {
             return;
@@ -233,12 +239,12 @@ public class ProfilePanel extends JPanel {
         if (card != null) card.setDeleting(deleting);
     }
 
-    
+    /** Gọi lại khi vai trò (quản trị viên) của người dùng hiện tại được tải. */
     public void refreshPostPermissions() {
         postCards.values().forEach(PostCard::refreshPermissions);
     }
 
-    
+    /** Người dùng hiện tại đổi tên/ảnh: cập nhật tiêu đề hồ sơ và các bài viết của mình. */
     public void updateCurrentUser(UserDTO user) {
         if (user == null) {
             return;
@@ -251,6 +257,7 @@ public class ProfilePanel extends JPanel {
         if (profile != null && profileUserId == user.getId()) {
             UserDTO current = profile.getUser();
             current.setFullName(user.getFullName());
+            // Danh sách online/sự kiện không kèm email; chỉ cập nhật khi có giá trị.
             if (user.getEmail() != null) current.setEmail(user.getEmail());
             current.setAvatarUrl(user.getAvatarUrl());
             header.showProfile(profile);
@@ -260,8 +267,9 @@ public class ProfilePanel extends JPanel {
         }
     }
 
+    // ===== Theo dõi =====
 
-    
+    /** Kết quả FOLLOW/UNFOLLOW hoặc sự kiện FOLLOW_UPDATED. */
     public void applyFollow(FollowDTO follow) {
         if (follow == null || profile == null) {
             return;
@@ -306,6 +314,7 @@ public class ProfilePanel extends JPanel {
         showContent(createUsersPage(followers, null, message));
     }
 
+    // ===== Ảnh đại diện =====
 
     public void setAvatarUploading(boolean uploading) {
         header.setAvatarUploading(uploading);
@@ -315,22 +324,23 @@ public class ProfilePanel extends JPanel {
         header.setAvatarUploadProgress(percent);
     }
 
+    // ===== Callback =====
 
     public void setPostCardFactory(Function<PostDTO, PostCard> factory) {
         this.postCardFactory = factory;
     }
 
-    
+    /** Yêu cầu tải (lại) hồ sơ và bài viết của userId. */
     public void setProfileRequestListener(LongConsumer listener) {
         this.profileRequestListener = listener;
     }
 
-    
+    /** (userId, true = theo dõi / false = bỏ theo dõi). */
     public void setFollowListener(BiConsumer<Long, Boolean> listener) {
         this.followListener = listener;
     }
 
-    
+    /** (userId, true = người theo dõi / false = đang theo dõi). */
     public void setFollowListRequestListener(BiConsumer<Long, Boolean> listener) {
         this.followListRequestListener = listener;
     }
@@ -355,6 +365,7 @@ public class ProfilePanel extends JPanel {
         this.openFeedAction = action;
     }
 
+    // ===== Giao diện =====
 
     private JComponent createTabs() {
         JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -427,6 +438,7 @@ public class ProfilePanel extends JPanel {
         page.setOpaque(false);
         page.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        // Cột trái rộng cố định nhưng cao theo nội dung (không bị cắt khi cột phải ngắn).
         JPanel left = new JPanel(new BorderLayout()) {
             @Override
             public Dimension getPreferredSize() {
@@ -752,7 +764,7 @@ public class ProfilePanel extends JPanel {
         return label;
     }
 
-    
+    /** Ảnh bìa, ảnh đại diện, tên, nút thao tác và số liệu của hồ sơ. */
     private final class ProfileHeader extends MainTheme.RoundedPanel {
         private final CoverBanner cover = new CoverBanner();
         private final JProgressBar avatarProgress = new JProgressBar(0, 100);
@@ -829,6 +841,7 @@ public class ProfilePanel extends JPanel {
             add(identity);
             add(actions);
             add(stats);
+            // Ảnh bìa nằm dưới cùng để ảnh đại diện đè lên mép ảnh bìa.
             setComponentZOrder(cover, getComponentCount() - 1);
             setComponentZOrder(avatarProgress, 0);
             avatarButton.setVisible(!avatarUploading);

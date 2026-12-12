@@ -8,7 +8,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-
+/**
+ * Danh sách bài viết đang hiển thị (mới nhất trước), không phụ thuộc Swing.
+ * Vị trí trả về của upsert/remove trùng với vị trí PostCard trong khung hiển thị.
+ */
 public final class PostFeed {
     public static final Comparator<PostDTO> NEWEST_FIRST = Comparator
             .comparingLong(PostDTO::getCreatedAt).reversed()
@@ -64,7 +67,7 @@ public final class PostFeed {
         return index < 0 ? null : posts.get(index);
     }
 
-    
+    /** Thêm mới hoặc thay thế bài viết; trả về vị trí của bài viết sau khi sắp xếp. */
     public int upsert(PostDTO post) {
         if (post == null || post.getId() <= 0) {
             return -1;
@@ -81,7 +84,7 @@ public final class PostFeed {
         return index;
     }
 
-    
+    /** Gỡ bài viết; trả về vị trí cũ hoặc -1 nếu không có. */
     public int remove(long postId) {
         int index = indexOf(postId);
         if (index >= 0) {
@@ -90,7 +93,10 @@ public final class PostFeed {
         return index;
     }
 
-    
+    /**
+     * POST_UPDATED gửi bài viết theo góc nhìn của người sửa: lấy nội dung mới
+     * nhưng giữ trạng thái "đã thích" của người đang xem nếu đã biết.
+     */
     public static PostDTO mergeUpdate(PostDTO existing, PostDTO update) {
         if (update == null) {
             return existing;

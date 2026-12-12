@@ -24,9 +24,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-
+/**
+ * Điều phối cuộc gọi thoại/video: signaling qua TCP (CALL_UPDATED), âm thanh và video qua relay UDP
+ * với cổng lấy từ CallDTO. Mọi trạng thái chỉ được đọc/ghi trên EDT; việc mạng và camera chạy ở luồng khác.
+ */
 public class CallController implements AutoCloseable {
-
+    /**
+     * Khi kết nối TCP rớt, Server kết thúc cuộc gọi (DISCONNECTED) nhưng sự kiện đó không tới được Client.
+     * ConnectionMonitor chỉ kết nối lại sau ít nhất 1 giây, nên kiểm tra mỗi 0,5 giây không bỏ sót lần rớt nào.
+     */
     private static final int CONNECTION_CHECK_MILLIS = 500;
     private static final int MAX_DROPPED_END_ATTEMPTS = 5;
 
@@ -68,6 +74,7 @@ public class CallController implements AutoCloseable {
                 ServerEventType.CALL_UPDATED,
                 callListener
         );
+        // Listener mất kết nối duy nhất của TCPClient thuộc về ConnectionMonitor nên ở đây kiểm tra định kỳ.
         connectionWatcher = new Timer(CONNECTION_CHECK_MILLIS, event -> checkConnection());
         connectionWatcher.start();
     }
@@ -80,7 +87,7 @@ public class CallController implements AutoCloseable {
         startCall(receiverId, "VIDEO");
     }
 
-
+    /** Mở cửa sổ lịch sử cuộc gọi (50 cuộc gần nhất), dữ liệu được tải ngoài EDT. */
     public void showCallHistory(Component parentComponent) {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> showCallHistory(parentComponent));
@@ -152,6 +159,7 @@ public class CallController implements AutoCloseable {
         runRequest(
                 () -> service.acceptCall(call.getCallId()),
                 error -> {
+                    // Chỉ dọn khi cuộc gọi vẫn đang đổ chuông (chưa nhận được ACCEPTED từ sự kiện).
                     if (isActive(call) && "RINGING".equals(activeCall.getStatus())) {
                         clearCall();
                         showError(error);
@@ -167,7 +175,7 @@ public class CallController implements AutoCloseable {
         sendQuietly(() -> service.rejectCall(call.getCallId()));
     }
 
-
+    /** Cúp máy: dừng media và đóng cửa sổ ngay, rồi báo Server ở nền. */
     private void hangUp(CallDTO call) {
         if (!isActive(call)) return;
         clearCall();
@@ -201,6 +209,7 @@ public class CallController implements AutoCloseable {
             return;
         }
 
+        // Các trạng thái sau chỉ áp dụng cho cuộc gọi đang hiển thị (bỏ qua bản trùng hoặc cuộc đã cúp).
         if (!isActive(call)) return;
 
         switch (call.getStatus()) {
@@ -224,6 +233,7 @@ public class CallController implements AutoCloseable {
 
     private void onAccepted(CallDTO call) {
         if (call.getCalleeId() == currentUserId && !answering) {
+            // Đã nhận máy trên thiết bị khác của cùng tài khoản.
             clearCall();
             return;
         }
@@ -252,7 +262,7 @@ public class CallController implements AutoCloseable {
         cameraEnabled = true;
     }
 
-
+    /** Thông báo khi cuộc gọi kết thúc do đối phương hoặc Server; null nếu không cần báo. */
     private String endMessage(CallDTO call) {
         boolean outgoing = call.getCallerId() == currentUserId;
         String other = otherName(call);
@@ -332,7 +342,7 @@ public class CallController implements AutoCloseable {
         }
     }
 
-
+    /** Bật âm thanh (và video) sau khi cuộc gọi được nhận; mở thiết bị và socket ở luồng nền. */
     private void startMedia(CallDTO call) {
         if (audioCallService != null || callFrame == null) return;
 
@@ -378,7 +388,7 @@ public class CallController implements AutoCloseable {
         starter.start();
     }
 
-
+    /** Giải phóng camera, micro, loa và socket UDP; không chặn EDT. */
     private void stopMedia() {
         AudioCallService audio = audioCallService;
         VideoTransport video = videoTransport;
@@ -409,7 +419,10 @@ public class CallController implements AutoCloseable {
         if (droppedCallId != null && connected && !droppedEndRunning) endDroppedCall();
     }
 
-
+    /**
+     * Kết nối lại nhanh thì Server có thể chưa thấy mình offline nên vẫn giữ cuộc gọi
+     * (đối phương bị treo, mình không gọi được ai). Báo END_CALL khi đã kết nối lại.
+     */
     private void endDroppedCall() {
         String callId = droppedCallId;
         droppedEndRunning = true;
@@ -425,6 +438,7 @@ public class CallController implements AutoCloseable {
                 if (!callId.equals(droppedCallId)) return;
                 boolean delivered;
                 try {
+                    // Server trả lỗi (ví dụ cuộc gọi đã kết thúc) cũng là đã nhận được yêu cầu.
                     delivered = get() != null;
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
@@ -471,7 +485,7 @@ public class CallController implements AutoCloseable {
         }.execute();
     }
 
-
+    /** Gửi yêu cầu không cần chờ kết quả (cúp máy, từ chối): phía Client đã dọn cuộc gọi. */
     private void sendQuietly(CallOperation operation) {
         Thread thread = new Thread(() -> {
             try {
@@ -533,6 +547,7 @@ public class CallController implements AutoCloseable {
             historyDialog = null;
         }
 
+        // Báo Server ngay thay vì chờ Server tự phát hiện mất kết nối.
         if (call != null && tcpClient.isConnected()) {
             sendQuietly(incomingRinging
                     ? () -> service.rejectCall(call.getCallId())

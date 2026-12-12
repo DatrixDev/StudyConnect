@@ -2,7 +2,7 @@
 
 ## Mốc mã nguồn để tiếp tục triển khai
 
-Chủ dự án đã yêu cầu commit và push đợt tích hợp M3–M6 cùng các bản sửa Client. GitHub bảo vệ `main`, bắt buộc thay đổi qua Pull Request; bản tích hợp được đưa lên nhánh **`integration/m3-m6-client-fixes`**, commit triển khai `8e5ee4c`. Trước khi PR được merge, phiên tiếp theo dùng nhánh này; sau khi merge thì dùng HEAD mới nhất của `main`. Không quay lại `66237a1` hoặc source cũ trong `Đạt Lỏ`. Kiểm tra `git log -1` và working tree trước khi sửa. Các ghi chú “chưa commit/push” trong lịch sử phía dưới mô tả thời điểm triển khai trước yêu cầu này.
+Chủ dự án đã yêu cầu commit và push đợt tích hợp M3–M6 cùng các bản sửa Client lên `origin/main`. Khi tiếp tục triển khai, dùng HEAD mới nhất của `main`, không quay lại `66237a1` hoặc source cũ trong `Đạt Lỏ`. Kiểm tra `git log -1` và working tree trước khi sửa. Các ghi chú “chưa commit/push” trong lịch sử phía dưới mô tả thời điểm triển khai trước yêu cầu này.
 
 ## Bản sửa Client sau M6
 

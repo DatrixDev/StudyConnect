@@ -7,7 +7,10 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
 
-
+/**
+ * Compact chat is intentionally inactive until it is bound to the shared
+ * MessageController. MainFrame currently uses the full MessagesPanel only.
+ */
 public class MiniChatPanel extends MainTheme.RoundedPanel {
     public MiniChatPanel() {
         super(18);

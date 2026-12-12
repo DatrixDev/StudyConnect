@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
-
+/** Danh sách thông báo hiển thị trong popup của nút chuông. */
 public class NotificationPanel extends JPanel {
     private static final Color UNREAD_BACKGROUND = new Color(234, 248, 245);
 
@@ -90,7 +90,7 @@ public class NotificationPanel extends JPanel {
         }
     }
 
-
+    /** Danh sách và số chưa đọc lấy từ Server (GET/MARK_NOTIFICATIONS). */
     public void setNotifications(NotificationListDTO list) {
         notifications.clear();
         if (list != null && list.getNotifications() != null) {
@@ -105,7 +105,7 @@ public class NotificationPanel extends JPanel {
         render();
     }
 
-
+    /** NOTIFICATION_CREATED: thêm lên đầu, tăng số chưa đọc nếu là thông báo mới. */
     public void addNotification(NotificationDTO notification) {
         if (notification == null) {
             return;
@@ -218,7 +218,7 @@ public class NotificationPanel extends JPanel {
         return row;
     }
 
-
+    /** "&lt;b&gt;Tên người&lt;/b&gt; đã thích bài viết ..." hoặc nội dung hệ thống (không có người thực hiện). */
     static String messageHtml(NotificationDTO notification) {
         String content = notification.getContent() == null ? "" : notification.getContent().trim();
         boolean hasActor = notification.getActorId() != null && notification.getActorId() > 0;

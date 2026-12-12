@@ -19,14 +19,14 @@ public class FileTransferClient {
     private static final int REJECTION_READ_TIMEOUT_MILLIS = 3_000;
     private static final long MAX_DOWNLOAD_SIZE = 50L * 1024 * 1024;
 
-    
+    /** Giới hạn của Server cho ảnh đại diện (FileUploadHandler.MAX_AVATAR_SIZE). */
     public static final long MAX_AVATAR_SIZE = 5L * 1024 * 1024;
     public static final Set<String> AVATAR_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif");
 
     private final String host;
     private final int port;
 
-    
+    /** Nhận tiến độ truyền tệp; được gọi trên luồng nền mỗi khi phần trăm thay đổi. */
     @FunctionalInterface
     public interface ProgressListener {
         void onProgress(long transferredBytes, long totalBytes);
@@ -37,7 +37,7 @@ public class FileTransferClient {
         this.port = port;
     }
 
-    
+    /** Phần trăm hoàn thành trong khoảng 0..100. */
     public static int percent(long transferredBytes, long totalBytes) {
         if (totalBytes <= 0 || transferredBytes <= 0) {
             return 0;
@@ -82,7 +82,7 @@ public class FileTransferClient {
         return attachment;
     }
 
-    
+    /** UPLOAD_AVATAR: trả về UserDTO đã cập nhật avatarUrl. */
     public UserDTO uploadAvatar(
             File file,
             String authToken,
@@ -109,7 +109,7 @@ public class FileTransferClient {
         return user;
     }
 
-    
+    /** Kiểm tra trước khi gửi để không phải chờ Server từ chối giữa chừng. */
     public static void validateAvatarFile(File file) {
         if (file == null || !file.isFile()) {
             throw new IllegalArgumentException("Tệp ảnh được chọn không hợp lệ");
@@ -156,7 +156,7 @@ public class FileTransferClient {
         );
     }
 
-    
+    /** DOWNLOAD_AVATAR: tải ảnh đại diện của userId (avatarUrl dạng "avatar:..."). */
     public byte[] downloadAvatar(long userId, String authToken) throws IOException {
         if (userId <= 0) {
             throw new IllegalArgumentException("Mã người dùng không hợp lệ");
@@ -222,6 +222,7 @@ public class FileTransferClient {
             } catch (LocalFileException exception) {
                 throw exception;
             } catch (IOException writeFailure) {
+                // Server có thể đã từ chối tệp rồi đóng kết nối: ưu tiên báo lỗi của Server.
                 String rejection = readServerRejection(socket, input);
                 if (rejection != null) {
                     throw new IOException(rejection, writeFailure);
@@ -324,7 +325,7 @@ public class FileTransferClient {
         }
     }
 
-    
+    /** Đọc phản hồi lỗi (nếu có) mà Server đã gửi trước khi đóng kết nối. */
     private String readServerRejection(Socket socket, DataInputStream input) {
         try {
             socket.setSoTimeout(REJECTION_READ_TIMEOUT_MILLIS);
@@ -336,7 +337,7 @@ public class FileTransferClient {
         }
     }
 
-    
+    /** Lỗi mạng trong khi truyền: luôn kết thúc bằng thông báo rõ ràng thay vì treo. */
     static IOException transferFailure(String action, IOException cause) {
         String reason;
         if (cause instanceof SocketTimeoutException) {
@@ -405,7 +406,7 @@ public class FileTransferClient {
         void write(DataOutputStream output) throws IOException;
     }
 
-    
+    /** Lỗi đọc tệp trên máy (không phải lỗi mạng). */
     private static final class LocalFileException extends IOException {
         private LocalFileException(String message, Throwable cause) {
             super(message, cause);

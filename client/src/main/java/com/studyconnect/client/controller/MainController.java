@@ -72,7 +72,7 @@ public class MainController {
             this::handleFollowUpdatedEvent;
     private volatile CommentDialog activeCommentDialog;
     private volatile long activeCommentPostId = -1L;
-    
+    /** Bài viết mở từ thông báo (có thể không nằm trong bảng tin). */
     private volatile PostDTO openedPost;
     private volatile Runnable logoutHandler;
     private final FileTransferClient fileTransferClient;
@@ -146,13 +146,18 @@ public class MainController {
         loadNotifications();
     }
 
+    // ===== Đăng xuất và kết nối lại =====
 
-    
+    /** Hành động khi người dùng xác nhận "Đăng xuất" trên MainFrame. */
     public void setLogoutHandler(Runnable handler) {
         this.logoutHandler = handler;
     }
 
-    
+    /**
+     * Gọi sau khi kết nối lại và khôi phục phiên: tải lại bảng tin (theo chủ đề
+     * đang chọn), người dùng online, thông báo, hồ sơ và bình luận đang mở.
+     * Có thể gọi từ bất kỳ luồng nào; mọi yêu cầu mạng chạy nền.
+     */
     public void reloadAfterReconnect() {
         runOnEdt(() -> {
             if (closed.get() || !mainFrame.isDisplayable()) {
@@ -186,6 +191,7 @@ public class MainController {
         handler.run();
     }
 
+    // ===== Bài viết =====
 
     public void createPostWithAttachments(
             CreatePostDTO post,
@@ -362,6 +368,7 @@ public class MainController {
                 "xóa bình luận",
                 message -> {
                     if (dialog.isDisplayable()) {
+                        // Vẽ lại để bật lại nút "Xóa".
                         dialog.setPostAuthorId(currentPostAuthorId(postId));
                         dialog.showError(message);
                     }
@@ -432,6 +439,7 @@ public class MainController {
         openedPost = null;
     }
 
+    // ===== Sự kiện từ Server =====
 
     private <T> T parseEvent(ServerEvent<String> event, Class<T> type, String description) {
         if (closed.get() || event == null || event.getData() == null || event.getData().isBlank()) {
@@ -504,7 +512,10 @@ public class MainController {
         runIfOpen(() -> mainFrame.addOrUpdatePost(eventData.getPost()));
     }
 
-    
+    /**
+     * POST_UPDATED: bài viết được sửa hoặc được hiện lại. Bài đang hiển thị chỉ cập nhật
+     * tiêu đề/nội dung/chủ đề; bài mới xuất hiện được tải lại để có trạng thái "đã thích".
+     */
     private void handlePostUpdatedEvent(ServerEvent<String> event) {
         PostDTO post = parseEvent(event, PostDTO.class, "cập nhật bài viết");
         if (post == null || post.getId() <= 0) {
@@ -582,6 +593,7 @@ public class MainController {
         runIfOpen(() -> mainFrame.getProfilePanel().applyFollow(follow));
     }
 
+    // ===== Thích, bảng tin, bình luận =====
 
     public void setPostLiked(long postId, boolean liked) {
         if (!validatePostId(postId)) {
@@ -612,7 +624,7 @@ public class MainController {
         loadPostsBySubject(null, onSuccess);
     }
 
-    
+    /** Chỉ kết quả của lần tải gần nhất được hiển thị (tránh chủ đề cũ ghi đè chủ đề mới). */
     public void loadPostsBySubject(
             String subject,
             Consumer<List<PostDTO>> onSuccess
@@ -731,6 +743,7 @@ public class MainController {
         );
     }
 
+    // ===== Người dùng online và tìm kiếm =====
 
     private void loadOnlineUsers() {
         executeListRequest(
@@ -753,6 +766,7 @@ public class MainController {
         );
     }
 
+    // ===== Thông báo =====
 
     private void configureNotificationPanel(NotificationPanel panel) {
         panel.setOpenListener(this::openNotification);
@@ -785,7 +799,7 @@ public class MainController {
         );
     }
 
-    
+    /** Nhấn vào một thông báo: đánh dấu đã đọc rồi mở nội dung liên quan. */
     private void openNotification(NotificationDTO notification) {
         if (notification == null) {
             return;
@@ -826,6 +840,7 @@ public class MainController {
         }
     }
 
+    // ===== Hồ sơ =====
 
     private void configureProfilePanel(ProfilePanel panel) {
         panel.setProfileRequestListener(this::loadProfile);
@@ -836,7 +851,7 @@ public class MainController {
         panel.setChangeAvatarAction(this::chooseAvatar);
     }
 
-    
+    /** Hồ sơ của chính mình: lấy vai trò (quản trị viên) và thông tin mới nhất. */
     private void loadCurrentUserProfile() {
         executeEntityRequest(
                 () -> userService.getProfile(0L),
@@ -859,7 +874,7 @@ public class MainController {
         }
     }
 
-    
+    /** Lưu thông tin người dùng hiện tại (giữ trạng thái online) và làm mới giao diện. */
     private void updateCurrentUser(UserDTO updated) {
         if (updated == null || updated.getId() != CurrentUser.getUserId()) {
             return;
@@ -1036,6 +1051,7 @@ public class MainController {
         }.execute();
     }
 
+    // ===== Hạ tầng gửi yêu cầu =====
 
     private <T> void executeListRequest(
             Callable<Response<List<T>>> request,
@@ -1252,6 +1268,7 @@ public class MainController {
     ) {
         String detail = detailMessage(throwable);
 
+        // Lỗi truyền tệp đã có thông điệp đầy đủ ("Không thể tải lên ...").
         if (detail.startsWith("Không thể")) {
             return detail;
         }
@@ -1261,7 +1278,10 @@ public class MainController {
                 + detail;
     }
 
-    
+    /**
+     * Thông điệp đầu tiên có nội dung, tính từ lỗi thật sự (bỏ lớp ExecutionException).
+     * Không lấy lỗi gốc sâu nhất vì FileTransferClient bọc lỗi socket bằng thông điệp dễ hiểu.
+     */
     private String detailMessage(Throwable throwable) {
         Throwable current = throwable;
         while (current instanceof ExecutionException && current.getCause() != null) {
