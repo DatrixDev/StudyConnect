@@ -127,7 +127,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         );
     }
 
-    /** Cập nhật nội dung khi bài viết được sửa (POST_UPDATED); tệp đính kèm không đổi. */
+    
     public void updatePost(PostDTO updated) {
         if (updated == null || updated.getId() != post.getId()) {
             return;
@@ -143,7 +143,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         repaint();
     }
 
-    /** Hiện nút tùy chọn khi người xem là tác giả hoặc quản trị viên. */
+    
     public void refreshPermissions() {
         moreButton.setVisible(canEdit() || canDelete());
     }
@@ -247,7 +247,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         return wrapper;
     }
 
-    /** Chọn nơi lưu rồi tải tệp ở luồng nền, hiển thị phần trăm trên thẻ tệp. */
+    
     private void downloadAttachment(PostAttachmentDTO attachment, AttachmentCard card) {
         if (card.isBusy()) {
             return;
@@ -541,7 +541,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         );
     }
 
-    /** "Vừa xong", "5 phút trước", ... hoặc ngày dd/MM/yyyy nếu quá 7 ngày. */
+    
     public static String formatRelativeTime(long timestamp) {
         if (timestamp <= 0) return "Vừa xong";
         Instant created = Instant.ofEpochMilli(timestamp);
@@ -599,7 +599,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         return post;
     }
 
-    /** Cập nhật tên/ảnh tác giả (khi người dùng đổi hồ sơ). */
+    
     public void setAuthor(String name, String avatarUrl) {
         if (name != null && !name.isBlank()) {
             post.setAuthorName(name.trim());
@@ -664,7 +664,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         }
     }
 
-    /** Khóa thao tác trong lúc đang xóa bài viết. */
+    
     public void setDeleting(boolean deleting) {
         moreButton.setEnabled(!deleting);
         likeButton.setEnabled(!deleting);

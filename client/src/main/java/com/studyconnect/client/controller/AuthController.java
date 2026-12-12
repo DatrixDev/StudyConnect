@@ -145,7 +145,6 @@ public class AuthController {
                     @Override
                     protected Response<AuthResponseDTO> doInBackground()
                             throws Exception {
-                        // Kết nối có thể đã mất (đăng xuất do mất mạng, phiên hết hạn...).
                         if (!tcpClient.isConnected()) tcpClient.connect();
                         LoginDTO loginDTO =
                                 new LoginDTO(account, password);
@@ -198,18 +197,12 @@ public class AuthController {
                                 return;
                             }
 
-                            /*
-                             * Lưu thông tin người dùng và token
-                             * vào CurrentUser.
-                             */
+                            
                             CurrentUser.setSession(
                                     authResponseDTO
                             );
 
-                            /*
-                             * Cập nhật token cho các service
-                             * cần xác thực.
-                             */
+                            
                             postService.setAuthToken(token);
                             commentService.setAuthToken(token);
 
@@ -493,7 +486,7 @@ public class AuthController {
         mainFrame.setCommentListener(this::openComments);
     }
 
-    /** Theo dõi kết nối (PING, kết nối lại, khôi phục phiên) và phiên bị Server thu hồi. */
+    
     private void startSessionServices() {
         tcpClient.addServerEventListener(ServerEventType.SESSION_REVOKED, event -> {
             String reason = event.getData() == null || event.getData().isBlank()
@@ -537,7 +530,7 @@ public class AuthController {
         mainFrame.setTitle(connected ? title : title + DISCONNECTED_TITLE);
     }
 
-    /** Đăng xuất theo yêu cầu người dùng; vẫn đăng xuất ở Client nếu Server không phản hồi. */
+    
     private void logout() {
         String token = CurrentUser.getToken();
         new SwingWorker<Void, Void>() {
@@ -558,14 +551,13 @@ public class AuthController {
         }.execute();
     }
 
-    /** Kết thúc phiên ở Client: dừng theo dõi kết nối, đóng cuộc gọi và cửa sổ chính, quay về đăng nhập. */
+    
     private void endSession(String message) {
         if (mainFrame == null) return;
         if (connectionMonitor != null) {
             connectionMonitor.close();
             connectionMonitor = null;
         }
-        // Listener của các controller thuộc phiên cũ; phiên đăng nhập mới sẽ đăng ký lại.
         tcpClient.removeAllServerEventListeners();
         if (activeCallController != null) {
             activeCallController.close();

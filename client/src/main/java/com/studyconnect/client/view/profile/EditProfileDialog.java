@@ -10,7 +10,7 @@ import java.awt.*;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-/** Sửa họ tên và email (các trường mà UPDATE_PROFILE hỗ trợ). */
+
 public class EditProfileDialog extends JDialog {
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
 

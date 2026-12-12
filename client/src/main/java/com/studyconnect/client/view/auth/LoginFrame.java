@@ -44,10 +44,7 @@ public class LoginFrame extends JFrame {
     private void initializeFrame() {
         setTitle("StudyConnect - Đăng nhập");
 
-        /*
-         * Ảnh background có tỉ lệ dọc nên không nên để cửa sổ
-         * quá rộng như 1100x760.
-         */
+        
         setSize(940, 720);
         setMinimumSize(new Dimension(880, 670));
 
@@ -66,7 +63,6 @@ public class LoginFrame extends JFrame {
         gbc.fill = GridBagConstraints.BOTH;
         gbc.weighty = 1;
 
-        // Sidebar chứa background.png
         AuthTheme.ImagePanel sidebar =
                 new AuthTheme.ImagePanel(true);
 
@@ -74,7 +70,6 @@ public class LoginFrame extends JFrame {
         gbc.weightx = 0.48;
         root.add(sidebar, gbc);
 
-        // Khu vực form đăng nhập
         gbc.gridx = 1;
         gbc.weightx = 0.52;
         root.add(createFormArea(), gbc);
@@ -94,9 +89,7 @@ public class LoginFrame extends JFrame {
         area.setBackground(AuthTheme.BACKGROUND);
         area.setBorder(new EmptyBorder(22, 24, 16, 24));
 
-        /*
-         * Wrapper giúp card luôn nằm giữa khu vực bên phải.
-         */
+        
         JPanel cardWrapper = new JPanel(new GridBagLayout());
         cardWrapper.setOpaque(false);
 

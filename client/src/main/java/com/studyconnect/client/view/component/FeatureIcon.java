@@ -3,7 +3,7 @@ package com.studyconnect.client.view.component;
 import javax.swing.Icon;
 import java.awt.*;
 
-/** Small dependency-free line icons used by the login feature strip. */
+
 final class FeatureIcon implements Icon {
     enum Type { BOOK, PEOPLE, CHART, TROPHY }
     private final Type type;

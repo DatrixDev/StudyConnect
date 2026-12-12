@@ -22,9 +22,9 @@ import java.util.WeakHashMap;
 public class AvatarView extends JComponent {
     public static final String DEFAULT_AVATAR = "/images/default-avatar.png";
 
-    /** Ảnh trong resources chỉ đọc một lần rồi dùng lại. */
+    
     private static final Map<String, BufferedImage> RESOURCE_IMAGES = new HashMap<>();
-    /** Các avatar đang hiển thị, để cập nhật ngay khi người dùng đổi ảnh đại diện. */
+    
     private static final Set<AvatarView> LIVE_VIEWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
@@ -58,11 +58,7 @@ public class AvatarView extends JComponent {
         LIVE_VIEWS.add(this);
     }
 
-    /**
-     * Hiển thị ảnh đại diện của người dùng theo avatarUrl lấy từ DTO:
-     * rỗng → ảnh mặc định, "avatar:..." → tải qua File Server (có bộ nhớ đệm),
-     * http(s) → tải từ URL, còn lại là ảnh trong resources.
-     */
+    
     public void setAvatar(long userId, String avatarUrl) {
         this.userId = userId;
         String url = avatarUrl == null ? "" : avatarUrl.trim();
@@ -84,7 +80,7 @@ public class AvatarView extends JComponent {
         }
     }
 
-    /** Cập nhật mọi avatar đang hiển thị của userId (sau khi đổi ảnh đại diện). */
+    
     public static void refreshUser(long userId, String avatarUrl) {
         if (userId <= 0) {
             return;
@@ -109,7 +105,6 @@ public class AvatarView extends JComponent {
             return;
         }
 
-        // Hiện ảnh mặc định trong lúc tải.
         showResource(DEFAULT_AVATAR);
         if (service == null || ownerId <= 0) {
             return;
@@ -134,9 +129,7 @@ public class AvatarView extends JComponent {
         return online;
     }
 
-    /**
-     * Gán ảnh avatar đã được tải sẵn.
-     */
+    
     public void setAvatarImage(
             BufferedImage avatarImage
     ) {
@@ -145,10 +138,7 @@ public class AvatarView extends JComponent {
         repaint();
     }
 
-    /**
-     * Tải avatar từ resources, ví dụ:
-     * /images/avatar-default.png
-     */
+    
     public void setAvatarResource(
             String resourcePath
     ) {
@@ -189,11 +179,7 @@ public class AvatarView extends JComponent {
         return image;
     }
 
-    /**
-     * Tải avatar từ đường dẫn URL.
-     * Việc tải được chạy nền để không làm treo Swing.
-     * Ảnh dạng "avatar:..." được tải qua File Server.
-     */
+    
     public void setAvatarUrl(String avatarUrl) {
         setAvatar(userId, avatarUrl);
     }
@@ -278,7 +264,6 @@ public class AvatarView extends JComponent {
                 avatarSize
         );
 
-        // Nền avatar
         g2.setColor(new Color(188, 231, 239));
         g2.fill(avatarShape);
 
@@ -303,7 +288,6 @@ public class AvatarView extends JComponent {
             );
         }
 
-        // Viền trắng
         g2.setColor(Color.WHITE);
         g2.setStroke(new BasicStroke(2f));
         g2.draw(avatarShape);

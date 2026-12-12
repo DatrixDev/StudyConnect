@@ -64,7 +64,7 @@ public class CallService {
         );
     }
 
-    /** 50 cuộc gọi gần nhất của người dùng hiện tại, mới nhất trước. */
+    
     public Response<List<CallDTO>> getCallHistory() throws IOException {
         Response<String> raw = sendRaw(ActionType.GET_CALL_HISTORY, "");
         List<CallDTO> calls = new ArrayList<>();

@@ -13,10 +13,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.Arrays;
 
-/**
- * Âm thanh của cuộc gọi qua relay UDP: PCM 16 kHz, 16 bit, mono; mỗi gói = callId 36 byte + dữ liệu.
- * Thiếu micro vẫn nghe được (gửi gói giữ kết nối để relay biết địa chỉ UDP), thiếu loa vẫn nói được.
- */
+
 public class AudioCallService implements AutoCloseable {
 
     private static final AudioFormat FORMAT =
@@ -35,7 +32,7 @@ public class AudioCallService implements AutoCloseable {
     private volatile boolean micEnabled = true;
     private boolean closed;
 
-    /** Mở socket, micro và loa rồi chạy luồng gửi/nhận. Chặn một lúc nên không gọi trên EDT. */
+    
     public synchronized void start(
             String serverHost,
             int serverPort,
@@ -98,7 +95,6 @@ public class AudioCallService implements AutoCloseable {
                                 MediaPacket.CALL_ID_LENGTH + length, (byte) 0);
                     }
                 } else {
-                    // Không có micro: gửi một mẫu im lặng mỗi giây để relay vẫn chuyển âm thanh về.
                     Thread.sleep(KEEP_ALIVE_MILLIS);
                     length = FORMAT.getFrameSize();
                     Arrays.fill(packetData, MediaPacket.CALL_ID_LENGTH,
@@ -173,7 +169,7 @@ public class AudioCallService implements AutoCloseable {
         }
     }
 
-    /** Dừng luồng và giải phóng socket, micro, loa. Gọi nhiều lần không sao. */
+    
     @Override
     public synchronized void close() {
         closed = true;

@@ -21,7 +21,7 @@ public class NotificationBadge extends JComponent {
         repaint();
     }
 
-    /** Số hiển thị trên huy hiệu: null khi không có gì chưa đọc, tối đa "99+". */
+    
     public static String badgeText(int count) {
         if (count <= 0) {
             return null;
@@ -54,7 +54,6 @@ public class NotificationBadge extends JComponent {
 
         g2.setFont(MainTheme.font(Font.BOLD, text.length() > 2 ? 10 : 12));
         FontMetrics fm = g2.getFontMetrics();
-        // Mở rộng thành viên thuốc khi chữ dài hơn đường kính (ví dụ "99+").
         int width = Math.max(diameter, fm.stringWidth(text) + 8);
         int left = x + diameter - width;
 

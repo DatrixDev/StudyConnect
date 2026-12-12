@@ -6,7 +6,7 @@ import com.studyconnect.common.dto.UserDTO;
 public final class CurrentUser {
     private static volatile String token;
     private static volatile UserDTO user;
-    /** Vai trò lấy từ GET_PROFILE (USER/ADMIN); null khi chưa tải hồ sơ. */
+    
     private static volatile String role;
 
     private CurrentUser() {
@@ -31,7 +31,7 @@ public final class CurrentUser {
         return user;
     }
 
-    /** Cập nhật thông tin người dùng (sau khi sửa hồ sơ, đổi ảnh đại diện), giữ nguyên token. */
+    
     public static void setUser(UserDTO updatedUser) {
         if (updatedUser != null) {
             user = updatedUser;

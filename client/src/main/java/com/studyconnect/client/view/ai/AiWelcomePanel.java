@@ -69,7 +69,6 @@ public class AiWelcomePanel extends JPanel {
         titleLabel.setForeground(MainTheme.NAVY);
         titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        // Mô tả tự xuống dòng
         JTextArea descriptionArea = new JTextArea(description);
 
         descriptionArea.setFont(MainTheme.font(Font.PLAIN, 13));

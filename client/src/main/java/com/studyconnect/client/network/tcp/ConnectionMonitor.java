@@ -13,11 +13,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-/**
- * Giữ kết nối sau khi đăng nhập: gửi PING định kỳ (Server đóng kết nối im lặng quá lâu),
- * tự kết nối lại với thời gian chờ tăng dần khi mất mạng và khôi phục phiên bằng RESUME_SESSION.
- * Mọi việc chạy trên một thread riêng; listener được gọi từ thread đó.
- */
+
 public class ConnectionMonitor implements AutoCloseable {
     public interface Listener {
         void onDisconnected();
@@ -40,7 +36,6 @@ public class ConnectionMonitor implements AutoCloseable {
     });
     private final long heartbeatSeconds;
 
-    // Chỉ đọc/ghi trên thread của scheduler.
     private boolean reconnecting;
     private int attempt;
     private volatile boolean closed;
@@ -61,7 +56,7 @@ public class ConnectionMonitor implements AutoCloseable {
         scheduler.scheduleWithFixedDelay(this::heartbeat, heartbeatSeconds, heartbeatSeconds, TimeUnit.SECONDS);
     }
 
-    /** Ứng dụng tự phát hiện mất kết nối (ví dụ gửi request thất bại) có thể báo ngay thay vì đợi PING. */
+    
     public void connectionLost() {
         runSafely(() -> {
             if (!tcpClient.isConnected()) handleDisconnected();
@@ -79,7 +74,6 @@ public class ConnectionMonitor implements AutoCloseable {
                     new Request<>(ActionType.PING, tokenSupplier.get(), ""));
             if (isSessionRejected(response)) expire(response.getMessage());
         } catch (IOException | IllegalStateException exception) {
-            // Không nhận được PONG: coi như kết nối hỏng (kể cả trường hợp socket treo nửa vời).
             tcpClient.dropConnection();
             handleDisconnected();
         }
@@ -113,7 +107,6 @@ public class ConnectionMonitor implements AutoCloseable {
             } else if (isSessionRejected(response)) {
                 expire(response.getMessage());
             } else {
-                // Ví dụ database tạm lỗi: giữ kết nối, thử khôi phục phiên lần sau.
                 scheduleReconnect();
             }
         } catch (IOException | RuntimeException exception) {
@@ -138,7 +131,6 @@ public class ConnectionMonitor implements AutoCloseable {
         try {
             scheduler.execute(task);
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            // Đã đóng.
         }
     }
 
