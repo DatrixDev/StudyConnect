@@ -1,6 +1,6 @@
 package com.studyconnect.server.view;
 
-import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.server.model.dto.AdminFollowDTO;
 import com.studyconnect.server.model.dto.AdminUserDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
 
@@ -17,23 +17,39 @@ import java.util.function.Consumer;
 
 public class ServerFrame extends JFrame {
     public static final String DASHBOARD_PAGE = "dashboard";
-    public static final String USERS_PAGE = "users";
-    public static final String POSTS_PAGE = "posts";
     public static final String NETWORK_PAGE = "network";
+    public static final String USERS_PAGE = "users";
+    public static final String CONTENT_PAGE = "content";
+    public static final String COMMUNICATION_PAGE = "communication";
+    public static final String FILES_PAGE = "files";
+    public static final String AI_PAGE = "ai";
+    public static final String LOGS_PAGE = "logs";
+    public static final String SETTINGS_PAGE = "settings";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageDeck = new JPanel(pageLayout);
     private final DashboardPanel dashboardPanel = new DashboardPanel();
     private final UserManagementPanel userPanel = new UserManagementPanel();
-    private final PostManagementPanel postPanel = new PostManagementPanel();
+    private final DataTablePanel<AdminFollowDTO> followPanel = new DataTablePanel<>(
+            new String[]{"Người theo dõi", "ID", "Đang theo dõi", "ID", "Từ lúc"},
+            follow -> new Object[]{follow.followerName(), follow.followerId(), follow.followingName(),
+                    follow.followingId(), ServerTheme.formatTime(follow.createdAt())},
+            follow -> follow.followerName() + " " + follow.followingName(),
+            "Tìm theo tên người dùng...");
     private final NetworkMonitoringPanel networkPanel = new NetworkMonitoringPanel();
-    private final JLabel pageTitle = new JLabel("Bảng điều khiển Server");
-    private final JLabel pageSubtitle = new JLabel("Theo dõi hoạt động server và quản lý hệ thống StudyConnect");
+    private final ContentPanel contentPanel = new ContentPanel();
+    private final CommunicationPanel communicationPanel = new CommunicationPanel();
+    private final FilePanel filePanel = new FilePanel();
+    private final AiMonitorPanel aiPanel = new AiMonitorPanel();
+    private final LogPanel logPanel = new LogPanel();
+    private final SettingsPanel settingsPanel = new SettingsPanel();
+    private final JLabel pageTitle = new JLabel("Tổng quan hệ thống");
+    private final JLabel pageSubtitle = new JLabel("Trạng thái dịch vụ và hoạt động của StudyConnect Server");
     private final JLabel clockLabel = new JLabel();
     private final List<JButton> menuButtons = new ArrayList<>();
     private final List<Consumer<String>> pageListeners = new ArrayList<>();
     private final Timer clockTimer;
-    private static final int SIDEBAR_WIDTH = 215;
+    private static final int SIDEBAR_WIDTH = 250;
 
     public ServerFrame() {
         setTitle("StudyConnect Server");
@@ -81,43 +97,20 @@ public class ServerFrame extends JFrame {
                 new EmptyBorder(12, 14, 12, 14)
         );
 
-        pageDeck.add(
-                dashboardPanel,
-                DASHBOARD_PAGE
-        );
+        followPanel.setEmptyText("Chưa có quan hệ theo dõi nào (hoặc chưa chạy migration V5).");
+        JTabbedPane userTabs = new JTabbedPane();
+        userTabs.addTab("Tài khoản", userPanel);
+        userTabs.addTab("Theo dõi", followPanel);
+
+        pageDeck.add(dashboardPanel, DASHBOARD_PAGE);
         pageDeck.add(networkPanel, NETWORK_PAGE);
-        pageDeck.add(
-                userPanel,
-                USERS_PAGE
-        );
-        pageDeck.add(
-                postPanel,
-                POSTS_PAGE
-        );
-
-        pageDeck.add(
-                placeholder(
-                        "Bình luận",
-                        "Trang quản lý bình luận sẽ được hoàn thiện sau."
-                ),
-                "comments"
-        );
-
-        pageDeck.add(
-                placeholder(
-                        "Tin nhắn",
-                        "Trang quản lý tin nhắn sẽ được hoàn thiện sau."
-                ),
-                "messages"
-        );
-
-        pageDeck.add(
-                placeholder(
-                        "Nhật ký",
-                        "Nhật ký trực tiếp hiện có tại trang Tổng quan."
-                ),
-                "audit"
-        );
+        pageDeck.add(userTabs, USERS_PAGE);
+        pageDeck.add(contentPanel, CONTENT_PAGE);
+        pageDeck.add(communicationPanel, COMMUNICATION_PAGE);
+        pageDeck.add(filePanel, FILES_PAGE);
+        pageDeck.add(aiPanel, AI_PAGE);
+        pageDeck.add(logPanel, LOGS_PAGE);
+        pageDeck.add(settingsPanel, SETTINGS_PAGE);
 
         application.add(
                 pageDeck,
@@ -252,54 +245,15 @@ public class ServerFrame extends JFrame {
                 Box.createVerticalStrut(18)
         );
 
-        addMenu(
-                upper,
-                "Tổng quan",
-                "home",
-                DASHBOARD_PAGE,
-                true
-        );
-
-        addMenu(
-                upper,
-                "Người dùng",
-                "user",
-                USERS_PAGE,
-                false
-        );
-        addMenu(upper, "Giám sát mạng", "server", NETWORK_PAGE, false);
-
-        addMenu(
-                upper,
-                "Bài viết",
-                "file",
-                POSTS_PAGE,
-                false
-        );
-
-        addMenu(
-                upper,
-                "Bình luận",
-                "message",
-                "comments",
-                false
-        );
-
-        addMenu(
-                upper,
-                "Tin nhắn",
-                "message",
-                "messages",
-                false
-        );
-
-        addMenu(
-                upper,
-                "Nhật ký",
-                "audit",
-                "audit",
-                false
-        );
+        addMenu(upper, "Tổng quan hệ thống", "home", DASHBOARD_PAGE, true);
+        addMenu(upper, "Giám sát mạng (TCP/UDP)", "server", NETWORK_PAGE, false);
+        addMenu(upper, "Quản lý người dùng", "user", USERS_PAGE, false);
+        addMenu(upper, "Quản lý nội dung", "file", CONTENT_PAGE, false);
+        addMenu(upper, "Quản lý giao tiếp", "message", COMMUNICATION_PAGE, false);
+        addMenu(upper, "Quản lý tệp", "folder", FILES_PAGE, false);
+        addMenu(upper, "Quản lý Nexora AI", "sparkles", AI_PAGE, false);
+        addMenu(upper, "Nhật ký hệ thống", "audit", LOGS_PAGE, false);
+        addMenu(upper, "Cài đặt Server", "settings", SETTINGS_PAGE, false);
 
 //        JLabel footer = new JLabel(
 //                "v1.0.0  |  StudyConnect Server",
@@ -360,7 +314,7 @@ public class ServerFrame extends JFrame {
         button.setHorizontalTextPosition(
                 SwingConstants.RIGHT
         );
-        button.setIconTextGap(12);
+        button.setIconTextGap(10);
 
         button.setFont(
                 ServerTheme.font(
@@ -472,13 +426,17 @@ public class ServerFrame extends JFrame {
         pageLayout.show(pageDeck, page);
         for (JButton button : menuButtons) styleMenuButton(button, button == selectedButton);
         switch (page) {
-            case NETWORK_PAGE -> setHeader("Giám sát mạng", "Số liệu trực tiếp từ kết nối TCP và UDP Audio Relay");
-            case USERS_PAGE -> setHeader("Quản lý người dùng", "Theo dõi tài khoản và trạng thái hoạt động");
-            case POSTS_PAGE -> setHeader("Quản lý bài viết", "Tra cứu nội dung và tệp đính kèm");
-            case "comments" -> setHeader("Quản lý bình luận", "Chức năng đang được hoàn thiện");
-            case "messages" -> setHeader("Quản lý tin nhắn", "Chức năng đang được hoàn thiện");
-            case "audit" -> setHeader("Nhật ký hệ thống", "Nhật ký trực tiếp hiện có tại trang Tổng quan");
-            default -> setHeader("Bảng điều khiển Server", "Theo dõi hoạt động server và quản lý hệ thống StudyConnect");
+            case NETWORK_PAGE -> setHeader("Giám sát mạng (TCP/UDP)",
+                    "Kết nối TCP, phiên đăng nhập, UDP thoại/video và File Server");
+            case USERS_PAGE -> setHeader("Quản lý người dùng", "Tài khoản, vai trò, trạng thái và quan hệ theo dõi");
+            case CONTENT_PAGE -> setHeader("Quản lý nội dung", "Kiểm duyệt bài viết, bình luận và lượt thích");
+            case COMMUNICATION_PAGE -> setHeader("Quản lý giao tiếp",
+                    "Metadata tin nhắn, cuộc gọi thoại và video đang diễn ra/lịch sử");
+            case FILES_PAGE -> setHeader("Quản lý tệp", "Tệp đính kèm và phiên truyền tải của File Server");
+            case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái chỉ đọc của dịch vụ AI, không thay đổi logic AI");
+            case LOGS_PAGE -> setHeader("Nhật ký hệ thống", "Nhật ký Server, kết nối, xác thực, quản trị, lỗi và AI");
+            case SETTINGS_PAGE -> setHeader("Cài đặt Server", "Mạng, database, thread pool, timeout, lưu trữ, nhật ký");
+            default -> setHeader("Tổng quan hệ thống", "Trạng thái dịch vụ và hoạt động của StudyConnect Server");
         }
         for (Consumer<String> listener : new ArrayList<>(pageListeners)) listener.accept(page);
     }
@@ -602,15 +560,6 @@ public class ServerFrame extends JFrame {
         return header;
     }
 
-    private JComponent placeholder(String title, String text) {
-        JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBackground(ServerTheme.BACKGROUND);
-        JLabel label = new JLabel("<html><div style='text-align:center'><h2>" + title + "</h2><p>" + text + "</p></div></html>");
-        label.setForeground(ServerTheme.MUTED);
-        panel.add(label);
-        return panel;
-    }
-
     private void setHeader(String title, String subtitle) {
         pageTitle.setText(title);
         pageSubtitle.setText(subtitle);
@@ -644,7 +593,6 @@ public class ServerFrame extends JFrame {
         super.dispose();
     }
 
-    public String getPortText() { return dashboardPanel.getPortText(); }
     public void setServerRunning(boolean running) { dashboardPanel.setServerRunning(running); }
     public void setClientCount(int count) { dashboardPanel.setClientCount(count); }
     public void appendLog(String message) { dashboardPanel.appendLog(message); }
@@ -655,22 +603,32 @@ public class ServerFrame extends JFrame {
     public void addPageChangeListener(Consumer<String> listener) { if (listener != null) pageListeners.add(listener); }
     public void updateDashboard(DashboardSnapshot snapshot) { dashboardPanel.setSnapshot(snapshot); }
     public NetworkMonitoringPanel getNetworkPanel() { return networkPanel; }
+    public UserManagementPanel getUserPanel() { return userPanel; }
+    public DataTablePanel<AdminFollowDTO> getFollowPanel() { return followPanel; }
+    public ContentPanel getContentPanel() { return contentPanel; }
+    public CommunicationPanel getCommunicationPanel() { return communicationPanel; }
+    public FilePanel getFilePanel() { return filePanel; }
+    public AiMonitorPanel getAiPanel() { return aiPanel; }
+    public LogPanel getLogPanel() { return logPanel; }
+    public SettingsPanel getSettingsPanel() { return settingsPanel; }
     public void setUsers(List<AdminUserDTO> users) { userPanel.setUsers(users); }
-    public void setPosts(List<PostDTO> posts) { postPanel.setPosts(posts); }
-    public void addOrUpdatePost(PostDTO post) { postPanel.addOrUpdatePost(post); }
     public AdminUserDTO getSelectedUser() { return userPanel.getSelectedUser(); }
     public void setUserLoading(boolean loading) { userPanel.setLoading(loading); }
-    public void setPostLoading(boolean loading) { postPanel.setLoading(loading); }
     public void showUserError(String message) { userPanel.showError(message); }
-    public void showPostError(String message) { postPanel.showError(message); }
     public void addUserRefreshListener(ActionListener listener) { userPanel.addRefreshListener(listener); }
     public void addUserDetailListener(ActionListener listener) { userPanel.addDetailListener(listener); }
     public void addUserStatusListener(ActionListener listener) { userPanel.addToggleStatusListener(listener); }
-    public void addPostRefreshListener(ActionListener listener) { postPanel.addRefreshListener(listener); }
-    public void addPostDetailListener(ActionListener listener) { postPanel.addDetailListener(listener); }
-    public void showSelectedUserDetail() { userPanel.showSelectedUserDetail(this); }
-    public void showSelectedPostDetail() { postPanel.showSelectedPostDetail(this); }
+    public void addUserRoleListener(ActionListener listener) { userPanel.addRoleListener(listener); }
     public void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Lỗi", JOptionPane.ERROR_MESSAGE);
+    }
+
+    public void showInfo(String message) {
+        JOptionPane.showMessageDialog(this, message, "Thông báo", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    public boolean confirm(String message) {
+        return JOptionPane.showConfirmDialog(this, message, "Xác nhận",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 }

@@ -1,5 +1,6 @@
 package com.studyconnect.server.network.tcp;
 
+import com.studyconnect.common.protocol.FrameData;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -13,8 +14,10 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.FilterInputStream;
 import java.io.FilterOutputStream;
+import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.LongAdder;
@@ -34,6 +37,7 @@ public class ClientHandler implements Runnable {
     private final LongAdder requests = new LongAdder();
     private final LongAdder responses = new LongAdder();
 
+    private volatile long lastActivityAt = connectedAt;
     private volatile DataInputStream input;
     private volatile DataOutputStream output;
 
@@ -96,6 +100,7 @@ public class ClientHandler implements Runnable {
             while (isOpen()) {
                 try {
                     Request<String> request = readRequest();
+                    lastActivityAt = System.currentTimeMillis();
 
                     log(
                             "[" + getRemoteAddress() + "] "
@@ -111,7 +116,7 @@ public class ClientHandler implements Runnable {
 
                     log(
                             "[" + getRemoteAddress() + "] "
-                                    + "Response: "
+                                    + "Response " + request.getAction() + ": "
                                     + response.getStatusCode()
                                     + " - "
                                     + response.getMessage()
@@ -140,6 +145,11 @@ public class ClientHandler implements Runnable {
                     ));
                 }
             }
+        } catch (SocketTimeoutException exception) {
+            log(
+                    "[CONNECTION] Đóng kết nối không hoạt động quá thời gian chờ: "
+                            + getRemoteAddress()
+            );
         } catch (EOFException | SocketException exception) {
             log(
                     "Client đã đóng kết nối: "
@@ -176,7 +186,7 @@ public class ClientHandler implements Runnable {
         String token = hasToken
                 ? currentInput.readUTF()
                 : null;
-        String data = currentInput.readUTF();
+        String data = FrameData.read(currentInput);
         long timestamp = currentInput.readLong();
         requests.increment();
 
@@ -204,6 +214,16 @@ public class ClientHandler implements Runnable {
             Response<String> response
     ) throws IOException {
         Objects.requireNonNull(response, "response");
+        // Mã hóa data trước khi ghi frame để lỗi kích thước không để lại frame ghi dở.
+        byte[] data;
+        try {
+            data = FrameData.encode(response.getData());
+        } catch (IOException exception) {
+            Response<String> tooLarge = Response.error(response.getRequestId(), StatusCode.SERVER_ERROR,
+                    "Dữ liệu phản hồi quá lớn, hãy thu hẹp yêu cầu");
+            response = tooLarge;
+            data = FrameData.encode(null);
+        }
         synchronized (writeLock) {
             DataOutputStream currentOutput = requireOutput();
             currentOutput.writeUTF(
@@ -226,11 +246,7 @@ public class ClientHandler implements Runnable {
                             ? ""
                             : response.getMessage()
             );
-            currentOutput.writeUTF(
-                    response.getData() == null
-                            ? ""
-                            : response.getData()
-            );
+            currentOutput.write(data);
             currentOutput.writeLong(response.getTimestamp());
             currentOutput.flush();
             responses.increment();
@@ -243,17 +259,14 @@ public class ClientHandler implements Runnable {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(event.getType(), "event.type");
 
+        byte[] data = FrameData.encode(event.getData());
         synchronized (writeLock) {
             DataOutputStream currentOutput = requireOutput();
             currentOutput.writeUTF(
                     ServerFrameType.EVENT.name()
             );
             currentOutput.writeUTF(event.getType().name());
-            currentOutput.writeUTF(
-                    event.getData() == null
-                            ? ""
-                            : event.getData()
-            );
+            currentOutput.write(data);
             currentOutput.writeLong(event.getTimestamp());
             currentOutput.flush();
         }
@@ -278,6 +291,14 @@ public class ClientHandler implements Runnable {
         return String.valueOf(
                 socket.getRemoteSocketAddress()
         );
+    }
+
+    public InetAddress getInetAddress() {
+        return socket.getInetAddress();
+    }
+
+    public long getLastActivityAt() {
+        return lastActivityAt;
     }
 
     public String getRemoteHost() {

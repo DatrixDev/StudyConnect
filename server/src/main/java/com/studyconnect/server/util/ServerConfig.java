@@ -1,0 +1,216 @@
+package com.studyconnect.server.util;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Properties;
+
+/**
+ * Cấu hình Server đọc từ server-data/config/server.properties.
+ * Giá trị database mặc định lấy từ database.properties trong classpath.
+ * Mật khẩu database ưu tiên biến môi trường STUDYCONNECT_DB_PASSWORD và không bao giờ được ghi vào log.
+ */
+public final class ServerConfig {
+    public static final String DB_PASSWORD_ENV = "STUDYCONNECT_DB_PASSWORD";
+
+    private static final Path DEFAULT_FILE = Paths.get("server-data", "config", "server.properties");
+    private static volatile ServerConfig current;
+
+    private final Properties values;
+
+    private ServerConfig(Properties values) {
+        this.values = values;
+    }
+
+    public static ServerConfig current() {
+        ServerConfig config = current;
+        if (config == null) {
+            synchronized (ServerConfig.class) {
+                if (current == null) current = load();
+                config = current;
+            }
+        }
+        return config;
+    }
+
+    public static ServerConfig load() {
+        Properties properties = defaults();
+        if (Files.isRegularFile(DEFAULT_FILE)) {
+            try (InputStream input = Files.newInputStream(DEFAULT_FILE)) {
+                properties.load(input);
+            } catch (IOException exception) {
+                System.err.println("Không thể đọc cấu hình Server: " + exception.getMessage());
+            }
+        }
+        return new ServerConfig(properties);
+    }
+
+    public static ServerConfig reload() {
+        ServerConfig config = load();
+        current = config;
+        return config;
+    }
+
+    public ServerConfig copy() {
+        Properties properties = new Properties();
+        properties.putAll(values);
+        return new ServerConfig(properties);
+    }
+
+    /** Kiểm tra rồi lưu cấu hình; bản lưu trở thành cấu hình hiện tại. */
+    public void save() throws IOException {
+        validate();
+        Files.createDirectories(DEFAULT_FILE.getParent());
+        try (OutputStream output = Files.newOutputStream(DEFAULT_FILE)) {
+            values.store(output, "StudyConnect Server - khong commit file nay neu co mat khau");
+        }
+        current = copy();
+    }
+
+    public void validate() {
+        requirePort(getTcpPort(), "Cổng TCP");
+        requirePort(getFilePort(), "Cổng File Server");
+        requirePort(getAudioUdpPort(), "Cổng UDP thoại");
+        requirePort(getVideoUdpPort(), "Cổng UDP video");
+        if (getTcpPort() == getFilePort()) throw new IllegalArgumentException("Cổng TCP và File Server phải khác nhau");
+        if (getAudioUdpPort() == getVideoUdpPort()) throw new IllegalArgumentException("Cổng UDP thoại và video phải khác nhau");
+        requireRange(getMaxClients(), 1, 2000, "Số Client tối đa");
+        requireRange(getMaxFileTransfers(), 1, 256, "Số phiên truyền tệp tối đa");
+        requireRange(getTcpIdleTimeoutSeconds(), 0, 3600, "Timeout kết nối TCP");
+        requireRange(getFileTimeoutSeconds(), 5, 600, "Timeout truyền tệp");
+        requireRange(getSessionTimeoutMinutes(), 1, 43_200, "Thời hạn phiên đăng nhập");
+        requireRange(getCallRingTimeoutSeconds(), 10, 300, "Timeout đổ chuông");
+        requireRange(getMaxImageMb(), 1, 100, "Dung lượng ảnh tối đa");
+        requireRange(getMaxDocumentMb(), 1, 200, "Dung lượng tài liệu tối đa");
+        requireRange(getDbConnectTimeoutSeconds(), 1, 120, "Timeout kết nối database");
+        requireRange(getDbQueryTimeoutSeconds(), 1, 600, "Timeout truy vấn database");
+        requireRange(getLogMemoryEntries(), 100, 100_000, "Số dòng log trong bộ nhớ");
+        requireRange(getLogFileMaxKb(), 64, 102_400, "Dung lượng mỗi file log");
+        requireRange(getLogFileCount(), 1, 50, "Số file log giữ lại");
+        if (getDbUrl().isBlank() || !getDbUrl().startsWith("jdbc:mysql://")) {
+            throw new IllegalArgumentException("URL database phải bắt đầu bằng jdbc:mysql://");
+        }
+        if (getDbUsername().isBlank()) throw new IllegalArgumentException("Tài khoản database không được để trống");
+        if (getUploadDirectory().isBlank() || getAvatarDirectory().isBlank()) {
+            throw new IllegalArgumentException("Thư mục lưu trữ không được để trống");
+        }
+        if (getBindHost().isBlank()) throw new IllegalArgumentException("Địa chỉ bind không được để trống");
+    }
+
+    public String getBindHost() { return text("server.bind.host"); }
+    public int getTcpPort() { return number("server.tcp.port"); }
+    public int getFilePort() { return number("server.file.port"); }
+    public int getAudioUdpPort() { return number("server.audio.udp.port"); }
+    public int getVideoUdpPort() { return number("server.video.udp.port"); }
+    public int getMaxClients() { return number("server.tcp.max.clients"); }
+    public int getMaxFileTransfers() { return number("server.file.max.transfers"); }
+    public int getTcpIdleTimeoutSeconds() { return number("server.tcp.idle.timeout.seconds"); }
+    public int getFileTimeoutSeconds() { return number("server.file.timeout.seconds"); }
+    public int getSessionTimeoutMinutes() { return number("server.session.timeout.minutes"); }
+    public int getCallRingTimeoutSeconds() { return number("server.call.ring.timeout.seconds"); }
+    public String getUploadDirectory() { return text("storage.upload.dir"); }
+    public String getAvatarDirectory() { return text("storage.avatar.dir"); }
+    public int getMaxImageMb() { return number("storage.max.image.mb"); }
+    public int getMaxDocumentMb() { return number("storage.max.document.mb"); }
+    public String getDbUrl() { return text("db.url"); }
+    public String getDbUsername() { return text("db.username"); }
+    public int getDbConnectTimeoutSeconds() { return number("db.connect.timeout.seconds"); }
+    public int getDbQueryTimeoutSeconds() { return number("db.query.timeout.seconds"); }
+    public int getLogMemoryEntries() { return number("log.memory.max.entries"); }
+    public String getLogDirectory() { return text("log.file.dir"); }
+    public int getLogFileMaxKb() { return number("log.file.max.kb"); }
+    public int getLogFileCount() { return number("log.file.count"); }
+
+    /** Mật khẩu thật dùng để kết nối; không hiển thị lên giao diện. */
+    public String getDbPassword() {
+        String fromEnvironment = System.getenv(DB_PASSWORD_ENV);
+        if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment;
+        return values.getProperty("db.password", "");
+    }
+
+    public boolean isDbPasswordFromEnvironment() {
+        String fromEnvironment = System.getenv(DB_PASSWORD_ENV);
+        return fromEnvironment != null && !fromEnvironment.isBlank();
+    }
+
+    public boolean hasStoredDbPassword() {
+        return !values.getProperty("db.password", "").isEmpty();
+    }
+
+    public void set(String key, Object value) {
+        values.setProperty(key, value == null ? "" : String.valueOf(value).trim());
+    }
+
+    /** Chỉ cập nhật mật khẩu khi người quản trị nhập giá trị mới. */
+    public void setDbPassword(char[] password, boolean clear) {
+        if (clear) {
+            values.setProperty("db.password", "");
+        } else if (password != null && password.length > 0) {
+            values.setProperty("db.password", new String(password));
+        }
+    }
+
+    public String text(String key) {
+        return values.getProperty(key, "").trim();
+    }
+
+    private int number(String key) {
+        try {
+            return Integer.parseInt(text(key));
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Giá trị cấu hình không phải số: " + key);
+        }
+    }
+
+    private static void requirePort(int port, String name) {
+        requireRange(port, 1, 65535, name);
+    }
+
+    private static void requireRange(int value, int min, int max, String name) {
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(name + " phải nằm trong khoảng " + min + " - " + max);
+        }
+    }
+
+    private static Properties defaults() {
+        Properties properties = new Properties();
+        properties.setProperty("server.bind.host", "0.0.0.0");
+        properties.setProperty("server.tcp.port", "2006");
+        properties.setProperty("server.file.port", "2007");
+        properties.setProperty("server.audio.udp.port", "50000");
+        properties.setProperty("server.video.udp.port", "50001");
+        properties.setProperty("server.tcp.max.clients", "128");
+        properties.setProperty("server.file.max.transfers", "16");
+        properties.setProperty("server.tcp.idle.timeout.seconds", "120");
+        properties.setProperty("server.file.timeout.seconds", "30");
+        properties.setProperty("server.session.timeout.minutes",
+                String.valueOf(Long.getLong("studyconnect.session.timeout.minutes", 720L)));
+        properties.setProperty("server.call.ring.timeout.seconds", "45");
+        properties.setProperty("storage.upload.dir", Paths.get("server-data", "uploads", "posts").toString());
+        properties.setProperty("storage.avatar.dir", Paths.get("server-data", "uploads", "avatars").toString());
+        properties.setProperty("storage.max.image.mb", "10");
+        properties.setProperty("storage.max.document.mb", "25");
+        properties.setProperty("db.connect.timeout.seconds", "5");
+        properties.setProperty("db.query.timeout.seconds", "15");
+        properties.setProperty("log.memory.max.entries", "5000");
+        properties.setProperty("log.file.dir", Paths.get("server-data", "logs").toString());
+        properties.setProperty("log.file.max.kb", "1024");
+        properties.setProperty("log.file.count", "5");
+
+        try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
+            if (input != null) {
+                Properties database = new Properties();
+                database.load(input);
+                properties.setProperty("db.url", database.getProperty("db.url", "").trim());
+                properties.setProperty("db.username", database.getProperty("db.username", "").trim());
+                properties.setProperty("db.password", database.getProperty("db.password", ""));
+            }
+        } catch (IOException exception) {
+            System.err.println("Không thể đọc database.properties: " + exception.getMessage());
+        }
+        return properties;
+    }
+}

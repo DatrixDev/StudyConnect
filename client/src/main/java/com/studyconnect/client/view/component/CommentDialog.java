@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Hộp thoại bình luận theo phong cách mạng xã hội.
@@ -58,6 +59,9 @@ public class CommentDialog extends JDialog {
 
     private CommentDTO replyTarget;
     private boolean loading;
+    private boolean postRemoved;
+    private long postAuthorId;
+    private Consumer<CommentDTO> deleteHandler;
 
     public CommentDialog(JFrame owner, String postTitle) {
         super(owner, "Bình luận", true);
@@ -412,7 +416,7 @@ public class CommentDialog extends JDialog {
         String author = safeAuthor(comment.getAuthorName());
         int avatarSize = visualDepth == 0 ? 38 : 31;
         AvatarView avatar = new AvatarView(author, avatarSize);
-        configureCommentAvatar(avatar, comment.getAuthorAvatarUrl());
+        avatar.setAvatar(comment.getAuthorId(), comment.getAuthorAvatarUrl());
 
         JPanel avatarHolder = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         avatarHolder.setOpaque(false);
@@ -437,9 +441,16 @@ public class CommentDialog extends JDialog {
 
         JButton replyButton = createLinkButton("Trả lời");
         replyButton.addActionListener(event -> selectReply(comment));
+        replyButton.setEnabled(!postRemoved);
 
         metadata.add(timeLabel);
         metadata.add(replyButton);
+        if (canDelete(comment)) {
+            JButton deleteButton = createLinkButton("Xóa");
+            deleteButton.setForeground(MainTheme.DANGER);
+            deleteButton.addActionListener(event -> confirmDelete(comment, deleteButton));
+            metadata.add(deleteButton);
+        }
         commentBody.add(bubble);
         commentBody.add(metadata);
 
@@ -526,27 +537,79 @@ public class CommentDialog extends JDialog {
         String name = user == null ? "Bạn" : safeAuthor(user.getFullName());
         AvatarView avatar = new AvatarView(name, size);
         avatar.setOnline(user != null && user.isOnline());
-        configureCommentAvatar(avatar, user == null ? null : user.getAvatarUrl());
+        avatar.setAvatar(user == null ? 0L : user.getId(), user == null ? null : user.getAvatarUrl());
         return avatar;
     }
 
-    private void configureCommentAvatar(AvatarView avatar, String authorAvatarUrl) {
-        if (authorAvatarUrl == null || authorAvatarUrl.isBlank()) {
-            avatar.setAvatarResource("/images/default-avatar.png");
+    /** Tác giả bình luận, chủ bài viết hoặc quản trị viên được xóa (giống quy tắc của Server). */
+    private boolean canDelete(CommentDTO comment) {
+        long currentUserId = CurrentUser.getUserId();
+        if (deleteHandler == null || postRemoved || currentUserId <= 0) {
+            return false;
+        }
+        return comment.getAuthorId() == currentUserId
+                || postAuthorId == currentUserId
+                || CurrentUser.isAdmin();
+    }
+
+    private void confirmDelete(CommentDTO comment, JButton deleteButton) {
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Xóa bình luận này?",
+                "Xóa bình luận",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE
+        );
+        if (choice != JOptionPane.YES_OPTION || deleteHandler == null) {
             return;
         }
+        deleteButton.setEnabled(false);
+        deleteButton.setText("Đang xóa...");
+        showStatus("Đang xóa bình luận...");
+        deleteHandler.accept(comment);
+    }
 
-        String avatarUrl = authorAvatarUrl.trim();
-        String lower = avatarUrl.toLowerCase();
-        if (lower.endsWith("default_avatar.png") || lower.endsWith("default-avatar.png")) {
-            avatar.setAvatarResource("/images/default-avatar.png");
-        } else if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
-            avatar.setAvatarUrl(avatarUrl);
-        } else if (avatarUrl.startsWith("/")) {
-            avatar.setAvatarResource(avatarUrl);
-        } else {
-            avatar.setAvatarResource("/images/" + avatarUrl);
-        }
+    /** Xử lý yêu cầu xóa bình luận (MainController gọi DELETE_COMMENT). */
+    public void setDeleteHandler(Consumer<CommentDTO> handler) {
+        runOnEdt(() -> {
+            deleteHandler = handler;
+            renderCommentTree();
+        });
+    }
+
+    public void setPostAuthorId(long postAuthorId) {
+        runOnEdt(() -> {
+            this.postAuthorId = postAuthorId;
+            renderCommentTree();
+        });
+    }
+
+    /** Gỡ bình luận đã bị xóa/ẩn; các trả lời của nó hiển thị như bình luận gốc. */
+    public void removeComment(long commentId) {
+        runOnEdt(() -> {
+            if (commentsById.remove(commentId) != null) {
+                if (replyTarget != null && replyTarget.getId() == commentId) {
+                    clearReplyTarget();
+                }
+                renderCommentTree();
+            }
+        });
+    }
+
+    /** Bài viết đã bị xóa hoặc ẩn: khóa ô nhập và báo cho người dùng. */
+    public void showPostRemoved(String message) {
+        runOnEdt(() -> {
+            postRemoved = true;
+            replyTarget = null;
+            replyPanel.setVisible(false);
+            commentInput.setEnabled(false);
+            commentInput.setText("");
+            updateSendButtonState();
+            renderCommentTree();
+            showError(message == null || message.isBlank()
+                    ? "Bài viết này không còn hiển thị. Không thể bình luận thêm."
+                    : message);
+        });
     }
 
     private JButton createLinkButton(String text) {
@@ -609,7 +672,7 @@ public class CommentDialog extends JDialog {
     public void setLoading(boolean loading) {
         runOnEdt(() -> {
             this.loading = loading;
-            commentInput.setEnabled(!loading);
+            commentInput.setEnabled(!loading && !postRemoved);
             cancelReplyButton.setEnabled(!loading);
             sendButton.setText(loading ? "Đang gửi..." : "Gửi");
             sendButton.setIcon(loading
@@ -634,7 +697,7 @@ public class CommentDialog extends JDialog {
     }
 
     private void updateSendButtonState() {
-        sendButton.setEnabled(!loading && !commentInput.getText().trim().isEmpty());
+        sendButton.setEnabled(!loading && !postRemoved && !commentInput.getText().trim().isEmpty());
     }
 
     private void updateCommentCount() {

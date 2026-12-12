@@ -8,6 +8,13 @@ public class CallDTO {
     private String type;
     private String status;
     private long createdAt;
+    private long answeredAt;
+    private long endedAt;
+    private String endReason;
+    private String callerName;
+    private String calleeName;
+    private int audioPort;
+    private int videoPort;
 
     public CallDTO() {
 
@@ -76,4 +83,60 @@ public class CallDTO {
         this.createdAt = createdAt;
     }
 
+
+    public long getAnsweredAt() {
+        return answeredAt;
+    }
+
+    public void setAnsweredAt(long answeredAt) {
+        this.answeredAt = answeredAt;
+    }
+
+    public long getEndedAt() {
+        return endedAt;
+    }
+
+    public void setEndedAt(long endedAt) {
+        this.endedAt = endedAt;
+    }
+
+    public String getEndReason() {
+        return endReason;
+    }
+
+    public void setEndReason(String endReason) {
+        this.endReason = endReason;
+    }
+
+    public String getCallerName() {
+        return callerName;
+    }
+
+    public void setCallerName(String callerName) {
+        this.callerName = callerName;
+    }
+
+    public String getCalleeName() {
+        return calleeName;
+    }
+
+    public void setCalleeName(String calleeName) {
+        this.calleeName = calleeName;
+    }
+
+    public int getAudioPort() {
+        return audioPort;
+    }
+
+    public void setAudioPort(int audioPort) {
+        this.audioPort = audioPort;
+    }
+
+    public int getVideoPort() {
+        return videoPort;
+    }
+
+    public void setVideoPort(int videoPort) {
+        this.videoPort = videoPort;
+    }
 }

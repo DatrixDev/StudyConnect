@@ -5,6 +5,7 @@ import com.studyconnect.common.dto.MessageDTO;
 import com.studyconnect.common.dto.MessageDeliveryMode;
 import com.studyconnect.common.dto.MessageStatus;
 import com.studyconnect.server.model.database.DatabaseConnection;
+import com.studyconnect.server.model.dto.AdminMessageDTO;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -270,6 +271,57 @@ public class MessageDAO {
             }
         }
         return new ReadResult(messageIds, clientMessageIds, readAt);
+    }
+
+    /** Metadata tin nhắn cho trang quản trị; không đọc cột nội dung. */
+    public List<AdminMessageDTO> findAllForAdmin(int limit) throws SQLException {
+        String sql = """
+                SELECT m.id, m.client_message_id, m.sender_id, m.receiver_id,
+                       CHAR_LENGTH(m.content) AS content_length,
+                       m.delivery_mode, m.status, m.created_at, m.delivered_at, m.read_at,
+                       COALESCE(sender.full_name, sender.username) AS sender_name,
+                       COALESCE(receiver.full_name, receiver.username) AS receiver_name
+                FROM messages m
+                JOIN users sender ON sender.id = m.sender_id
+                JOIN users receiver ON receiver.id = m.receiver_id
+                ORDER BY m.created_at DESC, m.id DESC
+                LIMIT ?
+                """;
+        List<AdminMessageDTO> messages = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, limit);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    Timestamp createdAt = result.getTimestamp("created_at");
+                    Timestamp deliveredAt = result.getTimestamp("delivered_at");
+                    Timestamp readAt = result.getTimestamp("read_at");
+                    messages.add(new AdminMessageDTO(
+                            result.getLong("id"),
+                            result.getString("client_message_id"),
+                            result.getLong("sender_id"),
+                            result.getString("sender_name"),
+                            result.getLong("receiver_id"),
+                            result.getString("receiver_name"),
+                            result.getInt("content_length"),
+                            result.getString("delivery_mode"),
+                            result.getString("status"),
+                            createdAt == null ? 0L : createdAt.getTime(),
+                            deliveredAt == null ? 0L : deliveredAt.getTime(),
+                            readAt == null ? 0L : readAt.getTime()
+                    ));
+                }
+            }
+        }
+        return messages;
+    }
+
+    public long countAll() throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM messages");
+             ResultSet result = statement.executeQuery()) {
+            return result.next() ? result.getLong(1) : 0L;
+        }
     }
 
     private MessageDTO findById(Connection connection, long messageId) throws SQLException {

@@ -4,6 +4,7 @@ import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.PostLikeDTO;
+import com.studyconnect.common.dto.UpdatePostDTO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.model.dao.PostDAO;
 
@@ -128,6 +129,58 @@ public class PostService {
         return postDAO.findBySubject(normalizedSubject, viewerId);
     }
 
+    public List<PostDTO> getPostsByAuthor(long authorId, long viewerId) throws SQLException {
+        validateAuthorId(authorId);
+        return postDAO.findByAuthor(authorId, viewerId);
+    }
+
+    /** Tác giả hoặc quản trị viên được sửa bài viết đang hiển thị. */
+    public PostDTO updatePost(long userId, boolean admin, UpdatePostDTO command) throws SQLException {
+        validateAuthorId(userId);
+        if (command == null) {
+            throw new IllegalArgumentException("Dữ liệu bài viết không được để trống.");
+        }
+        PostDAO.PostOwnership ownership = requireVisibleOwnership(command.getPostId());
+        if (ownership.authorId() != userId && !admin) {
+            throw new SecurityException("Bạn không có quyền sửa bài viết này.");
+        }
+
+        String title = normalize(command.getTitle());
+        String content = normalize(command.getContent());
+        String subject = normalize(command.getSubject());
+        validateTitle(title);
+        validateContent(content);
+        if (subject.isEmpty()) subject = DEFAULT_SUBJECT;
+        validateSubject(subject);
+
+        if (!postDAO.update(command.getPostId(), title, content, subject)) {
+            throw new NoSuchElementException("Bài viết không còn tồn tại.");
+        }
+        return getPostById(command.getPostId(), userId);
+    }
+
+    /** Xóa mềm (DELETED): dữ liệu và tệp vẫn được giữ để quản trị viên có thể khôi phục. */
+    public PostDAO.PostOwnership deletePost(long userId, boolean admin, long postId) throws SQLException {
+        validateAuthorId(userId);
+        PostDAO.PostOwnership ownership = requireVisibleOwnership(postId);
+        if (ownership.authorId() != userId && !admin) {
+            throw new SecurityException("Bạn không có quyền xóa bài viết này.");
+        }
+        postDAO.updateStatus(postId, "DELETED");
+        return ownership;
+    }
+
+    /** Quản trị viên đổi trạng thái VISIBLE/HIDDEN/DELETED; trả về thông tin trước khi đổi. */
+    public PostDAO.PostOwnership moderatePost(long postId, String status) throws SQLException {
+        validatePostId(postId);
+        PostDAO.PostOwnership ownership = postDAO.findOwnership(postId)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài viết."));
+        if (!postDAO.updateStatus(postId, status)) {
+            throw new NoSuchElementException("Không tìm thấy bài viết.");
+        }
+        return ownership;
+    }
+
     public PostLikeDTO likePost(long userId, long postId) throws SQLException {
         return setPostLiked(userId, postId, true);
     }
@@ -143,15 +196,31 @@ public class PostService {
     ) throws SQLException {
         validateAuthorId(userId);
         validatePostId(postId);
-        if (!postDAO.exitsById(postId)) {
+        if (!postDAO.isVisible(postId)) {
             throw new NoSuchElementException("Không tìm thấy bài viết.");
         }
         return postDAO.setLiked(postId, userId, liked);
     }
 
+    private PostDAO.PostOwnership requireVisibleOwnership(long postId) throws SQLException {
+        validatePostId(postId);
+        PostDAO.PostOwnership ownership = postDAO.findOwnership(postId)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài viết."));
+        if (!"VISIBLE".equals(ownership.status())) {
+            throw new NoSuchElementException("Bài viết đã bị xóa hoặc ẩn.");
+        }
+        return ownership;
+    }
+
+    /** Tác giả, tiêu đề, trạng thái của bài viết; null nếu không tồn tại. */
+    public PostDAO.PostOwnership findOwnership(long postId) throws SQLException {
+        validatePostId(postId);
+        return postDAO.findOwnership(postId).orElse(null);
+    }
+
     public boolean postExists(long postId) throws SQLException {
         validatePostId(postId);
-        return postDAO.exitsById(postId);
+        return postDAO.isVisible(postId);
     }
 
     private void validatePostId(long postId) {

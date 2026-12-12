@@ -11,6 +11,9 @@ import com.studyconnect.common.protocol.Response;
 import com.studyconnect.common.util.JsonUtils;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class CallService {
 
@@ -61,42 +64,47 @@ public class CallService {
         );
     }
 
+    /** 50 cuộc gọi gần nhất của người dùng hiện tại, mới nhất trước. */
+    public Response<List<CallDTO>> getCallHistory() throws IOException {
+        Response<String> raw = sendRaw(ActionType.GET_CALL_HISTORY, "");
+        List<CallDTO> calls = new ArrayList<>();
+        if (raw != null && hasData(raw)) {
+            CallDTO[] values = JsonUtils.fromJson(raw.getData(), CallDTO[].class);
+            if (values != null) calls.addAll(Arrays.asList(values));
+        }
+        return copy(raw, calls);
+    }
+
     private Response<CallDTO> send(ActionType action, Object payload)
             throws IOException {
+        Response<String> raw = sendRaw(action, JsonUtils.toJson(payload));
+        CallDTO data = raw != null && hasData(raw)
+                ? JsonUtils.fromJson(raw.getData(), CallDTO.class)
+                : null;
+        return copy(raw, data);
+    }
 
-        Request<String> request = new Request<>(
-                action,
-                authToken,
-                JsonUtils.toJson(payload)
-        );
+    private Response<String> sendRaw(ActionType action, String data) throws IOException {
+        return tcpClient.sendRequest(new Request<>(action, authToken, data));
+    }
 
-        Response<String> raw = tcpClient.sendRequest(request);
-
-        if (raw == null) {
-            return new Response<>(
-                    null, null, "Server không phản hồi", null
-            );
-        }
-
-        CallDTO data = null;
-
-        if (raw.isSuccess()
+    private static boolean hasData(Response<String> raw) {
+        return raw.isSuccess()
                 && raw.getData() != null
                 && !raw.getData().isBlank()
-                && !"null".equals(raw.getData())) {
+                && !"null".equals(raw.getData());
+    }
 
-            data = JsonUtils.fromJson(
-                    raw.getData(), CallDTO.class
-            );
+    private static <T> Response<T> copy(Response<String> raw, T data) {
+        if (raw == null) {
+            return new Response<>(null, null, "Server không phản hồi", data);
         }
-
-        Response<CallDTO> response = new Response<>(
+        Response<T> response = new Response<>(
                 raw.getRequestId(),
                 raw.getStatusCode(),
                 raw.getMessage(),
                 data
         );
-
         response.setTimestamp(raw.getTimestamp());
         return response;
     }

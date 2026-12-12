@@ -2,6 +2,7 @@ package com.studyconnect.server.view;
 
 import com.studyconnect.server.model.dto.ConnectedClientDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
+import com.studyconnect.server.model.dto.ServiceStatusDTO;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -37,9 +38,12 @@ public class DashboardPanel extends JPanel {
             ServerTheme.secondaryButton("Dừng Server");
 
     private final JLabel onlineValue = statisticValue();
+    private final JLabel onlineUserValue = statisticValue();
     private final JLabel userValue = statisticValue();
     private final JLabel postValue = statisticValue();
     private final JLabel threadValue = statisticValue();
+    private final JPanel serviceStrip =
+            new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 
     private final DefaultTableModel clientModel =
             new DefaultTableModel(
@@ -95,7 +99,8 @@ public class DashboardPanel extends JPanel {
 
     private void initializeComponents() {
         configureServerField(ipField, false);
-        configureServerField(portField, true);
+        // Cổng được đổi trong "Cài đặt Server" để chỉ có một nơi cấu hình.
+        configureServerField(portField, false);
 
         stopButton.setForeground(ServerTheme.DANGER);
 
@@ -145,8 +150,19 @@ public class DashboardPanel extends JPanel {
                 constraints
         );
 
-        // Các thẻ thống kê
+        // Trạng thái dịch vụ và uptime
         constraints.gridy = 1;
+        constraints.weighty = 0;
+        constraints.insets =
+                new Insets(0, 0, 12, 0);
+
+        add(
+                createServiceStrip(),
+                constraints
+        );
+
+        // Các thẻ thống kê
+        constraints.gridy = 2;
         constraints.weighty = 0;
         constraints.insets =
                 new Insets(0, 0, 12, 0);
@@ -157,7 +173,7 @@ public class DashboardPanel extends JPanel {
         );
 
         // Bảng client và biểu đồ
-        constraints.gridy = 2;
+        constraints.gridy = 3;
         constraints.weighty = 0.64;
         constraints.insets =
                 new Insets(0, 0, 12, 0);
@@ -168,7 +184,7 @@ public class DashboardPanel extends JPanel {
         );
 
         // Nhật ký server
-        constraints.gridy = 3;
+        constraints.gridy = 4;
         constraints.weighty = 0.36;
         constraints.insets =
                 new Insets(0, 0, 0, 0);
@@ -283,9 +299,52 @@ public class DashboardPanel extends JPanel {
         );
     }
 
+    /** Số âm nghĩa là không đọc được từ database. */
+    private static String countText(long value) {
+        return value < 0 ? "--" : String.valueOf(value);
+    }
+
+    private JComponent createServiceStrip() {
+        JPanel panel = ServerTheme.card(new BorderLayout());
+        serviceStrip.setOpaque(false);
+        panel.add(serviceStrip, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void setServices(DashboardSnapshot snapshot) {
+        serviceStrip.removeAll();
+        serviceStrip.add(chip("Uptime: " + (snapshot.serverRunning()
+                ? ServerTheme.formatDuration(snapshot.uptimeMillis()) : "--"), null));
+        serviceStrip.add(chip("Bài viết hôm nay: " + countText(snapshot.postsToday()), null));
+        if (snapshot.services() != null) {
+            for (ServiceStatusDTO service : snapshot.services()) {
+                JLabel chip = chip("● " + service.name(), service.running());
+                chip.setToolTipText(service.detail());
+                serviceStrip.add(chip);
+            }
+        }
+        serviceStrip.revalidate();
+        serviceStrip.repaint();
+    }
+
+    private JLabel chip(String text, Boolean running) {
+        JLabel label = new JLabel(text);
+        label.setFont(ServerTheme.font(Font.BOLD, 12));
+        label.setOpaque(true);
+        label.setBorder(new EmptyBorder(5, 10, 5, 10));
+        if (running == null) {
+            label.setForeground(ServerTheme.NAVY);
+            label.setBackground(new Color(238, 246, 249));
+        } else {
+            label.setForeground(running ? ServerTheme.SUCCESS : ServerTheme.DANGER);
+            label.setBackground(running ? new Color(224, 248, 234) : new Color(255, 235, 238));
+        }
+        return label;
+    }
+
     private JComponent createStatistics() {
         JPanel panel = new JPanel(
-                new GridLayout(1, 4, 12, 0)
+                new GridLayout(1, 5, 12, 0)
         );
 
         panel.setOpaque(false);
@@ -298,11 +357,21 @@ public class DashboardPanel extends JPanel {
 
         panel.add(
                 statCard(
-                        "Client trực tuyến",
+                        "Kết nối TCP",
                         onlineValue,
-                        "users",
+                        "server",
                         new Color(231, 250, 243),
                         ServerTheme.TEAL
+                )
+        );
+
+        panel.add(
+                statCard(
+                        "Người dùng online",
+                        onlineUserValue,
+                        "user",
+                        new Color(231, 250, 243),
+                        ServerTheme.TEAL_DARK
                 )
         );
 
@@ -318,7 +387,7 @@ public class DashboardPanel extends JPanel {
 
         panel.add(
                 statCard(
-                        "Bài viết hôm nay",
+                        "Tổng bài viết",
                         postValue,
                         "file",
                         new Color(255, 247, 230),
@@ -347,7 +416,7 @@ public class DashboardPanel extends JPanel {
             Color iconColor
     ) {
         JPanel card = ServerTheme.card(
-                new BorderLayout(14, 0)
+                new BorderLayout(10, 0)
         );
 
         card.setBackground(background);
@@ -355,7 +424,7 @@ public class DashboardPanel extends JPanel {
         JLabel iconLabel = new JLabel(
                 ServerTheme.icon(
                         icon,
-                        36,
+                        30,
                         iconColor
                 )
         );
@@ -363,7 +432,7 @@ public class DashboardPanel extends JPanel {
                 SwingConstants.CENTER
         );
         iconLabel.setPreferredSize(
-                new Dimension(52, 52)
+                new Dimension(40, 52)
         );
 
         JPanel text = new JPanel();
@@ -666,10 +735,6 @@ public class DashboardPanel extends JPanel {
         return bar;
     }
 
-    public String getPortText() {
-        return portField.getText().trim();
-    }
-
     public void setServerRunning(boolean running) {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(
@@ -760,16 +825,15 @@ public class DashboardPanel extends JPanel {
                 )
         );
 
+        onlineUserValue.setText(String.valueOf(snapshot.onlineUsers()));
+        setServices(snapshot);
+
         userValue.setText(
-                String.valueOf(
-                        snapshot.totalUsers()
-                )
+                countText(snapshot.totalUsers())
         );
 
         postValue.setText(
-                String.valueOf(
-                        snapshot.postsToday()
-                )
+                countText(snapshot.totalPosts())
         );
 
         threadValue.setText(
@@ -863,6 +927,16 @@ public class DashboardPanel extends JPanel {
                         + valueOrDefault(message, "")
                         + System.lineSeparator()
         );
+
+        // Chỉ giữ các dòng gần nhất; nhật ký đầy đủ nằm ở menu "Nhật ký hệ thống".
+        int extraLines = logArea.getLineCount() - 500;
+        if (extraLines > 0) {
+            try {
+                logArea.replaceRange("", 0, logArea.getLineStartOffset(extraLines));
+            } catch (javax.swing.text.BadLocationException ignored) {
+                logArea.setText("");
+            }
+        }
 
         logArea.setCaretPosition(
                 logArea.getDocument().getLength()

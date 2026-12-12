@@ -1,6 +1,47 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 10/12/2026. Trạng thái tổng thể: **đang triển khai, chưa đạt nghiệm thu toàn dự án**.
+Cập nhật: 12/12/2026. Trạng thái tổng thể: **đã tích hợp M3–M5 vào máy chính; đang nghiệm thu M6, chưa nghiệm thu toàn dự án**.
+
+Mốc bàn giao Git: chủ dự án đã yêu cầu commit/push toàn bộ đợt tích hợp và các bản sửa Client lên `origin/main`. Phiên tiếp theo lấy HEAD mới nhất của `main`; `66237a1` chỉ là nền lịch sử. Chat nhóm, gọi nhóm, nhóm học tập và thư viện tài liệu chưa được triển khai trong đợt này.
+
+## M6 — Tích hợp bàn giao và kiểm thử trên máy chính (12/12/2026)
+
+**Bản sửa hướng camera:** người dùng xác nhận bên nhận thấy chữ đảo trái/phải nhưng preview nhỏ bình thường, yêu cầu sửa trực tiếp không thêm nút. `CameraCapture.takeFrame` tạo bản sao lật ngang trước khi gửi, khớp hướng preview; không thay raw frame đang dùng bởi preview và không lật lại khi nhận. `CameraCaptureTest` có 3 test, kiểm tra trái/phải, không lật trên/dưới, không đổi kích thước/nguồn và null frame. `mvn -o -Pisolated-build -pl client -am package`: **BUILD SUCCESS, 51 test Client đạt, 0 lỗi/bỏ qua**; log `.integration-backups/camera-orientation-fix.log`. Class IDE đã cập nhật sau backup `.integration-backups/camera-orientation-ide-before.zip`. Chưa xác minh bằng hai camera thật sau bản sửa; cần Stop/Run Client rồi gọi lại. Server, DB, AI và giao diện không đổi.
+
+**Bản sửa tiếp theo cho lỗi bấm Gửi:** xác nhận hai tiến trình IntelliJ vẫn chạy từ `target/classes`, trong đó có Client mới mở nhưng dùng output cũ. Bỏ enum switch trong `MessageBubble.statusText` để không phụ thuộc class tổng hợp `MessageBubble$1`. Mở rộng smoke test thao tác thật trên Swing (tải lịch sử, nút Gửi, Enter, render trạng thái SENDING/SENT/DELIVERED/READ/FAILED); đây là kiểm tra UI/callback, không phải gửi thêm tin vào DB. Build Common+Client đạt 48 test. Sau sao lưu `.integration-backups/message-send-ide-before.zip`, cập nhật ba class MessageBubble và hai SVG vào output IDE; chạy smoke bằng Java 21 với `client/target/classes;common/target/classes` ưu tiên trước JAR: đạt. Không clean, không tự tắt các Client hay Server; cần Stop/Run lại Client đã giữ lỗi nạp class. Log `.integration-backups/message-send-fix.log`.
+
+**Bổ sung sau M6:** xử lý log Client thiếu icon và `NoClassDefFoundError`. Thêm hai SVG `graduation-cap`/`sun`; profile `isolated-build` và launcher `run-client.ps1` tách output build khỏi classpath IDE đang chạy, dùng JAR runtime riêng theo SHA-256. Build/package Common+Client đạt **48 test Client**; smoke test từ JAR trên Java 17 và Java 21 nạp/render đủ icon và các component từng lỗi. Không đổi DB/AI; không ghi đè `target/classes` của Client đang mở. Cần đóng và chạy lại Client cũ để loại bỏ class đã nạp trước đó. Chi tiết ở README/HANDOVER; đây là kiểm tra Client bổ sung, không phải chạy lại toàn bộ bộ test MySQL M6.
+
+Các mục M1–M5 phía dưới là lịch sử triển khai. Kết quả mới của máy chính được ghi tại mục này.
+
+- Git ban đầu: `main`, HEAD `66237a1`, origin `https://github.com/DatrixDev/StudyConnect.git`; không có thay đổi tracked, chỉ có thư mục bàn giao chưa track. Git trong bản bàn giao cũng có HEAD `66237a1`, các milestone nằm trong working tree.
+- Gốc bàn giao: `Đạt Lỏ/StudyConnect`; đã duyệt toàn bộ cây thư mục, phân loại source/resources/tests/docs và loại `.git`, `.idea`, `target`, cache/runtime. Đã đối chiếu 139 file thêm/sửa/xóa với baseline và máy chính; không có xung đột logic hai nhánh do mã tracked máy chính còn đúng baseline.
+- Tích hợp M3 backend/cấu hình/DAO/protocol/V5, M4 chín menu quản trị, M5 Client/reconnect/hồ sơ/follow/thông báo/nội dung/chat/video. Ba file xóa đã kiểm tra: `AudioTransport`, `UDPClient` là lớp rỗng; `PostManagementPanel` được thay bằng `ContentPanel`.
+- Sao lưu trước tích hợp: `.integration-backups/20261212-004633/before-integration.zip`; cùng thư mục có `inventory.json`, `review.diff`, `handover-tree.txt`. Giữ nguyên thư mục/ZIP bàn giao, bỏ qua trong Git; chuẩn hóa lại newline theo từng file gốc để giảm diff không liên quan.
+- Giữ nguyên byte các file AI riêng, FastAPI, `database.properties`, Docker Compose, migration V4; hai hàm `handleAiRagQuery` và `uploadAiPdf` cũng khớp byte với bản sao lưu. Không ghi đè `server-data` hay secret.
+- MySQL Docker `studyConnect-mysql`, MySQL **8.4.11**, host **3308**. Ban đầu đọc schema xác nhận thiếu cả ba bảng V5. Sau khi chủ dự án xác nhận, tạo/kiểm tra dump rồi áp dụng V5 thành công: ba bảng InnoDB/utf8mb4 và sáu FK tới `users`. Không chạy lại V2/V3/V4, không có migration tự động.
+- Dump: `.integration-backups/20261212-004633/studyconnect-before-v5.sql`, 21.582 byte, SHA-256 `4223c8aa6103a5d16c8ea291a548b88a2f96f00405d0e1dbd748988162b4aacd`. Không xóa database, volume hay bản ghi có sẵn.
+
+### Bản sửa sau tích hợp
+
+`FileUploadHandler` trước đây xóa tệp sau khi DB đã commit nếu lỗi xảy ra khi trả phản hồi. Nay giữ lại file bài viết/avatar đã có metadata tham chiếu, chỉ dọn file chưa được lưu DB. Avatar đánh dấu đã lưu ngay sau UPDATE, trước truy vấn đọc lại UserDTO. Transfer vẫn báo lỗi nếu Client không nhận được phản hồi; không giả báo thành công. Thêm `CommittedUploadTest` dùng MySQL thật và lỗi output có kiểm soát để bảo vệ tình huống này. Không thay nhánh upload AI.
+
+### Kiểm chứng và phạm vi
+
+- Build ba module bằng dependency webcam thật; Client fat JAR có 101 class webcam, không dùng stub từ máy bàn giao.
+- Lần đầu `mvn clean package '-Dstudyconnect.test.mysql=true'`: **96 test đạt**, không bỏ qua; ba test đọc MySQL thật đạt.
+- Sau bổ sung: **100 test đạt**, gồm hai test truy vấn admin/V5 thật, một workflow hai kết nối TCP/MySQL và một test Swing chuyển/render đủ chín menu tại 1280×720. Log: `.integration-backups/full-verification.log`.
+- Workflow thật: đăng ký/đăng nhập/đăng xuất/đổi mật khẩu/khôi phục phiên; sửa hồ sơ; follow retry; đọc/đánh dấu thông báo; tạo/sửa/thích/bình luận/xóa mềm; chặn sửa bài người khác; admin ẩn/khôi phục; chat retry giữ cùng ID; upload/download tệp và avatar so byte; signaling AUDIO/VIDEO và lịch sử; đổi role và từ chối đăng nhập tài khoản khóa.
+- Kiểm thử ghi tạo tài khoản `qa_*` riêng và giữ lại dữ liệu QA, không dùng dữ liệu cứng thay cho chức năng thật. Các bài/bình luận QA được xóa mềm theo API. Tệp QA nằm trong `server/.integration-backups/qa-files/`, được Git bỏ qua; không ghi đè upload hiện có. Tài khoản của các test mở rộng được khóa sau khi chạy; tên cụ thể nằm trong log.
+- Khi tiếp tục phiên, Docker Desktop đã dừng; regression có một lần `Connection refused` trước bước kiểm thử. Đã khởi động lại Docker Desktop và chạy lại, không thay cấu hình/kết nối để che lỗi môi trường.
+- Kết quả cuối sau bản sửa: `mvn -o clean package '-Dstudyconnect.test.mysql=true' '-Dstudyconnect.test.e2e=true' '-Dstudyconnect.test.gui=true'` → **BUILD SUCCESS**, Common/Client/Server thành công; **101 test (47 Client + 54 Server), 0 failure/error/skipped**. Regression bảo toàn upload đạt. Log: `.integration-backups/final-verification.log`; báo cáo XML/txt tại `client/target/surefire-reports` và `server/target/surefire-reports`.
+- Đối chiếu SHA-256 từng tuple dữ liệu trong dump trước V5 với dump đọc sau kiểm thử: **42 bản ghi gốc ở 5 bảng có dữ liệu đều còn nguyên**. Bảy tài khoản QA do phiên này tạo đã được khóa, không xóa. Bằng chứng: `.integration-backups/20261212-004633/data-preservation.json`.
+
+### Phần chưa nghiệm thu và milestone tiếp theo
+
+M7: QA tương tác đầy đủ hai ứng dụng Client và Server, resize/DPI, trạng thái trực tiếp khi khóa/đổi role và lỗi kết nối; kiểm tra Settings lưu/tải lại trên cấu hình riêng. Test Swing hiện chỉ xác nhận dựng/chuyển/render chín trang, không chứng minh mọi nút đã được bấm bằng người dùng. Test hai TCP peer hiện xác nhận backend/giao thức, chưa thay thế thao tác hai GUI Client.
+
+Tiếp theo cần hai máy/thiết bị thật cho LAN, camera/micro, mất mạng/NAT và cuộc gọi media hai chiều. Signaling/lịch sử và relay datagram đã có test, chưa coi là nghiệm thu nghe/nhìn thiết bị. AI/n8n/RAG/FastAPI giữ nguyên và chưa kiểm thử end-to-end. API nhóm học tập/tài liệu/lịch học và tiểu sử còn thiếu như bàn giao, không đưa dữ liệu giả vào UI. V5 đã áp dụng trên máy này; không có migration mới đang chờ xác nhận. Không commit/push tự động.
 
 ## Quy tắc tiếp tục
 
@@ -125,3 +166,45 @@ Sửa thêm: `SessionManager.java`, `AuthService.java`, `UserDAO.java`, `Request
 Thêm: `server/src/test/java/com/studyconnect/server/network/session/SessionManagerTest.java`; `server/src/test/java/com/studyconnect/server/network/tcp/ClientConnectionManagerTest.java`; `server/src/test/java/com/studyconnect/server/service/AuthServiceTest.java`; `server/src/test/java/com/studyconnect/server/model/database/DatabaseReadOnlyTest.java`.
 
 Không sửa Client/Common, SQL, API/webhook/prompt/model/pipeline AI. Các nơi AI kiểm tra session tiếp tục sử dụng SessionManager chung đã có thời hạn. Không xóa dữ liệu, không commit/push/merge. Tiếp theo: cấu hình/DB timeout/service lifecycle Server, rồi quản trị người dùng/nội dung theo các mục chưa hoàn thành ở trên.
+
+## M3 — Backend Server (Phase A) — HOÀN THÀNH
+
+Nền: commit `66237a1`, chưa commit thay đổi nào. Trạng thái hiện tại: **IMPLEMENTED, BUILD PASSED, UNIT TEST PASSED (43 test, 0 failure, 3 skipped MySQL)**; phần ghi DB: **NOT RUN - MYSQL REQUIRED**.
+
+Đã làm: `ServerConfig` (server-data/config/server.properties), `ServerLog` (bộ nhớ có giới hạn + file xoay vòng + bắt console), `DatabaseConnection` theo cấu hình/timeout, migration `V5__follows_notifications_calls.sql` (+ cập nhật `database.sql`), DAO/Service theo dõi, thông báo, lịch sử cuộc gọi, hồ sơ; sửa/xóa mềm bài viết/bình luận; lọc nội dung không VISIBLE khỏi Client; `UDPServer` + `VideoRelayServer` thật; `CallService` có timeout đổ chuông, watchdog media, lịch sử; `RequestRouter` mới (giữ nguyên `handleAiRagQuery`), `RequestStatistics`; `TCPServer`/`FileTransferServer` theo cấu hình, theo dõi phiên truyền tệp, upload/tải ảnh đại diện; chặn dùng lại `clientMessageId` của người khác.
+
+Phase B (9 menu quản trị) — **IMPLEMENTED, BUILD PASSED, UNIT TEST PASSED (44 test, 3 skipped)**; đã chạy giao diện trên máy không có MySQL và chụp kiểm tra cả 9 trang (trạng thái lỗi DB hiển thị "--"/thông báo lỗi, không có số liệu giả). `ServerController` viết lại: vòng đời dịch vụ theo `ServerConfig`, mọi truy vấn DB chạy trong `SwingWorker`, thao tác quản trị dùng API của `RequestRouter` khi Server chạy. Thành phần dùng chung: `DataTablePanel`, `WrapLayout`, `InfoCardPanel`. Đã xóa `PostManagementPanel` (thay bằng `ContentPanel`).
+
+(Phase B được ghi chi tiết ở M4 bên dưới.)
+
+## M4 — 9 menu quản trị Server (Phase B) — HOÀN THÀNH
+
+Trạng thái: **IMPLEMENTED, BUILD PASSED, UNIT TEST PASSED**; giao diện đã chạy thật trên máy không có MySQL; thao tác ghi DB: **NOT RUN - MYSQL REQUIRED**; nghiệm thu đầy đủ: **PENDING MANUAL QA**.
+
+- Sidebar đúng 9 menu theo yêu cầu; trang Người dùng (Tài khoản/Theo dõi), Nội dung (Bài viết/Bình luận/Lượt thích), Giao tiếp (Tin nhắn/Gọi thoại/Gọi video), Tệp (Danh sách tệp/Phiên truyền tải), Nexora AI (Tổng quan/Yêu cầu AI/Tài liệu/Dịch vụ/Nhật ký AI — chỉ đọc).
+- `ServerController` viết lại: khởi động/dừng toàn bộ dịch vụ ngoài EDT theo `ServerConfig`; yêu cầu Dừng/đóng cửa sổ trong lúc đang khởi động được xếp chờ rồi dừng sạch, sau đó thoát tiến trình; mọi truy vấn DB trong `SwingWorker`; số liệu lỗi hiển thị `--`.
+- Kiểm duyệt (ẩn/khôi phục/xóa mềm, có xác nhận), khóa/mở khóa (gửi `SESSION_REVOKED`), đổi vai trò, kết thúc cuộc gọi, xuất/xóa nhật ký, lưu/tải lại cấu hình, kiểm tra kết nối DB.
+- Chạy thử vòng đời thật (bind 127.0.0.1, cổng riêng): Khởi động → TCP/File/UDP thoại/UDP video xanh, AI HTTP đỏ (thiếu `STUDYCONNECT_AI_INTERNAL_SECRET`), MySQL đỏ (không có DB) → Dừng → tất cả đỏ, nhật ký ghi đủ.
+
+## M5 — Client (Phase C) — HOÀN THÀNH PHẦN MÃ, CHỜ NGHIỆM THU
+
+Trạng thái: **IMPLEMENTED, BUILD PASSED, UNIT TEST PASSED (Client 47 test)**; luồng với Server + MySQL thật: **NOT RUN - MYSQL REQUIRED**; camera/micro: **NOT RUN - HARDWARE REQUIRED**; tổng thể: **PENDING MANUAL QA**.
+
+### Đã làm
+
+- Kết nối/phiên: `ConnectionMonitor` (PING 20 giây, kết nối lại 1–30 giây, `RESUME_SESSION`), xử lý `SESSION_REVOKED`, hết phiên, đăng xuất; không tạo trùng kết nối/luồng (một scheduler, kiểm tra luồng đọc hiện hành); không chặn EDT.
+- Tin nhắn: gửi lại tin lỗi cùng `clientMessageId`, đồng bộ lại sau khi kết nối lại (giữ tin lỗi), chống trùng theo khóa tin nhắn; bỏ nút trang trí; bảng emoji; lịch sử cuộc gọi.
+- Hồ sơ, đổi mật khẩu, ảnh đại diện, theo dõi, tìm người dùng, thông báo, sửa/xóa bài viết, xóa bình luận, cập nhật trực tiếp khi bị kiểm duyệt, tiến độ truyền tệp; bỏ dữ liệu giả.
+- Gọi video thật (`VideoTransport`, `VideoFrameAssembler`, `CameraCapture`), `VideoCallFrame`/`IncomingCallDialog` viết lại, thiếu thiết bị vẫn gọi được; xóa 2 lớp rỗng `UDPClient`, `AudioTransport`.
+- Server bổ sung trong M5: frame TCP hỗ trợ data > 64 KB (`FrameData`, tương thích ngược), ẩn email người khác, watchdog media theo từng bên, hủy cuộc gọi khi lỗi DB lúc bắt đầu, nhật ký UTF-8, IP Dashboard.
+
+### Kiểm thử
+
+- `mvn -o clean test` (ba module, thư viện webcam dùng stub API cục bộ ngoài repo vì máy không có mạng cho Maven): **BUILD SUCCESS**; Server **49 test, 0 lỗi, 3 bỏ qua (MySQL)**; Client **47 test, 0 lỗi**.
+- `mvn -o package -pl common,server -DskipTests`: **BUILD SUCCESS**. Package Client: **NOT RUN** trên máy này (thiếu `maven-assembly-plugin` trong cache offline và thư viện webcam thật).
+- Giao diện: chụp kiểm tra 9 trang Server, khung Tin nhắn, bảng tin, hồ sơ, thông báo, cửa sổ gọi (render offscreen).
+- Đã xác minh `handleAiRagQuery` (Server) và `uploadAiPdf` (Client) giống hệt commit nền; không sửa tệp AI, migration V4, `NexoraRagService`.
+
+### Còn lại
+
+Xem [HANDOVER.md](HANDOVER.md) mục 13–14: chạy V5 và test MySQL trên máy chính, nghiệm thu checklist, thử gọi thật trong LAN.

@@ -33,7 +33,7 @@ public class MessageService {
     public MessageDTO relayMessage(long senderId, SendMessageDTO request)
             throws SQLException {
         ValidatedMessage validated = validate(senderId, request);
-        return messageDAO.saveOrGet(
+        MessageDTO message = messageDAO.saveOrGet(
                 validated.clientMessageId(),
                 senderId,
                 validated.receiverId(),
@@ -41,6 +41,11 @@ public class MessageService {
                 MessageDeliveryMode.SERVER_RELAY,
                 MessageStatus.SENT
         );
+        // Gửi lại cùng clientMessageId chỉ hợp lệ khi đúng người gửi và người nhận ban đầu.
+        if (message.getSenderId() != senderId || message.getReceiverId() != validated.receiverId()) {
+            throw new IllegalArgumentException("clientMessageId đã được dùng cho tin nhắn khác");
+        }
+        return message;
     }
 
 

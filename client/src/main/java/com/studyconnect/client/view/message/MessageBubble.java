@@ -231,14 +231,12 @@ public class MessageBubble extends JPanel {
     }
 
     private String statusText(MessageStatus status) {
-        if (status == null) return "Đang gửi...";
-        return switch (status) {
-            case SENDING -> "Đang gửi...";
-            case SENT -> "Đã gửi";
-            case DELIVERED -> "Đã nhận";
-            case READ -> "Đã xem";
-            case FAILED -> "Không gửi được";
-        };
+        // Avoid a compiler-generated enum switch map (MessageBubble$1) in IDE builds.
+        if (status == MessageStatus.SENT) return "Đã gửi";
+        if (status == MessageStatus.DELIVERED) return "Đã nhận";
+        if (status == MessageStatus.READ) return "Đã xem";
+        if (status == MessageStatus.FAILED) return "Không gửi được · bấm để gửi lại";
+        return "Đang gửi...";
     }
 
     private String deliveryTooltip(MessageDTO message) {

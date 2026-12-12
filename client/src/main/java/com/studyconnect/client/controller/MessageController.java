@@ -21,7 +21,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 public class MessageController implements AutoCloseable {
@@ -35,6 +37,8 @@ public class MessageController implements AutoCloseable {
     private final Consumer<ServerEvent<String>> statusListener = this::onMessageStatusUpdated;
     private final Consumer<ServerEvent<String>> onlineListener = this::onOnlineUsersChanged;
     private volatile boolean closed;
+    // Tin nhắn gửi lỗi theo clientMessageId để gửi lại đúng nội dung cũ (chỉ dùng trên EDT).
+    private final Map<String, SendMessageDTO> failedCommands = new HashMap<>();
 
     private CallController callController;
 
@@ -56,6 +60,7 @@ public class MessageController implements AutoCloseable {
 
         view.setConversationSelectionListener(this::openConversation);
         view.setSendListener(this::sendMessage);
+        view.setRetryListener(this::retryMessage);
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_RECEIVED, receivedListener);
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_READ, readListener);
         tcpClient.addServerEventListener(ServerEventType.MESSAGE_STATUS_UPDATED, statusListener);
@@ -141,8 +146,21 @@ public class MessageController implements AutoCloseable {
         MessageDTO pending = fromOutgoingPayload(command, MessageStatus.SENDING);
         view.addMessage(pending, true);
         view.updateConversationForMessage(pending, false);
-        view.setSending(true);
+        deliver(command, pending, normalized);
+    }
 
+    /** Gửi lại tin nhắn lỗi với cùng clientMessageId; Server trả lại bản đã lưu nếu lần trước thực ra đã tới. */
+    private void retryMessage(MessageDTO failed) {
+        if (closed || failed == null) return;
+        SendMessageDTO command = failedCommands.remove(failed.getClientMessageId());
+        if (command == null) return;
+        MessageDTO pending = fromOutgoingPayload(command, MessageStatus.SENDING);
+        view.updateMessageStatus(pending);
+        deliver(command, pending, null);
+    }
+
+    private void deliver(SendMessageDTO command, MessageDTO pending, String composerText) {
+        view.setSending(true);
         new SwingWorker<Response<MessageDTO>, Void>() {
             @Override protected Response<MessageDTO> doInBackground() throws Exception {
                 return messageService.sendMessage(command);
@@ -153,17 +171,53 @@ public class MessageController implements AutoCloseable {
                 try {
                     Response<MessageDTO> response = get();
                     if (response == null || !response.isSuccess() || response.getData() == null) {
-                        pending.setStatus(MessageStatus.FAILED);
-                        view.updateMessageStatus(pending);
+                        markFailed(command, pending);
                         view.showError(response == null ? "Server không trả về phản hồi" : response.getMessage());
                         return;
                     }
                     view.updateMessageStatus(response.getData());
-                    view.clearComposerIfUnchanged(normalized);
+                    if (composerText != null) view.clearComposerIfUnchanged(composerText);
                 } catch (Exception exception) {
-                    pending.setStatus(MessageStatus.FAILED);
-                    view.updateMessageStatus(pending);
+                    markFailed(command, pending);
                     view.showError("Không thể gửi tin nhắn: " + causeMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void markFailed(SendMessageDTO command, MessageDTO pending) {
+        failedCommands.put(command.getClientMessageId(), command);
+        pending.setStatus(MessageStatus.FAILED);
+        view.updateMessageStatus(pending);
+    }
+
+    /**
+     * Sau khi kết nối lại: tải lại danh sách hội thoại và tin nhắn của hội thoại đang mở
+     * (lấy các tin đến trong lúc mất kết nối); tin gửi lỗi vẫn được giữ để người dùng gửi lại.
+     */
+    public void resyncAfterReconnect() {
+        if (closed) return;
+        loadConversations();
+        long peerId = view.getSelectedUserId();
+        if (peerId <= 0) return;
+        new SwingWorker<Response<List<MessageDTO>>, Void>() {
+            @Override protected Response<List<MessageDTO>> doInBackground() throws Exception {
+                return messageService.getMessages(peerId, null, HISTORY_PAGE_SIZE);
+            }
+            @Override protected void done() {
+                if (closed || view.getSelectedUserId() != peerId) return;
+                try {
+                    Response<List<MessageDTO>> response = get();
+                    if (response == null || !response.isSuccess()) return;
+                    view.setMessages(response.getData());
+                    for (SendMessageDTO command : failedCommands.values()) {
+                        if (command.getReceiverId() == peerId) {
+                            view.addMessage(fromOutgoingPayload(command, MessageStatus.FAILED), false);
+                        }
+                    }
+                    markRead(peerId);
+                } catch (Exception exception) {
+                    view.showError("Không thể đồng bộ tin nhắn: " + causeMessage(exception));
                 }
             }
         }.execute();

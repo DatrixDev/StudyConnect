@@ -4,6 +4,7 @@ import com.studyconnect.client.network.tcp.TCPClient;
 import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.PostLikeDTO;
+import com.studyconnect.common.dto.UpdatePostDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -113,6 +114,70 @@ public class PostService {
                 tcpClient.sendRequest(request);
 
         return convertPostResponse(rawResponse);
+    }
+
+    // lấy bài viết của một người dùng (userId <= 0: của chính mình)
+    public Response<List<PostDTO>> getUserPosts(long userId)
+            throws IOException {
+        requireLogin();
+
+        Request<String> request = new Request<>(
+                ActionType.GET_USER_POSTS,
+                authToken,
+                userId > 0 ? JsonUtils.toJson(userId) : ""
+        );
+
+        return convertPostListResponse(tcpClient.sendRequest(request));
+    }
+
+    // sửa tiêu đề/nội dung/chủ đề bài viết
+    public Response<PostDTO> updatePost(UpdatePostDTO updatePostDTO)
+            throws IOException {
+        requireLogin();
+
+        if (updatePostDTO == null || updatePostDTO.getPostId() <= 0) {
+            throw new IllegalArgumentException("Thông tin bài viết không hợp lệ");
+        }
+
+        Request<String> request = new Request<>(
+                ActionType.UPDATE_POST,
+                authToken,
+                JsonUtils.toJson(updatePostDTO)
+        );
+
+        return convertPostResponse(tcpClient.sendRequest(request));
+    }
+
+    // xóa bài viết, server trả về mã bài viết đã xóa
+    public Response<Long> deletePost(long postId) throws IOException {
+        requireLogin();
+
+        if (postId <= 0) {
+            throw new IllegalArgumentException("Mã bài viết không hợp lệ");
+        }
+
+        Request<String> request = new Request<>(
+                ActionType.DELETE_POST,
+                authToken,
+                JsonUtils.toJson(postId)
+        );
+        Response<String> rawResponse = tcpClient.sendRequest(request);
+
+        Long deletedId = null;
+        if (rawResponse.isSuccess()) {
+            deletedId = rawResponse.getData() == null || rawResponse.getData().isBlank()
+                    ? postId
+                    : JsonUtils.fromJson(rawResponse.getData(), Long.class);
+        }
+
+        Response<Long> response = new Response<>(
+                rawResponse.getRequestId(),
+                rawResponse.getStatusCode(),
+                rawResponse.getMessage(),
+                deletedId
+        );
+        response.setTimestamp(rawResponse.getTimestamp());
+        return response;
     }
 
     public Response<PostLikeDTO> likePost(long postId) throws IOException {

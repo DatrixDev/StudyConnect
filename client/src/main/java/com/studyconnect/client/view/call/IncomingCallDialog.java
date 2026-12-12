@@ -7,31 +7,31 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
-import static javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE;
-
 public class IncomingCallDialog extends JDialog {
     private boolean answered = false;
+
     public IncomingCallDialog(
             Window owner,
             CallDTO call,
+            String callerName,
             Runnable onAccept,
             Runnable onReject
     ) {
-        super(owner,"Cuộc gọi đến",ModalityType.MODELESS);
+        super(owner, "Cuộc gọi đến", ModalityType.MODELESS);
 
-        setSize(390,460);
-        setMinimumSize(new Dimension(360,420));
+        setSize(390, 460);
+        setMinimumSize(new Dimension(360, 420));
         setLocationRelativeTo(owner);
         setResizable(false);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(Color.WHITE);
-        root.setBorder(new EmptyBorder(30,28,28,28));
+        root.setBorder(new EmptyBorder(30, 28, 28, 28));
 
         JPanel content = new JPanel();
         content.setOpaque(false);
-        content.setLayout(new BoxLayout(content,BoxLayout.Y_AXIS));
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 
         JLabel avatar = new JLabel(
                 MainTheme.svgIcon(
@@ -45,7 +45,7 @@ public class IncomingCallDialog extends JDialog {
         avatar.setPreferredSize(new Dimension(110, 110));
         avatar.setMaximumSize(new Dimension(110, 110));
 
-        JLabel name = new JLabel("Người dùng #" + call.getCallerId());
+        JLabel name = new JLabel(callerName);
         name.setFont(MainTheme.font(Font.BOLD, 23));
         name.setForeground(MainTheme.NAVY);
         name.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -66,7 +66,7 @@ public class IncomingCallDialog extends JDialog {
         content.add(Box.createVerticalStrut(10));
         content.add(status);
 
-        JPanel actions = new JPanel( new GridLayout(1,2,18,0));
+        JPanel actions = new JPanel(new GridLayout(1, 2, 18, 0));
         actions.setOpaque(false);
 
         JButton accept = MainTheme.textButton("Nhận", true);
@@ -85,8 +85,7 @@ public class IncomingCallDialog extends JDialog {
                 MainTheme.IconType.PHONE, 19, Color.WHITE
         ));
 
-
-        accept.addActionListener(vent -> {
+        accept.addActionListener(event -> {
             if (answered) return;
             answered = true;
             accept.setEnabled(false);
@@ -106,35 +105,17 @@ public class IncomingCallDialog extends JDialog {
         actions.add(reject);
         actions.add(accept);
 
+        // Đóng cửa sổ khi chưa trả lời được xem là từ chối.
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent event) {
+                reject.doClick();
+            }
+        });
+
         root.add(content, BorderLayout.CENTER);
         root.add(actions, BorderLayout.SOUTH);
 
         setContentPane(root);
     }
-
-    public static void main(String[] args) {
-        com.formdev.flatlaf.FlatLightLaf.setup();
-
-        SwingUtilities.invokeLater(() -> {
-            CallDTO call = new CallDTO(
-                    "TEST-001",
-                    1L,
-                    2L,
-                    "VIDEO",
-                    "RINGING",
-                    System.currentTimeMillis()
-            );
-
-            IncomingCallDialog dialog = new IncomingCallDialog(
-                    null,
-                    call,
-                    () -> JOptionPane.showMessageDialog(null, "ACCEPT"),
-                    () -> JOptionPane.showMessageDialog(null, "REJECT")
-            );
-
-            dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-            dialog.setVisible(true);
-        });
-    }
-
 }

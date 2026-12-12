@@ -6,9 +6,11 @@ public record AdminUserDTO(
         String fullName,
         String email,
         String avatarUrl,
+        String role,
         String status,
         boolean online,
-        long lastSeen
+        long lastSeen,
+        long createdAt
 ) {
     public AdminUserDTO withOnline(boolean currentOnline) {
         return new AdminUserDTO(
@@ -17,9 +19,11 @@ public record AdminUserDTO(
                 fullName,
                 email,
                 avatarUrl,
+                role,
                 status,
                 currentOnline,
-                lastSeen
+                lastSeen,
+                createdAt
         );
     }
 }

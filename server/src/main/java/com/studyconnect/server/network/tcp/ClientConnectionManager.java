@@ -1,9 +1,13 @@
 package com.studyconnect.server.network.tcp;
 
 import com.studyconnect.common.protocol.ServerEvent;
+import com.studyconnect.common.protocol.ServerEventType;
+import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.network.session.SessionManager;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -196,7 +200,7 @@ public class ClientConnectionManager {
     }
 
     public Set<Long> getOnlineUserIds() {
-        Set<Long> online = new java.util.HashSet<>();
+        Set<Long> online = new HashSet<>();
         for (ClientHandler handler : usersByConnection.keySet()) {
             Long userId = usersByConnection.get(handler);
             if (userId != null && handler.isOpen() && hasValidSession(handler)) online.add(userId);
@@ -209,6 +213,8 @@ public class ClientConnectionManager {
         for (ClientHandler handler : connections) {
             if (!handler.isOpen()) continue;
             Long userId = hasValidSession(handler) ? usersByConnection.get(handler) : null;
+            String token = userId == null ? null : tokensByConnection.get(handler);
+            long sessionCreatedAt = token == null ? 0 : sessionManager.getCreatedAt(token);
             snapshots.add(new ConnectionSnapshot(
                     handler.getConnectionId(),
                     userId,
@@ -219,7 +225,11 @@ public class ClientConnectionManager {
                     handler.getRequestCount(),
                     handler.getResponseCount(),
                     handler.getReceivedBytes(),
-                    handler.getSentBytes()
+                    handler.getSentBytes(),
+                    handler.getLastActivityAt(),
+                    sessionCreatedAt,
+                    sessionCreatedAt == 0 ? 0
+                            : sessionCreatedAt + sessionManager.getTimeoutMinutes() * 60_000L
             ));
         }
         snapshots.sort(Comparator.comparingLong(ConnectionSnapshot::connectedAt));
@@ -264,6 +274,37 @@ public class ClientConnectionManager {
         }
     }
 
+    /**
+     * Báo SESSION_REVOKED rồi đóng các kết nối của user, trừ kết nối dùng keptToken.
+     * Dùng khi khóa tài khoản hoặc đổi mật khẩu để Client hiển thị lý do thay vì chỉ mất kết nối.
+     */
+    public void revokeConnections(long userId, String keptToken, String reason) {
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.SESSION_REVOKED, JsonUtils.toJson(reason));
+        event.setTimestamp(System.currentTimeMillis());
+        for (ClientHandler handler : usersByConnection.keySet()) {
+            if (!Long.valueOf(userId).equals(usersByConnection.get(handler))) continue;
+            if (keptToken != null && keptToken.equals(tokensByConnection.get(handler))) continue;
+            try {
+                handler.sendEvent(event);
+            } catch (IOException ignored) {
+                // Kết nối đã hỏng: vẫn đóng như bình thường.
+            }
+            handler.close();
+            unregister(handler);
+        }
+    }
+
+    /** Địa chỉ IP của các kết nối TCP đã xác thực của user (dùng giới hạn nguồn gói UDP). */
+    public Set<InetAddress> getUserHosts(long userId) {
+        Set<InetAddress> hosts = new HashSet<>();
+        Set<ClientHandler> userConnections = connectionsByUser.get(userId);
+        if (userConnections == null) return hosts;
+        for (ClientHandler handler : userConnections) {
+            if (handler.isOpen() && handler.getInetAddress() != null) hosts.add(handler.getInetAddress());
+        }
+        return hosts;
+    }
+
     public void disconnectExpiredSessions() {
         sessionManager.removeExpiredSessions();
         for (ClientHandler handler : tokensByConnection.keySet()) {
@@ -292,7 +333,10 @@ public class ClientConnectionManager {
             long requests,
             long responses,
             long receivedBytes,
-            long sentBytes
+            long sentBytes,
+            long lastActivityAt,
+            long sessionCreatedAt,
+            long sessionExpiresAt
     ) {
     }
 }

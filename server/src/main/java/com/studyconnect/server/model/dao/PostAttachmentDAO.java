@@ -2,8 +2,8 @@ package com.studyconnect.server.model.dao;
 
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.server.model.database.DatabaseConnection;
+import com.studyconnect.server.model.dto.AdminFileDTO;
 
-import javax.xml.crypto.Data;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -409,4 +409,39 @@ public class PostAttachmentDAO {
         }
     }
 
+    public List<AdminFileDTO> findAllForAdmin() throws SQLException {
+        String sql = """
+                SELECT pa.id, pa.post_id, p.status AS post_status, pa.uploader_id,
+                       COALESCE(u.full_name, u.username) AS uploader_name,
+                       pa.original_name, pa.mime_type, pa.attachment_type, pa.size_bytes,
+                       pa.storage_path, pa.status, pa.created_at
+                FROM post_attachments pa
+                INNER JOIN users u ON u.id = pa.uploader_id
+                LEFT JOIN posts p ON p.id = pa.post_id
+                ORDER BY pa.created_at DESC, pa.id DESC
+                """;
+        List<AdminFileDTO> files = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+            while (result.next()) {
+                Timestamp createdAt = result.getTimestamp("created_at");
+                files.add(new AdminFileDTO(
+                        result.getLong("id"),
+                        result.getObject("post_id", Long.class),
+                        result.getString("post_status"),
+                        result.getLong("uploader_id"),
+                        result.getString("uploader_name"),
+                        result.getString("original_name"),
+                        result.getString("mime_type"),
+                        result.getString("attachment_type"),
+                        result.getLong("size_bytes"),
+                        result.getString("storage_path"),
+                        result.getString("status"),
+                        createdAt == null ? 0L : createdAt.getTime()
+                ));
+            }
+        }
+        return files;
+    }
 }

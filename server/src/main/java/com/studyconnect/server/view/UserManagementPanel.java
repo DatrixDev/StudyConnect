@@ -1,6 +1,8 @@
 package com.studyconnect.server.view;
 
 import com.studyconnect.server.model.dto.AdminUserDTO;
+import com.studyconnect.server.model.dto.AdminUserDetailDTO;
+import com.studyconnect.server.util.ServerConfig;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -35,12 +37,17 @@ public class UserManagementPanel extends JPanel {
     private final JComboBox<String> statusFilter = new JComboBox<>(
             new String[]{"Tất cả trạng thái", "ACTIVE", "LOCKED"}
     );
+    private final JComboBox<String> roleFilter = new JComboBox<>(
+            new String[]{"Tất cả vai trò", "USER", "ADMIN"}
+    );
     private final JButton refreshButton = ServerTheme.secondaryButton("Làm mới");
     private final JButton detailButton = ServerTheme.secondaryButton("Xem chi tiết");
+    private final JButton roleButton = ServerTheme.secondaryButton("Đổi vai trò");
     private final JButton toggleStatusButton = ServerTheme.primaryButton("Khóa / Mở khóa");
     private final JLabel statusLabel = new JLabel(" ");
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new Object[]{"ID", "Username", "Họ tên", "Email", "Avatar", "Tài khoản", "Kết nối", "Lần cuối hoạt động"},
+            new Object[]{"ID", "Username", "Họ tên", "Email", "Avatar", "Vai trò", "Tài khoản", "Kết nối",
+                    "Ngày tạo", "Lần cuối hoạt động"},
             0
     ) {
         @Override
@@ -78,18 +85,20 @@ public class UserManagementPanel extends JPanel {
     private JComponent createToolbar() {
         JPanel container = ServerTheme.card(new BorderLayout(10, 0));
         searchField.putClientProperty("JTextField.placeholderText", "Tìm username, họ tên hoặc email...");
-        searchField.setPreferredSize(new Dimension(330, 38));
+        searchField.setPreferredSize(new Dimension(240, 38));
 
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel filters = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 2));
         filters.setOpaque(false);
         filters.add(searchField);
         filters.add(onlineFilter);
         filters.add(statusFilter);
+        filters.add(roleFilter);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
         actions.add(refreshButton);
         actions.add(detailButton);
+        actions.add(roleButton);
         actions.add(toggleStatusButton);
         container.add(filters, BorderLayout.CENTER);
         container.add(actions, BorderLayout.EAST);
@@ -104,6 +113,7 @@ public class UserManagementPanel extends JPanel {
         });
         onlineFilter.addActionListener(event -> applyFilters());
         statusFilter.addActionListener(event -> applyFilters());
+        roleFilter.addActionListener(event -> applyFilters());
     }
 
     public void setUsers(List<AdminUserDTO> newUsers) {
@@ -116,6 +126,7 @@ public class UserManagementPanel extends JPanel {
         String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
         String online = String.valueOf(onlineFilter.getSelectedItem());
         String status = String.valueOf(statusFilter.getSelectedItem());
+        String role = String.valueOf(roleFilter.getSelectedItem());
         visibleUsers.clear();
 
         for (AdminUserDTO user : users) {
@@ -128,7 +139,8 @@ public class UserManagementPanel extends JPanel {
                     || ("Offline".equals(online) && !user.online());
             boolean matchesStatus = "Tất cả trạng thái".equals(status)
                     || status.equalsIgnoreCase(user.status());
-            if (matchesQuery && matchesOnline && matchesStatus) {
+            boolean matchesRole = "Tất cả vai trò".equals(role) || role.equalsIgnoreCase(user.role());
+            if (matchesQuery && matchesOnline && matchesStatus && matchesRole) {
                 visibleUsers.add(user);
             }
         }
@@ -141,8 +153,10 @@ public class UserManagementPanel extends JPanel {
                     user.fullName(),
                     user.email(),
                     avatarFor(user.avatarUrl()),
+                    user.role(),
                     user.status(),
                     user.online() ? "Online" : "Offline",
+                    formatTime(user.createdAt()),
                     formatTime(user.lastSeen())
             });
         }
@@ -157,24 +171,29 @@ public class UserManagementPanel extends JPanel {
         return visibleUsers.get(modelRow);
     }
 
-    public void showSelectedUserDetail(Component parent) {
-        AdminUserDTO user = getSelectedUser();
-        if (user == null) {
-            JOptionPane.showMessageDialog(parent, "Vui lòng chọn một người dùng.", "Người dùng", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        String avatar = user.avatarUrl() == null || user.avatarUrl().isBlank()
-                ? "/images/default-avatar.png"
-                : user.avatarUrl();
+    /** Chi tiết tài khoản kèm số liệu hoạt động do Controller đọc từ database. */
+    public void showUserDetail(Component parent, AdminUserDTO user, AdminUserDetailDTO detail) {
         String message = "ID: " + user.id()
                 + "\nUsername: " + user.username()
                 + "\nHọ tên: " + user.fullName()
                 + "\nEmail: " + user.email()
-                + "\nAvatar: " + avatar
+                + "\nẢnh đại diện: " + (user.avatarUrl() == null || user.avatarUrl().isBlank()
+                ? "Mặc định" : user.avatarUrl())
+                + "\nVai trò: " + user.role()
                 + "\nTrạng thái: " + user.status()
                 + "\nKết nối: " + (user.online() ? "Online" : "Offline")
-                + "\nLần cuối hoạt động: " + formatTime(user.lastSeen());
-        JOptionPane.showMessageDialog(parent, message, "Chi tiết người dùng", JOptionPane.INFORMATION_MESSAGE);
+                + "\nNgày tạo: " + formatTime(user.createdAt())
+                + "\nLần cuối hoạt động: " + formatTime(user.lastSeen())
+                + "\n\nBài viết hiển thị: " + detail.visiblePosts()
+                + "\nBài viết đã ẩn/xóa: " + detail.hiddenPosts()
+                + "\nBình luận: " + detail.comments()
+                + "\nLượt thích đã cho: " + detail.likesGiven()
+                + "\nNgười theo dõi: " + detail.followers()
+                + "\nĐang theo dõi: " + detail.following()
+                + "\nTin nhắn gửi/nhận: " + detail.messagesSent() + " / " + detail.messagesReceived()
+                + "\nCuộc gọi: " + detail.calls()
+                + "\nTệp đã tải lên: " + detail.attachments();
+        ServerTheme.showDetail(parent, "Chi tiết người dùng", message);
     }
 
     public void setLoading(boolean loading) {
@@ -190,6 +209,7 @@ public class UserManagementPanel extends JPanel {
     public void addRefreshListener(ActionListener listener) { refreshButton.addActionListener(listener); }
     public void addDetailListener(ActionListener listener) { detailButton.addActionListener(listener); }
     public void addToggleStatusListener(ActionListener listener) { toggleStatusButton.addActionListener(listener); }
+    public void addRoleListener(ActionListener listener) { roleButton.addActionListener(listener); }
 
     private String formatTime(long value) {
         if (value <= 0) return "--";
@@ -210,6 +230,15 @@ public class UserManagementPanel extends JPanel {
                 protected Icon doInBackground() {
                     try {
                         URL resource;
+                        if (avatarUrl.startsWith("avatar:")) {
+                            // Ảnh do File Server lưu: đọc trực tiếp từ thư mục ảnh đại diện đã cấu hình.
+                            java.nio.file.Path file = java.nio.file.Paths.get(
+                                    ServerConfig.current().getAvatarDirectory(),
+                                    avatarUrl.substring("avatar:".length())).normalize();
+                            if (!java.nio.file.Files.isRegularFile(file)) return defaultAvatar;
+                            BufferedImage image = ImageIO.read(file.toFile());
+                            return image == null ? defaultAvatar : scaleAvatar(image);
+                        }
                         if (avatarUrl.startsWith("http://")
                                 || avatarUrl.startsWith("https://")) {
                             URLConnection connection = new URL(avatarUrl).openConnection();

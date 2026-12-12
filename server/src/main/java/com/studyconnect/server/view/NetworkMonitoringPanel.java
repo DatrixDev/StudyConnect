@@ -1,7 +1,7 @@
 package com.studyconnect.server.view;
 
 import com.studyconnect.server.network.tcp.ClientConnectionManager;
-import com.studyconnect.server.network.udp.AudioRelayServer;
+import com.studyconnect.server.network.udp.UDPServer;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -18,7 +18,7 @@ public class NetworkMonitoringPanel extends JPanel {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private final DefaultTableModel model = new DefaultTableModel(new Object[]{
             "ID kết nối", "User ID", "Username", "IP", "Port", "Kết nối lúc", "Thời gian (s)",
-            "Request", "Response", "Byte nhận", "Byte gửi", "Trạng thái"
+            "Request", "Response", "Byte nhận", "Byte gửi", "Hoạt động cuối", "Phiên hết hạn", "Trạng thái"
     }, 0) {
         @Override
         public boolean isCellEditable(int row, int column) { return false; }
@@ -28,9 +28,8 @@ public class NetworkMonitoringPanel extends JPanel {
     private final JLabel tcpStatus = new JLabel("TCP đã dừng");
     private final JTextArea udpDetails = new JTextArea();
     private Consumer<String> disconnectListener;
-    private long previousNanos;
-    private long previousReceived;
-    private long previousSent;
+    private final RateSample audioRate = new RateSample();
+    private final RateSample videoRate = new RateSample();
 
     public NetworkMonitoringPanel() {
         setLayout(new BorderLayout(0, 12));
@@ -55,7 +54,7 @@ public class NetworkMonitoringPanel extends JPanel {
         udpDetails.setFont(ServerTheme.font(Font.PLAIN, 14));
         udpDetails.setForeground(ServerTheme.TEXT);
         udpDetails.setBorder(new EmptyBorder(16, 16, 16, 16));
-        tabs.addTab("UDP", new JScrollPane(udpDetails));
+        tabs.addTab("UDP / File Server", new JScrollPane(udpDetails));
         add(tabs, BorderLayout.CENTER);
 
         disconnectButton.setEnabled(false);
@@ -67,7 +66,7 @@ public class NetworkMonitoringPanel extends JPanel {
             String id = String.valueOf(model.getValueAt(table.convertRowIndexToModel(row), 0));
             disconnectListener.accept(id);
         });
-        setSnapshots(false, List.of(), null, Map.of());
+        setSnapshots(false, List.of(), null, null, "File Server đã dừng.", Map.of());
     }
 
     public void setDisconnectListener(Consumer<String> listener) {
@@ -75,7 +74,8 @@ public class NetworkMonitoringPanel extends JPanel {
     }
 
     public void setSnapshots(boolean running, List<ClientConnectionManager.ConnectionSnapshot> clients,
-                             AudioRelayServer.Snapshot udp, Map<Long, String> usernames) {
+                             UDPServer.Snapshot audio, UDPServer.Snapshot video, String fileServerInfo,
+                             Map<Long, String> usernames) {
         // Dữ liệu đã được lấy từ bộ đếm trong bộ nhớ, không truy vấn DB trên EDT.
         String selectedId = null;
         int selected = table.getSelectedRow();
@@ -88,33 +88,61 @@ public class NetworkMonitoringPanel extends JPanel {
                     client.ipAddress(), client.port(),
                     DATE_TIME.format(Instant.ofEpochMilli(client.connectedAt()).atZone(ZoneId.systemDefault())),
                     Math.max(0, (now - client.connectedAt()) / 1000), client.requests(), client.responses(),
-                    client.receivedBytes(), client.sentBytes(), "Đang kết nối"});
+                    client.receivedBytes(), client.sentBytes(),
+                    ServerTheme.formatTime(client.lastActivityAt()),
+                    ServerTheme.formatTime(client.sessionExpiresAt()),
+                    client.authenticated() ? "Đã đăng nhập" : "Chưa đăng nhập"});
             if (client.connectionId().equals(selectedId)) {
                 int row = table.convertRowIndexToView(model.getRowCount() - 1);
                 table.setRowSelectionInterval(row, row);
             }
         }
         tcpStatus.setText((running ? "TCP đang chạy" : "TCP đã dừng") + "  •  " + clients.size() + " kết nối");
-        long nanos = System.nanoTime();
-        double elapsed = (nanos - previousNanos) / 1_000_000_000.0;
-        String rate = "Đang thu thập mẫu";
-        if (udp != null && previousNanos != 0 && elapsed > 0
-                && udp.receivedBytes() >= previousReceived && udp.sentBytes() >= previousSent) {
-            rate = String.format(java.util.Locale.ROOT, "Nhận %.0f B/s; gửi %.0f B/s",
-                    (udp.receivedBytes() - previousReceived) / elapsed,
-                    (udp.sentBytes() - previousSent) / elapsed);
-        }
-        udpDetails.setText(udp == null ? "UDP Relay đã dừng. Chưa có dữ liệu cho lần chạy hiện tại."
-                : "UDP Audio Relay: " + (udp.running() ? "Đang chạy" : "Đã dừng")
-                + "\nCổng: " + udp.port() + "\nPhiên relay: " + udp.sessions()
-                + "\nPacket nhận: " + udp.receivedPackets() + "\nPacket gửi: " + udp.sentPackets()
-                + "\nByte nhận: " + udp.receivedBytes() + "\nByte gửi: " + udp.sentBytes()
-                + "\nLưu lượng: " + rate + "\nLỗi I/O: " + udp.errors()
-                + "\n\nPacket loss: Chưa có cơ chế đo bằng sequence/ack."
+        udpDetails.setText(relayText("UDP Audio Relay", audio, audioRate)
+                + "\n\n" + relayText("UDP Video Relay", video, videoRate)
+                + "\n\n" + fileServerInfo
+                + "\n\nPacket loss: chưa có cơ chế đo bằng sequence/ack; Client video tự bỏ khung hình thiếu mảnh."
                 + "\nSố byte là dữ liệu ứng dụng, không bao gồm header IP/TCP/UDP."
-                + "\nBộ đếm UDP được đặt lại khi khởi động một Server mới.");
-        previousNanos = udp == null ? 0 : nanos;
-        previousReceived = udp == null ? 0 : udp.receivedBytes();
-        previousSent = udp == null ? 0 : udp.sentBytes();
+                + "\nBộ đếm được đặt lại khi khởi động một Server mới.");
+    }
+
+    private String relayText(String name, UDPServer.Snapshot udp, RateSample sample) {
+        if (udp == null) {
+            sample.reset();
+            return name + ": đã dừng. Chưa có dữ liệu cho lần chạy hiện tại.";
+        }
+        return name + ": " + (udp.running() ? "Đang chạy" : "Đã dừng")
+                + "\nCổng: " + udp.port() + "  •  Phiên relay: " + udp.sessions()
+                + "\nPacket nhận/gửi: " + udp.receivedPackets() + " / " + udp.sentPackets()
+                + "  •  Bị loại bỏ: " + udp.droppedPackets()
+                + "\nByte nhận/gửi: " + ServerTheme.formatBytes(udp.receivedBytes())
+                + " / " + ServerTheme.formatBytes(udp.sentBytes())
+                + "\nLưu lượng: " + sample.update(udp.receivedBytes(), udp.sentBytes())
+                + "  •  Lỗi I/O: " + udp.errors();
+    }
+
+    /** Tính tốc độ từ hai lần lấy mẫu liên tiếp. */
+    private static final class RateSample {
+        private long nanos;
+        private long received;
+        private long sent;
+
+        String update(long receivedBytes, long sentBytes) {
+            long now = System.nanoTime();
+            double elapsed = (now - nanos) / 1_000_000_000.0;
+            String rate = "Đang thu thập mẫu";
+            if (nanos != 0 && elapsed > 0 && receivedBytes >= received && sentBytes >= sent) {
+                rate = String.format(java.util.Locale.ROOT, "nhận %.0f B/s, gửi %.0f B/s",
+                        (receivedBytes - received) / elapsed, (sentBytes - sent) / elapsed);
+            }
+            nanos = now;
+            received = receivedBytes;
+            sent = sentBytes;
+            return rate;
+        }
+
+        void reset() {
+            nanos = 0;
+        }
     }
 }
