@@ -314,7 +314,6 @@ public class AiAsianPanel extends JPanel {
 
             File file = files.get(0);
 
-            // Giữ lại câu hỏi nếu người dùng nhập cùng file
             chatPanel.clearFiles();
 
             target.messages.add(
@@ -469,7 +468,6 @@ public class AiAsianPanel extends JPanel {
                         ? "NEXORA AI"
                         : "NEXORA AI - " + draft.documentName
         );
-//        chatTitle.setText(draft.title);
         chatPanel.renderMessages(draft.messages, scrollBottom, oldScrollValue);
         ((CardLayout) chatCard.getLayout()).show(chatCard, "messages");
         chatCard.revalidate();
@@ -521,7 +519,6 @@ public class AiAsianPanel extends JPanel {
             item.setFocusPainted(false);
             item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-//            item.putClientProperty("JButton.buttonType", "roundRect");
             item.putClientProperty("FlatLaf.style",
                     "arc: 30; borderWidth: 0; focusWidth: 0; innerFocusWidth: 0");
 

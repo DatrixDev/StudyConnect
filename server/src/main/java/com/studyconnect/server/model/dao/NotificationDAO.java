@@ -48,7 +48,7 @@ public class NotificationDAO {
         }
     }
 
-    /** Đã có thông báo chưa đọc giống hệt (cùng người làm, loại, đối tượng) hay chưa. */
+    
     public boolean existsUnread(long userId, Long actorId, String type, String referenceId) throws SQLException {
         String sql = """
                 SELECT 1 FROM notifications
@@ -97,7 +97,7 @@ public class NotificationDAO {
         }
     }
 
-    /** Chỉ đánh dấu thông báo thuộc chính người dùng; danh sách rỗng nghĩa là tất cả. */
+    
     public int markRead(long userId, List<Long> notificationIds) throws SQLException {
         List<Long> ids = notificationIds == null ? List.of() : notificationIds.stream()
                 .filter(id -> id != null && id > 0).distinct().toList();

@@ -7,7 +7,7 @@ import java.util.List;
 public class MarkNotificationsReadDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Danh sách rỗng nghĩa là đánh dấu tất cả thông báo đã đọc. */
+
     private List<Long> notificationIds = new ArrayList<>();
 
     public MarkNotificationsReadDTO() {

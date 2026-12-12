@@ -25,7 +25,6 @@ public class CommentDAO {
             INNER JOIN users u ON u.id = c.author_id
             """;
 
-    // thêm 1 bình luận mới hoặc một câu trả lời trong bình luận
     public CommentDTO create(long authorId, CreateCommentDTO createCommentDTO) throws SQLException {
         String sql = """
                 INSERT INTO comments (
@@ -75,7 +74,6 @@ public class CommentDAO {
         }
     }
 
-    // lấy toàn bộ bình luận thuộc 1 bài viết
     public List<CommentDTO> findByPostId(long postId) throws SQLException {
         String sql = SELECT_COMMENT_FIELDS + """
                 WHERE c.post_id = ?
@@ -101,7 +99,6 @@ public class CommentDAO {
         return comments;
     }
 
-    // lấy 1 bình luận theo ID
     public Optional<CommentDTO> findById(long commentId) throws SQLException {
         String sql = SELECT_COMMENT_FIELDS + """
                 WHERE c.id = ?
@@ -123,7 +120,6 @@ public class CommentDAO {
         return Optional.empty();
     }
 
-    // đếm số bình luận của một bài viết
     public int countByPostId(long postId) throws SQLException {
         String sql = """
                 SELECT COUNT(*) AS total
@@ -148,7 +144,6 @@ public class CommentDAO {
         return 0;
     }
 
-    // kiểm tra bình luận có tồn tại và thuộc đúng bai viết hay không
     public boolean exitsInPost(long commentId, long postId) throws SQLException {
         String sql = """
                 SELECT 1
@@ -170,7 +165,7 @@ public class CommentDAO {
         }
     }
 
-    /** Tác giả, bài viết và trạng thái của bình luận ở mọi trạng thái, dùng để kiểm tra quyền. */
+    
     public Optional<CommentOwnership> findOwnership(long commentId) throws SQLException {
         String sql = """
                 SELECT c.author_id, c.post_id, c.status, p.author_id AS post_author_id

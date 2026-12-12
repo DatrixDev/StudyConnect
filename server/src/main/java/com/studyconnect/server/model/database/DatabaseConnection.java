@@ -13,7 +13,7 @@ public final class DatabaseConnection {
     public DatabaseConnection() {
     }
 
-    /** Áp dụng cấu hình mới cho các kết nối tạo sau thời điểm gọi. */
+
     public static void configure(ServerConfig config) {
         settings = Settings.from(config);
     }
@@ -22,7 +22,7 @@ public final class DatabaseConnection {
         return open(settings);
     }
 
-    /** Thử kết nối bằng cấu hình chưa lưu; trả về null nếu kết nối được, ngược lại là thông báo lỗi. */
+
     public static String check(ServerConfig config) {
         try (Connection connection = open(Settings.from(config))) {
             return connection.isValid(3) ? null : "Kết nối không hợp lệ";
@@ -31,7 +31,7 @@ public final class DatabaseConnection {
         }
     }
 
-    /** Thông báo ngắn gọn từ nguyên nhân gốc (ví dụ "Connection refused") để hiển thị cho quản trị viên. */
+
     public static String rootMessage(Throwable throwable) {
         Throwable cause = throwable;
         while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
@@ -43,7 +43,6 @@ public final class DatabaseConnection {
         Properties properties = new Properties();
         properties.setProperty("user", current.username());
         properties.setProperty("password", current.password());
-        // Giới hạn thời gian chờ để thread Server không bị treo khi MySQL không phản hồi.
         properties.setProperty("connectTimeout", String.valueOf(current.connectTimeoutMillis()));
         properties.setProperty("socketTimeout", String.valueOf(current.socketTimeoutMillis()));
         return DriverManager.getConnection(current.url(), properties);
@@ -62,7 +61,7 @@ public final class DatabaseConnection {
         }
     }
 
-    /** Thông tin hiển thị cho quản trị viên, không chứa mật khẩu. */
+
     public static String describe() {
         Settings current = settings;
         String url = current.url();

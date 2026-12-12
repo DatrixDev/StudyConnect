@@ -22,25 +22,20 @@ public class NotificationService {
     private final NotificationDAO notificationDAO;
     private final Consumer<NotificationDTO> publisher;
 
-    /**
-     * @param publisher gửi thông báo vừa tạo đến người nhận đang online; có thể null.
-     */
+
     public NotificationService(NotificationDAO notificationDAO, Consumer<NotificationDTO> publisher) {
         if (notificationDAO == null) throw new IllegalArgumentException("NotificationDAO không được null");
         this.notificationDAO = notificationDAO;
         this.publisher = publisher;
     }
 
-    /**
-     * Tạo thông báo phụ. Lỗi lưu thông báo không làm thất bại thao tác chính (like, bình luận...).
-     */
+
     public void notifyUser(long userId, Long actorId, String type,
                            String referenceType, String referenceId, String content) {
         if (userId <= 0 || (actorId != null && actorId == userId)) return;
         String text = content == null ? "" : content.trim();
         if (text.length() > MAX_CONTENT_LENGTH) text = text.substring(0, MAX_CONTENT_LENGTH - 1) + "…";
         try {
-            // Thích/bỏ thích hoặc theo dõi/bỏ theo dõi lặp lại không tạo thêm thông báo chưa đọc.
             if (actorId != null && notificationDAO.existsUnread(userId, actorId, type, referenceId)) return;
             NotificationDTO notification = notificationDAO.create(
                     userId, actorId, type, referenceType, referenceId, text);

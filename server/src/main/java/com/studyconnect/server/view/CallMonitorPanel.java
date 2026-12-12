@@ -5,7 +5,7 @@ import com.studyconnect.common.dto.CallDTO;
 import javax.swing.*;
 import java.awt.*;
 
-/** Phiên gọi đang diễn ra (từ bộ nhớ Server) và lịch sử cuộc gọi (từ database) của một loại cuộc gọi. */
+
 public class CallMonitorPanel extends JPanel {
     private final JLabel relayStatus = new JLabel("Relay chưa chạy.");
     private final DataTablePanel<CallDTO> active = new DataTablePanel<>(

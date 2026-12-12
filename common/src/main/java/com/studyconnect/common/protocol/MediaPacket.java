@@ -4,15 +4,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/**
- * Định dạng gói UDP dùng chung cho thoại và video.
- * Mọi gói bắt đầu bằng callId (UUID dạng chuỗi, 36 byte) để relay nhận diện phiên.
- * Gói video có thêm header: frameId (int), chunkIndex (short), chunkCount (short).
- */
+
 public final class MediaPacket {
     public static final int CALL_ID_LENGTH = 36;
     public static final int VIDEO_HEADER_LENGTH = CALL_ID_LENGTH + 8;
-    /** Giữ gói nhỏ hơn MTU phổ biến để giảm phân mảnh IP. */
+    
     public static final int MAX_VIDEO_CHUNK = 1200;
     public static final int MAX_VIDEO_CHUNKS = 256;
 

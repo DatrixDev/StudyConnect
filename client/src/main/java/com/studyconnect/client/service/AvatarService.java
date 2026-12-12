@@ -18,10 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
-/**
- * Tải ảnh đại diện lưu trên File Server (avatarUrl dạng "avatar:&lt;tên tệp&gt;")
- * và giữ trong bộ nhớ đệm có giới hạn (bỏ ảnh ít dùng nhất khi đầy).
- */
+
 public final class AvatarService {
     public static final String AVATAR_PREFIX = "avatar:";
     public static final int DEFAULT_MAX_ENTRIES = 120;
@@ -52,7 +49,7 @@ public final class AvatarService {
         };
     }
 
-    /** Dịch vụ dùng chung cho mọi AvatarView của phiên đăng nhập hiện tại. */
+
     public static void install(AvatarService service) {
         shared = service;
     }
@@ -65,10 +62,7 @@ public final class AvatarService {
         return avatarUrl != null && avatarUrl.trim().startsWith(AVATAR_PREFIX);
     }
 
-    /**
-     * Server lưu ảnh với tên "&lt;userId&gt;-&lt;uuid&gt;.&lt;đuôi&gt;"; dùng khi nơi hiển thị
-     * chỉ có avatarUrl mà không có mã người dùng. Trả về -1 nếu không đọc được.
-     */
+
     public static long userIdFromAvatarUrl(String avatarUrl) {
         if (!isServerAvatar(avatarUrl)) {
             return -1L;
@@ -121,16 +115,13 @@ public final class AvatarService {
         }
     }
 
-    /** Dừng luồng tải khi phiên đăng nhập kết thúc. */
+
     public void shutdown() {
         executor.shutdownNow();
         clear();
     }
 
-    /**
-     * Tải ảnh ở luồng nền; callback chạy trên EDT, nhận null nếu không tải được
-     * (khi đó nơi hiển thị dùng ảnh mặc định).
-     */
+
     public void load(long userId, String avatarUrl, Consumer<BufferedImage> onLoaded) {
         if (onLoaded == null) {
             return;

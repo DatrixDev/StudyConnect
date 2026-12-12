@@ -13,11 +13,11 @@ import java.awt.geom.Line2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 
-/** Cửa sổ cuộc gọi: video đối phương, camera của mình, thời lượng và các nút điều khiển. */
+
 public class VideoCallFrame extends JFrame {
     private static final Color VIDEO_BACKGROUND = new Color(16, 32, 52);
     private static final Color VIDEO_TEXT = new Color(214, 226, 238);
-    /** Không nhận frame mới quá thời gian này thì bỏ hình cũ đang đứng yên. */
+    
     private static final long REMOTE_STALE_MILLIS = 3000;
 
     private final boolean video;
@@ -122,7 +122,6 @@ public class VideoCallFrame extends JFrame {
             localVideo = new VideoPanel("Đang mở camera...", true, 16);
             localVideo.setPreferredSize(new Dimension(240, 180));
 
-            // Camera của mình nằm đè ở góc dưới bên phải khung video đối phương.
             remoteVideo.setLayout(new GridBagLayout());
             GridBagConstraints corner = new GridBagConstraints();
             corner.weightx = 1;
@@ -208,7 +207,7 @@ public class VideoCallFrame extends JFrame {
         cameraListener = listener;
     }
 
-    /** Cuộc gọi đã được nhận: bắt đầu tính thời lượng. */
+    
     public void markConnected() {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(this::markConnected);
@@ -232,7 +231,7 @@ public class VideoCallFrame extends JFrame {
         statusLabel.setText(status);
     }
 
-    /** Thông báo lỗi nhỏ dưới tên (ví dụ không mở được micro). */
+    
     public void showNotice(String notice) {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> showNotice(notice));
@@ -250,7 +249,7 @@ public class VideoCallFrame extends JFrame {
         micButton.setButtonColor(enabled ? MainTheme.NAVY : MainTheme.DANGER);
     }
 
-    /** Máy không có micro: nút mic không còn tác dụng. */
+    
     public void setMicUnavailable() {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(this::setMicUnavailable);
@@ -272,21 +271,21 @@ public class VideoCallFrame extends JFrame {
         localVideo.showMessage(enabled ? "Đang mở camera..." : "Camera đã tắt");
     }
 
-    /** Thông báo trong khung camera của mình, ví dụ "Không mở được camera". Gọi từ luồng nào cũng được. */
+    
     public void showLocalMessage(String message) {
         SwingUtilities.invokeLater(() -> {
             if (localVideo != null && cameraOn) localVideo.showMessage(message);
         });
     }
 
-    /** Ảnh xem trước từ camera của mình. Gọi từ luồng nào cũng được. */
+    
     public void showLocalFrame(BufferedImage image) {
         SwingUtilities.invokeLater(() -> {
             if (localVideo != null && cameraOn) localVideo.showImage(image);
         });
     }
 
-    /** Ảnh nhận từ đối phương. Gọi từ luồng nào cũng được. */
+    
     public void showRemoteFrame(BufferedImage image) {
         SwingUtilities.invokeLater(() -> {
             if (remoteVideo == null || !isDisplayable()) return;
@@ -295,7 +294,7 @@ public class VideoCallFrame extends JFrame {
         });
     }
 
-    /** Hiện thông báo thay cho video đối phương (ví dụ Server không hỗ trợ video). */
+    
     public void showRemoteMessage(String message) {
         SwingUtilities.invokeLater(() -> {
             if (remoteVideo != null) remoteVideo.showMessage(message);
@@ -333,7 +332,7 @@ public class VideoCallFrame extends JFrame {
         if (onEnd != null) onEnd.run();
     }
 
-    /** Khung hiển thị ảnh co giãn vừa khung, giữ tỉ lệ; không có ảnh thì hiện thông báo. */
+    
     private static final class VideoPanel extends JPanel {
         private final boolean mirror;
         private final int arc;
@@ -383,7 +382,6 @@ public class VideoCallFrame extends JFrame {
                 int y = (height - drawHeight) / 2;
                 Graphics2D imageGraphics = (Graphics2D) g.create();
                 imageGraphics.clip(shape);
-                // Camera của mình hiển thị như soi gương.
                 int left = mirror ? x + drawWidth : x;
                 int right = mirror ? x : x + drawWidth;
                 imageGraphics.drawImage(image, left, y, right, y + drawHeight,
@@ -406,7 +404,7 @@ public class VideoCallFrame extends JFrame {
         }
     }
 
-    /** Biểu tượng micro vẽ bằng Java2D (bộ icon SVG của ứng dụng không có micro). */
+    
     private static final class MicIcon implements Icon {
         private final int size;
 

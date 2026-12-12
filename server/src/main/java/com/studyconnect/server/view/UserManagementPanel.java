@@ -171,7 +171,7 @@ public class UserManagementPanel extends JPanel {
         return visibleUsers.get(modelRow);
     }
 
-    /** Chi tiết tài khoản kèm số liệu hoạt động do Controller đọc từ database. */
+    
     public void showUserDetail(Component parent, AdminUserDTO user, AdminUserDetailDTO detail) {
         String message = "ID: " + user.id()
                 + "\nUsername: " + user.username()
@@ -231,7 +231,6 @@ public class UserManagementPanel extends JPanel {
                     try {
                         URL resource;
                         if (avatarUrl.startsWith("avatar:")) {
-                            // Ảnh do File Server lưu: đọc trực tiếp từ thư mục ảnh đại diện đã cấu hình.
                             java.nio.file.Path file = java.nio.file.Paths.get(
                                     ServerConfig.current().getAvatarDirectory(),
                                     avatarUrl.substring("avatar:".length())).normalize();

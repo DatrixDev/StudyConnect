@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Kiểm thử vòng đời cuộc gọi không cần MySQL: lịch sử ghi vào DAO giả trong bộ nhớ. */
+
 class CallServiceTest {
     private static final long CALLER = 9_000_000_101L;
     private static final long CALLEE = 9_000_000_102L;
@@ -103,7 +103,7 @@ class CallServiceTest {
         }
     }
 
-    /** Hai user online thật qua socket loopback, không gọi DB/presence. */
+    
     private static final class Fixture implements AutoCloseable {
         private final SessionManager sessions = SessionManager.getInstance();
         private final ClientConnectionManager manager = new ClientConnectionManager();

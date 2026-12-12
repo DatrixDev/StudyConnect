@@ -75,7 +75,7 @@ public class CallHistoryDAO {
         return calls;
     }
 
-    /** type null nghĩa là tất cả loại cuộc gọi. */
+    
     public List<CallDTO> findAllForAdmin(String type, int limit) throws SQLException {
         String sql = SELECT_FIELDS
                 + (type == null ? "" : " WHERE h.call_type = ? ")
@@ -93,7 +93,7 @@ public class CallHistoryDAO {
         return calls;
     }
 
-    /** Đóng các bản ghi còn dang dở từ lần chạy Server trước (Server tắt đột ngột). */
+    
     public int closeUnfinishedCalls() throws SQLException {
         String sql = """
                 UPDATE call_history

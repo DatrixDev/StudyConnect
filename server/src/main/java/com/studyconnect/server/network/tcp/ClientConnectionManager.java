@@ -274,10 +274,7 @@ public class ClientConnectionManager {
         }
     }
 
-    /**
-     * Báo SESSION_REVOKED rồi đóng các kết nối của user, trừ kết nối dùng keptToken.
-     * Dùng khi khóa tài khoản hoặc đổi mật khẩu để Client hiển thị lý do thay vì chỉ mất kết nối.
-     */
+
     public void revokeConnections(long userId, String keptToken, String reason) {
         ServerEvent<String> event = new ServerEvent<>(ServerEventType.SESSION_REVOKED, JsonUtils.toJson(reason));
         event.setTimestamp(System.currentTimeMillis());
@@ -287,14 +284,13 @@ public class ClientConnectionManager {
             try {
                 handler.sendEvent(event);
             } catch (IOException ignored) {
-                // Kết nối đã hỏng: vẫn đóng như bình thường.
             }
             handler.close();
             unregister(handler);
         }
     }
 
-    /** Địa chỉ IP của các kết nối TCP đã xác thực của user (dùng giới hạn nguồn gói UDP). */
+
     public Set<InetAddress> getUserHosts(long userId) {
         Set<InetAddress> hosts = new HashSet<>();
         Set<ClientHandler> userConnections = connectionsByUser.get(userId);

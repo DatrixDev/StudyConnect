@@ -14,10 +14,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * Relay UDP chuyển tiếp gói giữa hai thành viên của một cuộc gọi.
- * Gói bắt đầu bằng callId 36 byte; Server không giải mã phần dữ liệu media.
- */
+
 public class UDPServer implements AutoCloseable {
     private final int port;
     private final InetAddress bindAddress;
@@ -47,10 +44,7 @@ public class UDPServer implements AutoCloseable {
         registerCall(callId, Set.of());
     }
 
-    /**
-     * Đăng ký phiên relay. Nếu allowedHosts không rỗng, chỉ chấp nhận gói từ IP
-     * của các kết nối TCP đã xác thực của hai người tham gia.
-     */
+    
     public void registerCall(String callId, Set<InetAddress> allowedHosts) {
         if (callId == null || callId.length() != MediaPacket.CALL_ID_LENGTH) return;
         sessions.putIfAbsent(callId, new RelaySession(Set.copyOf(allowedHosts == null ? Set.of() : allowedHosts)));
@@ -170,11 +164,7 @@ public class UDPServer implements AutoCloseable {
         sessions.clear();
     }
 
-    /**
-     * Thời điểm gần nhất mà CẢ HAI bên đều đã gửi gói (lấy bên im lặng lâu hơn);
-     * 0 nếu một bên chưa gửi gói nào. Nhờ đó một bên mất kết nối media không bị
-     * che bởi bên còn lại vẫn gửi đều.
-     */
+    
     public long getLastPacketAt(String callId) {
         RelaySession session = callId == null ? null : sessions.get(callId);
         return session == null ? 0L : session.lastBothSeenAt();

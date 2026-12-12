@@ -8,11 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Properties;
 
-/**
- * Cấu hình Server đọc từ server-data/config/server.properties.
- * Giá trị database mặc định lấy từ database.properties trong classpath.
- * Mật khẩu database ưu tiên biến môi trường STUDYCONNECT_DB_PASSWORD và không bao giờ được ghi vào log.
- */
+
 public final class ServerConfig {
     public static final String DB_PASSWORD_ENV = "STUDYCONNECT_DB_PASSWORD";
 
@@ -60,7 +56,7 @@ public final class ServerConfig {
         return new ServerConfig(properties);
     }
 
-    /** Kiểm tra rồi lưu cấu hình; bản lưu trở thành cấu hình hiện tại. */
+
     public void save() throws IOException {
         validate();
         Files.createDirectories(DEFAULT_FILE.getParent());
@@ -124,7 +120,7 @@ public final class ServerConfig {
     public int getLogFileMaxKb() { return number("log.file.max.kb"); }
     public int getLogFileCount() { return number("log.file.count"); }
 
-    /** Mật khẩu thật dùng để kết nối; không hiển thị lên giao diện. */
+
     public String getDbPassword() {
         String fromEnvironment = System.getenv(DB_PASSWORD_ENV);
         if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment;
@@ -144,7 +140,7 @@ public final class ServerConfig {
         values.setProperty(key, value == null ? "" : String.valueOf(value).trim());
     }
 
-    /** Chỉ cập nhật mật khẩu khi người quản trị nhập giá trị mới. */
+
     public void setDbPassword(char[] password, boolean clear) {
         if (clear) {
             values.setProperty("db.password", "");

@@ -9,7 +9,7 @@ import java.awt.*;
 import java.util.Arrays;
 import java.util.function.Consumer;
 
-/** Đổi mật khẩu: mật khẩu hiện tại, mật khẩu mới và xác nhận. */
+
 public class ChangePasswordDialog extends JDialog {
     private static final int MIN_PASSWORD_LENGTH = 6;
     private static final int MAX_PASSWORD_LENGTH = 256;

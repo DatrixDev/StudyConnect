@@ -6,7 +6,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Exercises the actual admin/client SQL after V5, without modifying existing records. */
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql", matches = "true")
 class MilestoneReadOnlyTest {
     @Test

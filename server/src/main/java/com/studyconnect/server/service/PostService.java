@@ -62,7 +62,6 @@ public class PostService {
 
         validateSubject(subject);
 
-        // cập nhật lại dữ liệu đã chuẩn hóa vào DTO
         createPostDTO.setTitle(title);
         createPostDTO.setContent(content);
         createPostDTO.setSubject(subject);
@@ -134,7 +133,7 @@ public class PostService {
         return postDAO.findByAuthor(authorId, viewerId);
     }
 
-    /** Tác giả hoặc quản trị viên được sửa bài viết đang hiển thị. */
+
     public PostDTO updatePost(long userId, boolean admin, UpdatePostDTO command) throws SQLException {
         validateAuthorId(userId);
         if (command == null) {
@@ -159,7 +158,7 @@ public class PostService {
         return getPostById(command.getPostId(), userId);
     }
 
-    /** Xóa mềm (DELETED): dữ liệu và tệp vẫn được giữ để quản trị viên có thể khôi phục. */
+
     public PostDAO.PostOwnership deletePost(long userId, boolean admin, long postId) throws SQLException {
         validateAuthorId(userId);
         PostDAO.PostOwnership ownership = requireVisibleOwnership(postId);
@@ -170,7 +169,7 @@ public class PostService {
         return ownership;
     }
 
-    /** Quản trị viên đổi trạng thái VISIBLE/HIDDEN/DELETED; trả về thông tin trước khi đổi. */
+
     public PostDAO.PostOwnership moderatePost(long postId, String status) throws SQLException {
         validatePostId(postId);
         PostDAO.PostOwnership ownership = postDAO.findOwnership(postId)
@@ -212,7 +211,7 @@ public class PostService {
         return ownership;
     }
 
-    /** Tác giả, tiêu đề, trạng thái của bài viết; null nếu không tồn tại. */
+
     public PostDAO.PostOwnership findOwnership(long postId) throws SQLException {
         validatePostId(postId);
         return postDAO.findOwnership(postId).orElse(null);
@@ -265,7 +264,6 @@ public class PostService {
         }
     }
 
-    // chỉ loại bỏ khoảng trắng ở đầu và cuối
     private String normalize(String value) {
         return value == null ? "" : value.trim();
     }

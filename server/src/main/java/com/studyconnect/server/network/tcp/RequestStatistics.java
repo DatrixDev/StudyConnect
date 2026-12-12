@@ -9,10 +9,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Thống kê request theo action trong lần chạy hiện tại của TCP Server.
- * Chỉ lưu metadata (action, user, trạng thái, thời gian xử lý), không lưu nội dung request.
- */
+
 public class RequestStatistics {
     private static final int RECENT_LIMIT = 500;
 

@@ -259,7 +259,7 @@ public class PostDAO {
         }
     }
 
-    /** Tác giả và trạng thái của bài viết ở mọi trạng thái, dùng để kiểm tra quyền. */
+    
     public Optional<PostOwnership> findOwnership(long postId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(
@@ -390,7 +390,6 @@ public class PostDAO {
 
     private PostDTO mapPost(ResultSet result) throws SQLException {
         Timestamp createdAt = result.getTimestamp("created_at");
-//        String avatarUrl = result.getString("author_avatar_url");
 
         PostDTO post = new PostDTO(
                 result.getLong("id"),

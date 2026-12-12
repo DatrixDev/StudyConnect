@@ -62,7 +62,7 @@ public class UserService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài khoản"));
     }
 
-    /** Đổi mật khẩu và thu hồi các phiên đăng nhập khác của người dùng. */
+    
     public void changePassword(long userId, String currentToken, ChangePasswordDTO command) throws SQLException {
         if (command == null || isBlank(command.getCurrentPassword()) || isBlank(command.getNewPassword())) {
             throw new IllegalArgumentException("Vui lòng nhập mật khẩu hiện tại và mật khẩu mới");
@@ -128,7 +128,7 @@ public class UserService {
         return followDAO.findFollowing(userId);
     }
 
-    /** Quan hệ không đổi (đã theo dõi từ trước/chưa từng theo dõi): updatedAt = 0 để không gửi thông báo lặp. */
+    
     private FollowDTO markUnchanged(FollowDTO result) {
         result.setUpdatedAt(0L);
         return result;

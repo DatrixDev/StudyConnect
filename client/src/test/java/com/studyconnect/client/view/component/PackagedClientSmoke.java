@@ -11,7 +11,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 
-/** Also runs in a separate JVM with the packaged JAR as its only application classpath. */
+
 public final class PackagedClientSmoke {
     public static void main(String[] args) throws Exception {
         verify();

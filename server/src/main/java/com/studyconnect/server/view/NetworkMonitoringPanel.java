@@ -76,7 +76,6 @@ public class NetworkMonitoringPanel extends JPanel {
     public void setSnapshots(boolean running, List<ClientConnectionManager.ConnectionSnapshot> clients,
                              UDPServer.Snapshot audio, UDPServer.Snapshot video, String fileServerInfo,
                              Map<Long, String> usernames) {
-        // Dữ liệu đã được lấy từ bộ đếm trong bộ nhớ, không truy vấn DB trên EDT.
         String selectedId = null;
         int selected = table.getSelectedRow();
         if (selected >= 0) selectedId = String.valueOf(model.getValueAt(table.convertRowIndexToModel(selected), 0));
@@ -121,7 +120,7 @@ public class NetworkMonitoringPanel extends JPanel {
                 + "  •  Lỗi I/O: " + udp.errors();
     }
 
-    /** Tính tốc độ từ hai lần lấy mẫu liên tiếp. */
+
     private static final class RateSample {
         private long nanos;
         private long received;

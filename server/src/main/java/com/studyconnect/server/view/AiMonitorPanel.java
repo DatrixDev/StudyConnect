@@ -9,10 +9,7 @@ import com.studyconnect.server.util.ServerLog;
 import javax.swing.*;
 import java.awt.*;
 
-/**
- * Menu "Quản lý Nexora AI" — chỉ đọc trạng thái sẵn có, không thay đổi logic AI.
- * Số liệu không có nguồn thật thì hiển thị "Chưa có dữ liệu"/"Không hỗ trợ".
- */
+
 public class AiMonitorPanel extends JPanel {
     private final InfoCardPanel overview = new InfoCardPanel("Tổng quan Nexora AI (lần chạy Server hiện tại)");
     private final DataTablePanel<RequestStatistics.RequestRecord> requests = new DataTablePanel<>(

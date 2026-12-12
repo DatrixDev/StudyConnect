@@ -6,7 +6,7 @@ import com.studyconnect.server.network.file.FileTransferServer;
 import javax.swing.*;
 import java.awt.*;
 
-/** Menu "Quản lý tệp": danh sách tệp đính kèm và phiên truyền tải. Không có thao tác xóa tệp. */
+
 public class FilePanel extends JPanel {
     private final DataTablePanel<FileRow> files = new DataTablePanel<>(
             new String[]{"ID", "Tên tệp", "Loại", "Dung lượng", "Người tải lên", "Bài viết", "Trạng thái bài",
@@ -95,7 +95,7 @@ public class FilePanel extends JPanel {
     public DataTablePanel<FileRow> files() { return files; }
     public DataTablePanel<FileTransferServer.TransferSnapshot> transfers() { return transfers; }
 
-    /** Tệp kèm kết quả kiểm tra tồn tại trên đĩa (Controller kiểm tra ngoài EDT). */
+
     public record FileRow(AdminFileDTO file, boolean onDisk) {
     }
 }

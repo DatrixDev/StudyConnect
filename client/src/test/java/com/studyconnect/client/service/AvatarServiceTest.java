@@ -43,7 +43,6 @@ class AvatarServiceTest {
         service.put(2, url(2, 1), image());
         service.put(3, url(3, 1), image());
 
-        // Truy cập ảnh 1 để ảnh 2 trở thành ảnh ít dùng nhất.
         assertSame(first, service.getCached(1, url(1, 1)));
         service.put(4, url(4, 1), image());
 
@@ -111,7 +110,6 @@ class AvatarServiceTest {
 
     @Test
     void failedDownloadReturnsNullAndIsNotCached() throws Exception {
-        // Cổng 1 trên máy cục bộ không có File Server: tải thất bại ngay.
         service = new AvatarService(new FileTransferClient("127.0.0.1", 1), 10);
 
         CompletableFuture<BufferedImage> result = new CompletableFuture<>();

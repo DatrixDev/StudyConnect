@@ -273,7 +273,7 @@ public class MessageDAO {
         return new ReadResult(messageIds, clientMessageIds, readAt);
     }
 
-    /** Metadata tin nhắn cho trang quản trị; không đọc cột nội dung. */
+    
     public List<AdminMessageDTO> findAllForAdmin(int limit) throws SQLException {
         String sql = """
                 SELECT m.id, m.client_message_id, m.sender_id, m.receiver_id,

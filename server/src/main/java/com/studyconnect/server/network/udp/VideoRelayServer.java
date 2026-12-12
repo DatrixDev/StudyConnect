@@ -2,10 +2,7 @@ package com.studyconnect.server.network.udp;
 
 import java.net.InetAddress;
 
-/**
- * Relay UDP cho các mảnh khung hình video (JPEG).
- * Client tự chia/ghép frame theo MediaPacket; buffer đủ cho datagram UDP lớn nhất.
- */
+
 public class VideoRelayServer extends UDPServer {
 
     public VideoRelayServer(int port) {

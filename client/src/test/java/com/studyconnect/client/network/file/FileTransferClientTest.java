@@ -51,7 +51,7 @@ class FileTransferClientTest {
         }
     }
 
-    /** Máy chủ giả: nhận một kết nối và xử lý theo kịch bản của từng test. */
+
     private FileTransferClient startServer(ServerScript script) throws IOException {
         serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
         serverThread = new Thread(() -> {
@@ -61,7 +61,6 @@ class FileTransferClientTest {
                 script.handle(input, output);
                 output.flush();
             } catch (IOException ignored) {
-                // Kết nối bị đóng theo kịch bản.
             }
         }, "fake-file-server");
         serverThread.setDaemon(true);
@@ -143,7 +142,6 @@ class FileTransferClientTest {
             output.writeLong(100_000);
             output.write(new byte[1000]);
             output.flush();
-            // Đóng kết nối khi mới gửi được một phần tệp.
         });
 
         IOException error = assertThrows(IOException.class,
@@ -201,12 +199,10 @@ class FileTransferClientTest {
             input.readUTF();
             input.readUTF();
             long size = input.readLong();
-            // Từ chối ngay khi đọc xong phần đầu, trước khi nhận nội dung tệp.
             output.writeBoolean(false);
             output.writeUTF("Ảnh đại diện không được vượt quá 5 MB");
             output.writeUTF("");
             output.flush();
-            // Bỏ qua phần còn lại để đóng kết nối êm (tránh RST xóa phản hồi trên Windows).
             input.skipNBytes(size);
         });
 
@@ -225,7 +221,6 @@ class FileTransferClientTest {
             input.readUTF();
             long size = input.readLong();
             input.readFully(new byte[(int) size]);
-            // Đóng kết nối mà không trả lời.
         });
 
         IOException error = assertThrows(IOException.class,

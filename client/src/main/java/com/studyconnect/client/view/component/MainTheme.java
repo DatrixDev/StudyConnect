@@ -98,18 +98,14 @@ public final class MainTheme {
                             + type.getResourcePath()
             );
 
-            /*
-             * Trả về icon rỗng để ứng dụng không bị crash.
-             */
+
             return new EmptyIcon(size, size);
         }
 
         FlatSVGIcon icon = new FlatSVGIcon(resource)
                 .derive(size, size);
 
-        /*
-         * Chuyển toàn bộ màu trong SVG thành màu yêu cầu.
-         */
+
         icon.setColorFilter(
                 new FlatSVGIcon.ColorFilter(
                         originalColor -> color
@@ -203,9 +199,7 @@ public final class MainTheme {
             setCaretColor(TEAL);
             setOpaque(false);
 
-            /*
-             * Chừa khoảng trống bên trái cho SVG icon.
-             */
+
             setBorder(
                     new EmptyBorder(0, 46, 0, 15)
             );
@@ -219,9 +213,7 @@ public final class MainTheme {
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = quality(graphics);
 
-            /*
-             * Background.
-             */
+
             g.setColor(Color.WHITE);
 
             g.fill(
@@ -235,9 +227,7 @@ public final class MainTheme {
                     )
             );
 
-            /*
-             * Border.
-             */
+
             g.setColor(
                     hasFocus()
                             ? TEAL
@@ -257,14 +247,10 @@ public final class MainTheme {
 
             g.dispose();
 
-            /*
-             * Vẽ text và caret của JTextField.
-             */
+
             super.paintComponent(graphics);
 
-            /*
-             * Vẽ SVG search icon.
-             */
+
             int iconX = 16;
 
             int iconY =
@@ -279,9 +265,7 @@ public final class MainTheme {
                     iconY
             );
 
-            /*
-             * Placeholder.
-             */
+
             if (getText().isEmpty() && !hasFocus()) {
                 Graphics2D placeholderGraphics =
                         quality(graphics);
@@ -309,7 +293,6 @@ public final class MainTheme {
 
         @Override
         protected void paintBorder(Graphics graphics) {
-            // Border đã được vẽ trong paintComponent().
         }
     }
 
@@ -322,40 +305,6 @@ public final class MainTheme {
         public boolean getScrollableTracksViewportHeight() { return false; }
     }
 
-//    public static class LineIcon implements Icon {
-//        private final IconType type; private final int size; private final Color color;
-//        public LineIcon(IconType type, int size, Color color) { this.type = type; this.size = size; this.color = color; }
-//        public int getIconWidth() { return size; }
-//        public int getIconHeight() { return size; }
-//        public void paintIcon(Component c, Graphics graphics, int x, int y) {
-//            Graphics2D g = quality(graphics); g.translate(x, y); g.setColor(color);
-//            g.setStroke(new BasicStroke(Math.max(1.6f, size / 12f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-//            int s = size, m = s / 2;
-//            switch (type) {
-//                case HOME -> { Path2D p=new Path2D.Double(); p.moveTo(2,m); p.lineTo(m,2); p.lineTo(s-2,m); g.draw(p); g.drawRect(5,m-1,s-10,m-2); }
-//                case CHAT -> { g.drawRoundRect(2,3,s-4,s-8,7,7); g.drawLine(7,s-5,4,s-1); }
-//                case GROUP -> { g.drawOval(m-4,2,8,8); g.drawOval(1,6,7,7); g.drawOval(s-8,6,7,7); g.drawArc(4,11,s-8,s-5,0,180); }
-//                case DOCUMENT -> { g.drawRect(4,2,s-8,s-4); g.drawLine(s-8,2,s-4,7); }
-//                case USER -> { g.drawOval(m-5,2,10,10); g.drawArc(3,12,s-6,s-8,0,180); }
-//                case BELL -> { g.drawArc(5,3,s-10,s-7,0,180); g.drawLine(5,m,3,s-5); g.drawLine(s-5,m,s-3,s-5); g.drawLine(3,s-5,s-3,s-5); }
-//                case IMAGE -> { g.drawRect(2,3,s-4,s-6); g.drawOval(s-8,6,3,3); g.drawLine(4,s-5,m,m); g.drawLine(m,m,s-4,s-5); }
-//                case POLL -> { g.drawLine(4,s-3,4,m); g.drawLine(m,s-3,m,4); g.drawLine(s-4,s-3,s-4,8); }
-//                case SMILE -> { g.drawOval(2,2,s-4,s-4); g.fillOval(7,8,2,2); g.fillOval(s-9,8,2,2); g.drawArc(7,8,s-14,s-10,190,160); }
-//                case SEND -> { Path2D p=new Path2D.Double(); p.moveTo(2,3); p.lineTo(s-2,m); p.lineTo(2,s-3); p.lineTo(6,m); p.closePath(); g.draw(p); g.drawLine(6,m,s-3,m); }
-//                case EDIT -> { g.drawRect(3,6,s-8,s-8); g.drawLine(8,s-5,s-3,3); }
-//                case SHARE -> { g.drawArc(2,7,s-8,s-8,40,150); g.drawLine(s-9,5,s-3,6); g.drawLine(s-3,6,s-5,12); }
-//                case MORE -> { g.fillOval(2,m-1,3,3); g.fillOval(m-1,m-1,3,3); g.fillOval(s-5,m-1,3,3); }
-//                case LIKE -> { g.drawRect(2,m,5,s-m-3); g.drawLine(8,s-3,s-4,s-3); g.drawLine(s-4,s-3,s-2,m); g.drawLine(s-2,m,m,m); g.drawLine(m,m,m-1,3); }
-//                case COMMENT -> { g.drawOval(2,3,s-4,s-8); g.drawLine(7,s-5,4,s-1); }
-//                case ATTACH -> { g.drawArc(5,2,s-8,s-4,70,230); g.drawArc(2,5,s-7,s-7,250,230); }
-//                case VIDEO -> { g.drawRoundRect(1,5,s-8,s-10,4,4); g.drawLine(s-7,m,s-1,6); g.drawLine(s-1,6,s-1,s-6); g.drawLine(s-1,s-6,s-7,m); }
-//                case PHONE -> { g.drawArc(4,2,s-8,s-4,110,140); g.drawLine(5,4,2,7); g.drawLine(s-5,s-4,s-2,s-7); }
-//                case CALENDAR -> { g.drawRect(2,5,s-4,s-7); g.drawLine(2,10,s-2,10); g.drawLine(7,2,7,7); g.drawLine(s-7,2,s-7,7); }
-//                default -> { }
-//            }
-//            g.dispose();
-//        }
-//    }
 
     private static class EmptyIcon implements Icon {
 
@@ -384,7 +333,6 @@ public final class MainTheme {
                 int x,
                 int y
         ) {
-            // Không vẽ gì khi thiếu resource.
         }
     }
 

@@ -7,7 +7,7 @@ import com.studyconnect.server.model.dto.AdminPostDTO;
 import javax.swing.*;
 import java.awt.*;
 
-/** Menu "Quản lý nội dung": bài viết, bình luận, lượt thích. */
+
 public class ContentPanel extends JPanel {
     private final DataTablePanel<AdminPostDTO> posts = new DataTablePanel<>(
             new String[]{"ID", "Tiêu đề", "Tác giả", "Chủ đề", "Trạng thái", "Thích", "Bình luận", "Tệp",

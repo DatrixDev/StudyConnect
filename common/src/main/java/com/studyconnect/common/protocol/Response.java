@@ -15,7 +15,6 @@ public class Response<T> implements Serializable {
         this.timestamp = System.currentTimeMillis();
     }
 
-    // constructor để tạo một Response với tất cả các trường
     public Response(String requestId, StatusCode statusCode, String message, T data) {
         this();
         this.requestId = requestId;
@@ -24,12 +23,10 @@ public class Response<T> implements Serializable {
         this.data = data;
     }
 
-    // constructor để tạo một Response thành công với dữ liệu
     public static <T> Response<T> success(String requestId, String message, T data) {
         return new Response<T>(requestId, StatusCode.SUCCESS, message, data);
     }
 
-    // constructor để tạo một Response lỗi với mã trạng thái và thông điệp
     public static <T> Response<T> error(String resquestId, StatusCode statusCode, String message) {
         return new Response<T>(resquestId, statusCode, message, null);
     }

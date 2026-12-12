@@ -41,7 +41,6 @@ public class MessageService {
                 MessageDeliveryMode.SERVER_RELAY,
                 MessageStatus.SENT
         );
-        // Gửi lại cùng clientMessageId chỉ hợp lệ khi đúng người gửi và người nhận ban đầu.
         if (message.getSenderId() != senderId || message.getReceiverId() != validated.receiverId()) {
             throw new IllegalArgumentException("clientMessageId đã được dùng cho tin nhắn khác");
         }

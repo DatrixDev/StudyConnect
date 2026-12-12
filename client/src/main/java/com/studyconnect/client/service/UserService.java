@@ -17,7 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Hồ sơ, tìm kiếm và theo dõi người dùng. Token lấy từ phiên hiện tại. */
+
 public class UserService {
     private final TCPClient tcpClient;
 
@@ -28,7 +28,7 @@ public class UserService {
         this.tcpClient = tcpClient;
     }
 
-    /** userId &lt;= 0: hồ sơ của chính người đang đăng nhập. */
+
     public Response<UserProfileDTO> getProfile(long userId) throws IOException {
         String data = userId > 0 ? JsonUtils.toJson(userId) : "";
         return toEntity(send(ActionType.GET_PROFILE, data), UserProfileDTO.class);
@@ -41,7 +41,7 @@ public class UserService {
         return toEntity(send(ActionType.UPDATE_PROFILE, JsonUtils.toJson(command)), UserDTO.class);
     }
 
-    /** Server không trả dữ liệu khi đổi mật khẩu thành công: data = TRUE. */
+
     public Response<Boolean> changePassword(ChangePasswordDTO command) throws IOException {
         if (command == null) {
             throw new IllegalArgumentException("Thông tin đổi mật khẩu không được null");

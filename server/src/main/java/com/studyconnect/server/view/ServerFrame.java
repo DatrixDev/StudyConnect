@@ -58,7 +58,6 @@ public class ServerFrame extends JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 
-//        ServerTheme.installFrameIcon(this);
 
         initializeUI();
         setServerRunning(false);
@@ -130,10 +129,7 @@ public class ServerFrame extends JFrame {
                 new BorderLayout()
         );
 
-        /*
-         * Không dùng 260 vì Windows scale 125%
-         * sẽ hiển thị thành khoảng 325px.
-         */
+
         sidebar.setPreferredSize(
                 new Dimension(
                         SIDEBAR_WIDTH,
@@ -255,37 +251,12 @@ public class ServerFrame extends JFrame {
         addMenu(upper, "Nhật ký hệ thống", "audit", LOGS_PAGE, false);
         addMenu(upper, "Cài đặt Server", "settings", SETTINGS_PAGE, false);
 
-//        JLabel footer = new JLabel(
-//                "v1.0.0  |  StudyConnect Server",
-//                SwingConstants.CENTER
-//        );
-//
-//        footer.setForeground(ServerTheme.MUTED);
-//        footer.setFont(
-//                ServerTheme.font(
-//                        Font.PLAIN,
-//                        9
-//                )
-//        );
-//
-//        footer.setBorder(
-//                new EmptyBorder(
-//                        0,
-//                        4,
-//                        12,
-//                        4
-//                )
-//        );
 
         sidebar.add(
                 upper,
                 BorderLayout.NORTH
         );
 
-//        sidebar.add(
-//                footer,
-//                BorderLayout.SOUTH
-//        );
 
         return sidebar;
     }

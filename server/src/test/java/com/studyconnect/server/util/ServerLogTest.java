@@ -22,7 +22,6 @@ class ServerLogTest {
 
         assertTrue(ServerLog.getInstance().snapshot().stream()
                 .anyMatch(entry -> entry.message().equals("File Server đang chạy " + marker)));
-        // Console vẫn nhận dòng (ký tự không mã hóa được thành '?'), không bị chặn hay mất.
         assertTrue(console.toString(java.nio.charset.StandardCharsets.ISO_8859_1).contains(number));
     }
 

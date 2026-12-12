@@ -545,7 +545,7 @@ public class MessagesPanel extends JPanel {
     }
 
 
-    /** Nút dùng icon SVG của MainTheme (ký tự như ☎ không có trong font Segoe UI nên hiện ô vuông). */
+
     private JButton createIconButton(MainTheme.IconType icon, String tooltip) {
         JButton button = createButton("", tooltip);
         button.setIcon(MainTheme.svgIcon(icon, 20, MainTheme.NAVY));
@@ -659,7 +659,7 @@ public class MessagesPanel extends JPanel {
         callHistoryButton.setVisible(true);
     }
 
-    /** Bấm vào tin nhắn gửi lỗi để gửi lại (cùng clientMessageId nên Server không tạo bản trùng). */
+
     public void setRetryListener(Consumer<MessageDTO> listener) {
         this.retryListener = listener;
     }

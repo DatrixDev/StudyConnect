@@ -49,12 +49,10 @@ class VideoFrameAssemblerTest {
         assertNull(accept(packets.get(1), 0));
         assertEquals(1, assembler.pendingFrames());
 
-        // Mảnh cuối đến quá muộn: frame cũ đã bị bỏ, mảnh lẻ không thể tạo thành frame.
         long late = VideoFrameAssembler.FRAME_TIMEOUT_MILLIS + 1;
         assertNull(accept(packets.get(2), late));
         assertEquals(1, assembler.pendingFrames());
 
-        // Frame tiếp theo vẫn ghép bình thường.
         byte[] next = randomBytes(500);
         assertArrayEquals(next, accept(VideoTransport.fragment(callId, 2, next).get(0), late));
     }
@@ -136,7 +134,7 @@ class VideoFrameAssemblerTest {
         return assembler.accept(packet, 0, packet.length, now);
     }
 
-    /** Tự dựng header để tạo được cả gói sai mà MediaPacket.videoChunk không cho phép. */
+    
     private static byte[] chunk(byte[] callId, int frameId, int index, int count, byte[] payload) {
         return ByteBuffer.allocate(MediaPacket.VIDEO_HEADER_LENGTH + payload.length)
                 .put(callId)

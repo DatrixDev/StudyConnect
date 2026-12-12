@@ -19,7 +19,6 @@ class AudioRelayServerTest {
             InetAddress localhost = InetAddress.getByName("127.0.0.1");
             int port = relay.getSnapshot().port();
             first.send(new DatagramPacket(payload, payload.length, localhost, port));
-            // Đợi relay đăng ký peer đầu trước khi gửi peer thứ hai.
             long deadline = System.nanoTime() + 2_000_000_000L;
             while (relay.getSnapshot().receivedPackets() < 1 && System.nanoTime() < deadline) Thread.sleep(10);
             second.send(new DatagramPacket(payload, payload.length, localhost, port));
@@ -28,7 +27,6 @@ class AudioRelayServerTest {
             first.receive(received);
             assertEquals(new String(payload, StandardCharsets.UTF_8),
                     new String(received.getData(), received.getOffset(), received.getLength(), StandardCharsets.UTF_8));
-            // Đăng ký lặp phải giữ nguyên địa chỉ hai peer.
             relay.registerCall(callId);
             first.send(new DatagramPacket(payload, payload.length, localhost, port));
             second.setSoTimeout(2000);

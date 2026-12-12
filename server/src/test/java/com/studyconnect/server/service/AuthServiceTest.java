@@ -107,7 +107,6 @@ class AuthServiceTest {
         return command;
     }
 
-    // DAO trong bộ nhớ chỉ dùng để kiểm thử race và lỗi, không thay dữ liệu ứng dụng.
     private static class TestUserDAO extends UserDAO {
         private final User user = new User();
         private boolean lockAfterLookup;

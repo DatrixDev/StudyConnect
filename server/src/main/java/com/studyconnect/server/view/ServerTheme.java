@@ -178,7 +178,7 @@ public final class ServerTheme {
     private static final java.time.format.DateTimeFormatter DATE_TIME =
             java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
-    /** Thời gian dạng dd/MM/yyyy HH:mm:ss; "--" nếu chưa có. */
+
     public static String formatTime(long epochMillis) {
         if (epochMillis <= 0) return "--";
         return java.time.Instant.ofEpochMilli(epochMillis)
@@ -208,7 +208,7 @@ public final class ServerTheme {
         return seconds % 60 + " giây";
     }
 
-    /** Hộp thoại chỉ đọc hiển thị chi tiết dạng văn bản, có thanh cuộn khi dài. */
+
     public static void showDetail(Component parent, String title, String text) {
         JTextArea area = new JTextArea(text);
         area.setEditable(false);

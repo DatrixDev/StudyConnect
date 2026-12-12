@@ -33,7 +33,6 @@ public class CommentService {
         this.authToken = authToken;
     }
 
-    // tạo bình luận mới cho bài viết
     public Response<CommentDTO> createComment(
             CreateCommentDTO createCommentDTO
     ) throws IOException {
@@ -59,7 +58,6 @@ public class CommentService {
         return convertCommentResponse(rawResponse);
     }
 
-    // lấy danh sách bình luận của một bài viết
     public Response<List<CommentDTO>> getComments(
             long postId
     ) throws IOException {
@@ -83,7 +81,6 @@ public class CommentService {
         return convertCommentListResponse(rawResponse);
     }
 
-    // xóa bình luận (tác giả bình luận, chủ bài viết hoặc quản trị viên)
     public Response<ContentRemovedEventDTO> deleteComment(
             long commentId
     ) throws IOException {
