@@ -2,7 +2,7 @@
 
 Cập nhật: 12/12/2026. Trạng thái tổng thể: **đã tích hợp M3–M5 vào máy chính; đang nghiệm thu M6, chưa nghiệm thu toàn dự án**.
 
-Mốc bàn giao Git: chủ dự án đã yêu cầu commit/push toàn bộ đợt tích hợp và các bản sửa Client lên `origin/main`. Phiên tiếp theo lấy HEAD mới nhất của `main`; `66237a1` chỉ là nền lịch sử. Chat nhóm, gọi nhóm, nhóm học tập và thư viện tài liệu chưa được triển khai trong đợt này.
+Mốc bàn giao Git: chủ dự án đã yêu cầu commit/push toàn bộ đợt tích hợp và các bản sửa Client. Commit triển khai `8e5ee4c`; GitHub từ chối push trực tiếp `main` vì bắt buộc Pull Request. Dùng nhánh `integration/m3-m6-client-fixes` trước khi PR được merge, hoặc HEAD mới nhất của `main` sau khi merge; `66237a1` chỉ là nền lịch sử. Chat nhóm, gọi nhóm, nhóm học tập và thư viện tài liệu chưa được triển khai trong đợt này.
 
 ## M6 — Tích hợp bàn giao và kiểm thử trên máy chính (12/12/2026)
 
