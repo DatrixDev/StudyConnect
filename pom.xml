@@ -20,4 +20,13 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
+    <profiles>
+        <!-- Verify/package without replacing classes used by a running IDE application. -->
+        <profile>
+            <id>isolated-build</id>
+            <build>
+                <directory>${maven.multiModuleProjectDirectory}/.verification-build/${project.artifactId}</directory>
+            </build>
+        </profile>
+    </profiles>
 </project>

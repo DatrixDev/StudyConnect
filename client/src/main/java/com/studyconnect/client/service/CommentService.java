@@ -2,6 +2,7 @@ package com.studyconnect.client.service;
 
 import com.studyconnect.client.network.tcp.TCPClient;
 import com.studyconnect.common.dto.CommentDTO;
+import com.studyconnect.common.dto.ContentRemovedEventDTO;
 import com.studyconnect.common.dto.CreateCommentDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
@@ -80,6 +81,47 @@ public class CommentService {
                 tcpClient.sendRequest(request);
 
         return convertCommentListResponse(rawResponse);
+    }
+
+    // xóa bình luận (tác giả bình luận, chủ bài viết hoặc quản trị viên)
+    public Response<ContentRemovedEventDTO> deleteComment(
+            long commentId
+    ) throws IOException {
+        requireLogin();
+
+        if (commentId <= 0) {
+            throw new IllegalArgumentException(
+                    "Mã bình luận không hợp lệ"
+            );
+        }
+
+        Request<String> request = new Request<>(
+                ActionType.DELETE_COMMENT,
+                authToken,
+                JsonUtils.toJson(commentId)
+        );
+
+        Response<String> rawResponse =
+                tcpClient.sendRequest(request);
+
+        ContentRemovedEventDTO removed = null;
+        if (rawResponse.isSuccess()
+                && rawResponse.getData() != null
+                && !rawResponse.getData().isBlank()) {
+            removed = JsonUtils.fromJson(
+                    rawResponse.getData(),
+                    ContentRemovedEventDTO.class
+            );
+        }
+
+        Response<ContentRemovedEventDTO> response = new Response<>(
+                rawResponse.getRequestId(),
+                rawResponse.getStatusCode(),
+                rawResponse.getMessage(),
+                removed
+        );
+        response.setTimestamp(rawResponse.getTimestamp());
+        return response;
     }
 
     private Response<CommentDTO> convertCommentResponse(

@@ -1,5 +1,7 @@
 package com.studyconnect.server.network.session;
 
+import com.studyconnect.server.util.ServerConfig;
+
 import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,11 +14,11 @@ public final class SessionManager {
     private static final SessionManager INSTANCE = new SessionManager();
 
     private final ConcurrentMap<String, Session> sessions = new ConcurrentHashMap<>();
-    private final long timeoutMillis;
+    private volatile long timeoutMillis;
     private final LongSupplier clock;
 
     private SessionManager() {
-        this(TimeUnit.MINUTES.toMillis(Long.getLong("studyconnect.session.timeout.minutes", 720L)),
+        this(TimeUnit.MINUTES.toMillis(ServerConfig.current().getSessionTimeoutMinutes()),
                 System::currentTimeMillis);
     }
 
@@ -30,6 +32,27 @@ public final class SessionManager {
 
     public static SessionManager getInstance() {
         return INSTANCE;
+    }
+
+    /** Thời hạn mới áp dụng cho mọi phiên, tính từ lúc phiên được tạo. */
+    public void setTimeoutMinutes(long minutes) {
+        if (minutes <= 0) throw new IllegalArgumentException("Thời hạn phiên phải lớn hơn 0");
+        timeoutMillis = TimeUnit.MINUTES.toMillis(minutes);
+    }
+
+    public long getTimeoutMinutes() {
+        return TimeUnit.MILLISECONDS.toMinutes(timeoutMillis);
+    }
+
+    public synchronized int getSessionCount() {
+        removeExpiredSessions();
+        return sessions.size();
+    }
+
+    /** Thời điểm tạo phiên của token, 0 nếu token không còn tồn tại. */
+    public synchronized long getCreatedAt(String token) {
+        Session session = token == null ? null : sessions.get(token);
+        return session == null ? 0L : session.createdAt();
     }
 
     public synchronized String createSession(long userId) {
@@ -72,6 +95,12 @@ public final class SessionManager {
 
     public synchronized void removeUserSessions(long userId) {
         sessions.entrySet().removeIf(entry -> entry.getValue().userId() == userId);
+    }
+
+    /** Thu hồi các phiên khác của user, giữ lại phiên đang thao tác (ví dụ sau khi đổi mật khẩu). */
+    public synchronized void removeOtherUserSessions(long userId, String keptToken) {
+        sessions.entrySet().removeIf(entry -> entry.getValue().userId() == userId
+                && !entry.getKey().equals(keptToken));
     }
 
     public synchronized void removeExpiredSessions() {

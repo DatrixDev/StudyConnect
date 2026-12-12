@@ -39,3 +39,12 @@ build/
 
 ### NO UPLOAD FILE ###
 /server-data/uploads/
+/server-data/config/
+/server-data/logs/
+
+# Local handover and integration safety copies
+/Đạt Lỏ/
+.integration-backups/
+/.integration-backup-location
+/.verification-build/
+/.runtime/

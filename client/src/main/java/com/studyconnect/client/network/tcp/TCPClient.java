@@ -1,5 +1,6 @@
 package com.studyconnect.client.network.tcp;
 
+import com.studyconnect.common.protocol.FrameData;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -51,6 +52,8 @@ public class TCPClient implements AutoCloseable {
     private volatile DataOutputStream output;
     private volatile Thread readerThread;
     private volatile boolean running;
+    private volatile boolean closed;
+    private volatile Runnable disconnectListener;
 
     public TCPClient(String serverHost, int serverPort) {
         this.serverHost = serverHost;
@@ -202,6 +205,8 @@ public class TCPClient implements AutoCloseable {
 
     private void writeRequest(Request<String> request)
             throws IOException {
+        // Mã hóa trước: dữ liệu quá lớn bị từ chối mà không ghi dở frame.
+        byte[] data = FrameData.encode(request.getData());
         synchronized (writeLock) {
             if (!isConnected() || output == null) {
                 throw new IOException(
@@ -218,11 +223,7 @@ public class TCPClient implements AutoCloseable {
                 output.writeUTF(request.getToken());
             }
 
-            output.writeUTF(
-                    request.getData() == null
-                            ? ""
-                            : request.getData()
-            );
+            output.write(data);
             output.writeLong(request.getTimestamp());
             output.flush();
         }
@@ -285,7 +286,7 @@ public class TCPClient implements AutoCloseable {
         String requestId = currentInput.readUTF();
         String statusName = currentInput.readUTF();
         String message = currentInput.readUTF();
-        String data = currentInput.readUTF();
+        String data = FrameData.read(currentInput);
         long timestamp = currentInput.readLong();
 
         StatusCode statusCode;
@@ -322,7 +323,7 @@ public class TCPClient implements AutoCloseable {
             DataInputStream currentInput
     ) throws IOException {
         String eventName = currentInput.readUTF();
-        String data = currentInput.readUTF();
+        String data = FrameData.read(currentInput);
         long timestamp = currentInput.readLong();
 
         ServerEventType eventType;
@@ -372,6 +373,8 @@ public class TCPClient implements AutoCloseable {
     }
 
     private void handleReaderStopped(Throwable failure) {
+        // Reader của kết nối cũ kết thúc muộn thì không được đóng kết nối mới.
+        if (Thread.currentThread() != readerThread) return;
         running = false;
         closeTransport();
 
@@ -380,6 +383,25 @@ public class TCPClient implements AutoCloseable {
                 failure
         );
         failPendingRequests(exception);
+        Runnable listener = disconnectListener;
+        if (!closed && listener != null) listener.run();
+    }
+
+    /** Được gọi (từ thread mạng) mỗi khi kết nối bị mất mà không phải do {@link #close()}. */
+    public void setDisconnectListener(Runnable listener) {
+        disconnectListener = listener;
+    }
+
+    /** Chủ động bỏ kết nối hiện tại (ví dụ PING quá hạn) để kết nối lại; vẫn dùng lại được đối tượng này. */
+    public void dropConnection() {
+        running = false;
+        closeTransport();
+        failPendingRequests(new IOException("Kết nối đến server không phản hồi"));
+    }
+
+    /** Gỡ toàn bộ listener sự kiện (khi đăng xuất, các controller của phiên cũ không còn dùng). */
+    public void removeAllServerEventListeners() {
+        eventListeners.clear();
     }
 
     private void failPendingRequests(Throwable failure) {
@@ -400,6 +422,7 @@ public class TCPClient implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         running = false;
         closeTransport();
         failPendingRequests(

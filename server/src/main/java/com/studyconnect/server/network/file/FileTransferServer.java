@@ -1,9 +1,21 @@
 package com.studyconnect.server.network.file;
 
+import com.studyconnect.server.util.ServerConfig;
+
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.UnknownHostException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,11 +24,20 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class FileTransferServer {
+    /** Số phiên đã kết thúc giữ lại để xem trên trang quản trị. */
+    private static final int FINISHED_HISTORY_LIMIT = 200;
+
+    private final InetAddress bindAddress;
     private final int port;
+    private final int timeoutMillis;
+    private final FileUploadHandler.Settings settings;
     private final ExecutorService pool;
     private final Set<Socket> connections = ConcurrentHashMap.newKeySet();
+    private final Set<Transfer> activeTransfers = ConcurrentHashMap.newKeySet();
+    private final Deque<Transfer> finishedTransfers = new ArrayDeque<>();
     private final AtomicBoolean started = new AtomicBoolean();
     private final AtomicBoolean stopped = new AtomicBoolean();
     private volatile boolean running;
@@ -27,13 +48,41 @@ public class FileTransferServer {
     }
 
     public FileTransferServer(int port, int maximumTransfers) {
-        if (port < 0 || port > 65535 || maximumTransfers < 1) {
+        this(null, port, maximumTransfers, 30, FileUploadHandler.Settings.defaults());
+    }
+
+    /** Tạo File Server theo cấu hình đã lưu (bind, cổng, số phiên, timeout, thư mục, giới hạn dung lượng). */
+    public FileTransferServer(ServerConfig config) {
+        this(resolveBindAddress(config.getBindHost()), config.getFilePort(), config.getMaxFileTransfers(),
+                config.getFileTimeoutSeconds(), new FileUploadHandler.Settings(
+                        Paths.get(config.getUploadDirectory()),
+                        Paths.get(config.getAvatarDirectory()),
+                        config.getMaxImageMb() * 1024L * 1024L,
+                        config.getMaxDocumentMb() * 1024L * 1024L
+                ));
+    }
+
+    private FileTransferServer(InetAddress bindAddress, int port, int maximumTransfers, int timeoutSeconds,
+                               FileUploadHandler.Settings settings) {
+        if (port < 0 || port > 65535 || maximumTransfers < 1 || timeoutSeconds < 1) {
             throw new IllegalArgumentException("Cấu hình File Server không hợp lệ");
         }
+        this.bindAddress = bindAddress;
         this.port = port;
+        this.timeoutMillis = (int) TimeUnit.SECONDS.toMillis(timeoutSeconds);
+        this.settings = settings;
         // Không xếp hàng socket: từ chối ngay khi đủ số phiên truyền tệp.
         this.pool = new ThreadPoolExecutor(0, maximumTransfers, 60, TimeUnit.SECONDS,
                 new SynchronousQueue<>());
+    }
+
+    private static InetAddress resolveBindAddress(String host) {
+        if (host == null || host.isBlank() || "0.0.0.0".equals(host.trim())) return null;
+        try {
+            return InetAddress.getByName(host.trim());
+        } catch (UnknownHostException exception) {
+            throw new IllegalArgumentException("Địa chỉ bind không hợp lệ: " + host);
+        }
     }
 
     public void run() {
@@ -42,7 +91,7 @@ public class FileTransferServer {
         try {
             synchronized (this) {
                 if (stopped.get()) return;
-                serverSocket = new ServerSocket(port);
+                serverSocket = new ServerSocket(port, 50, bindAddress);
                 running = true;
             }
 
@@ -55,29 +104,36 @@ public class FileTransferServer {
                         closeSocket(socket);
                         break;
                     }
-                    socket.setSoTimeout(30_000);
+                    socket.setSoTimeout(timeoutMillis);
                     connections.add(socket);
+                    Transfer transfer = new Transfer(socket.getInetAddress() == null
+                            ? "--" : socket.getInetAddress().getHostAddress());
                     try {
                         pool.execute(() -> {
+                            activeTransfers.add(transfer);
                             try {
-                                new FileUploadHandler(socket).run();
+                                new FileUploadHandler(socket, settings, transfer).run();
                             } finally {
                                 connections.remove(socket);
                                 closeSocket(socket);
+                                transfer.finishIfRunning("Kết nối đã đóng trước khi hoàn tất");
+                                archive(transfer);
                             }
                         });
                     } catch (RejectedExecutionException exception) {
                         connections.remove(socket);
                         closeSocket(socket);
+                        transfer.fail("Từ chối: đã đạt giới hạn phiên truyền tệp");
+                        archive(transfer);
                     }
                 }
             }
         } catch (SocketException e) {
             if (running) {
-                e.printStackTrace();
+                System.err.println("[ERROR] File Server lỗi socket: " + e.getMessage());
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            System.err.println("[ERROR] Không thể chạy File Server tại cổng " + port + ": " + e.getMessage());
         } finally {
             stop();
         }
@@ -105,10 +161,100 @@ public class FileTransferServer {
         }
     }
 
+    private void archive(Transfer transfer) {
+        activeTransfers.remove(transfer);
+        synchronized (finishedTransfers) {
+            finishedTransfers.addFirst(transfer);
+            while (finishedTransfers.size() > FINISHED_HISTORY_LIMIT) finishedTransfers.removeLast();
+        }
+    }
+
+    /** Phiên đang chạy trước, sau đó là các phiên đã kết thúc gần nhất. */
+    public List<TransferSnapshot> getTransfers() {
+        List<TransferSnapshot> result = new ArrayList<>();
+        for (Transfer transfer : activeTransfers) result.add(transfer.snapshot());
+        result.sort(Comparator.comparingLong(TransferSnapshot::startedAt).reversed());
+        synchronized (finishedTransfers) {
+            for (Transfer transfer : finishedTransfers) result.add(transfer.snapshot());
+        }
+        return result;
+    }
+
+    public Path getUploadDirectory() { return settings.uploadDirectory(); }
+    public Path getAvatarDirectory() { return settings.avatarDirectory(); }
     public boolean isRunning() { return running; }
     public int getConnectionCount() { return connections.size(); }
     public int getPort() {
         ServerSocket current = serverSocket;
         return current == null ? port : current.getLocalPort();
+    }
+
+    public record TransferSnapshot(String id, String remoteHost, String operation, Long userId,
+                                   String fileName, long totalBytes, long receivedBytes, long sentBytes,
+                                   long startedAt, long finishedAt, String status, String error) {
+        public boolean upload() {
+            return operation != null && operation.startsWith("UPLOAD");
+        }
+
+        /** Tiến độ 0-100, -1 nếu chưa biết kích thước. */
+        public int progress() {
+            if (totalBytes <= 0) return -1;
+            long done = upload() ? receivedBytes : sentBytes;
+            return (int) Math.min(100, done * 100 / totalBytes);
+        }
+    }
+
+    /** Trạng thái một phiên truyền tệp; chỉ luồng xử lý phiên ghi, luồng giao diện chỉ đọc. */
+    static final class Transfer {
+        static final String RUNNING = "RUNNING";
+        static final String COMPLETED = "COMPLETED";
+        static final String FAILED = "FAILED";
+        /** Phiên tệp AI: kết quả do module AI xử lý, Server chỉ ghi nhận phiên đã đóng. */
+        static final String CLOSED = "CLOSED";
+
+        private final String id = UUID.randomUUID().toString();
+        private final String remoteHost;
+        private final long startedAt = System.currentTimeMillis();
+        final AtomicLong receivedBytes = new AtomicLong();
+        final AtomicLong sentBytes = new AtomicLong();
+        private volatile String operation = "--";
+        private volatile Long userId;
+        private volatile String fileName;
+        private volatile long totalBytes;
+        private volatile long finishedAt;
+        private volatile String status = RUNNING;
+        private volatile String error;
+
+        Transfer(String remoteHost) {
+            this.remoteHost = remoteHost;
+        }
+
+        void setOperation(String operation) { this.operation = operation; }
+        void setUserId(long userId) { this.userId = userId; }
+
+        void describe(String fileName, long totalBytes) {
+            this.fileName = fileName;
+            this.totalBytes = totalBytes;
+        }
+
+        void complete() { finish(COMPLETED, null); }
+        void close() { finish(CLOSED, null); }
+        void fail(String message) { finish(FAILED, message); }
+
+        void finishIfRunning(String message) {
+            if (RUNNING.equals(status)) fail(message);
+        }
+
+        private void finish(String status, String error) {
+            if (!RUNNING.equals(this.status)) return;
+            this.error = error;
+            this.finishedAt = System.currentTimeMillis();
+            this.status = status;
+        }
+
+        TransferSnapshot snapshot() {
+            return new TransferSnapshot(id, remoteHost, operation, userId, fileName, totalBytes,
+                    receivedBytes.get(), sentBytes.get(), startedAt, finishedAt, status, error);
+        }
     }
 }

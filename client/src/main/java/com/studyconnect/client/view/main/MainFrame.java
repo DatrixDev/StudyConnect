@@ -10,39 +10,49 @@ import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.UserDTO;
-import com.sun.tools.javac.Main;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
-import java.util.List;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.function.BiConsumer;
-import java.awt.event.ActionListener;
+import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 
 public class MainFrame extends JFrame {
     private AiAsianPanel nexoraPanel;
     private final CardLayout contentLayout = new CardLayout();
     private final JPanel contentDeck = new JPanel(contentLayout);
     private final List<SidebarMenuButton> menuButtons = new ArrayList<>();
+    private final List<String> menuCards = new ArrayList<>();
     private final FileTransferClient fileTransferClient;
     private final ProfilePanel profilePanel;
-    private final String displayName = resolveDisplayName();
+    private String displayName = resolveDisplayName();
+
+    private final JLabel greetingTitle = new JLabel();
+    private final JLabel profileCardName = new JLabel();
+    private final JLabel profileCardAccount = new JLabel();
 
     private final JTextField postTitleField = new JTextField();
     private final JTextArea postContentArea = new JTextArea(3, 20);
@@ -58,22 +68,45 @@ public class MainFrame extends JFrame {
     );
     private final List<Consumer<String>> categoryListeners =
             new ArrayList<>();
-    private final Map<Long, PostCard> postCardsById =
-            new HashMap<>();
+    private final PostFeed feed = new PostFeed();
+    private final Map<Long, PostCard> feedCards = new HashMap<>();
 
     private final JPanel onlineUsersPanel = new JPanel();
     private final JPanel messagesHost = new JPanel(new BorderLayout());
     private SidebarMenuButton messagesMenuButton;
     private Runnable messagesPageListener;
 
+    // tìm kiếm người dùng
+    private final MainTheme.SearchField searchField =
+            new MainTheme.SearchField("Tìm bạn bè theo họ tên hoặc tên đăng nhập...");
+    // Popup thường (không phải JPopupMenu) để ô tìm kiếm không bị mất focus khi gõ.
+    private final JPanel searchPopupContent = new JPanel(new BorderLayout());
+    private final MainTheme.VerticalPanel searchResults = new MainTheme.VerticalPanel();
+    private Popup searchPopup;
+    private final Timer searchTimer = new Timer(350, event -> fireUserSearch());
+    private String pendingSearchQuery;
+
+    // thông báo
+    private final NotificationPanel notificationPanel = new NotificationPanel();
+    private final JPopupMenu notificationPopup = new JPopupMenu();
+    private final NotificationButton notificationButton = new NotificationButton();
+
     private String selectedSubject;
 
     private Consumer<PostDTO> commentListener;
     private BiConsumer<Long, Boolean> likeListener;
+    private Consumer<PostDTO> editPostListener;
+    private Consumer<PostDTO> deletePostListener;
+    private LongConsumer profileOpenListener;
+    private Consumer<String> userSearchListener;
+    private Runnable notificationsOpenListener;
+    private Runnable logoutListener;
 
     // file
     private static final int MAX_ATTACHMENTS = 5;
     private final List<File> selectedAttachments = new ArrayList<>();
+    private final Map<File, JProgressBar> uploadProgressBars = new HashMap<>();
+    private final Map<File, JLabel> uploadNameLabels = new HashMap<>();
     private final JPanel attachmentPreviewPanel  = new JPanel();
     private final JButton selectImageButton =
             composerAction(
@@ -130,7 +163,7 @@ public class MainFrame extends JFrame {
             );
         }
         this.fileTransferClient = fileTransferClient;
-        this.profilePanel = new ProfilePanel(fileTransferClient);
+        this.profilePanel = new ProfilePanel();
         setTitle("StudyConnect - Kết nối tri thức");
         setSize(1440, 900);
         setMinimumSize(new Dimension(1180, 720));
@@ -156,19 +189,24 @@ public class MainFrame extends JFrame {
                 MainTheme.IconType.CHAT
         ), BorderLayout.CENTER);
         contentDeck.add(messagesHost, "messages");
-        contentDeck.add(createPlaceholder("Nhóm học tập", "Cùng tạo và tham gia các nhóm học tập.", MainTheme.IconType.GROUP), "groups");
-        contentDeck.add(createPlaceholder("Tài liệu", "Kho tài liệu học tập của bạn.", MainTheme.IconType.DOCUMENT), "documents");
+        contentDeck.add(createPlaceholder(
+                "Nhóm học tập",
+                "Chức năng nhóm học tập chưa được máy chủ StudyConnect hỗ trợ.",
+                MainTheme.IconType.GROUP
+        ), "groups");
+        contentDeck.add(createPlaceholder(
+                "Tài liệu",
+                "Kho tài liệu chưa được máy chủ hỗ trợ. Tệp đính kèm trong bài viết vẫn tải được từ Bảng tin.",
+                MainTheme.IconType.DOCUMENT
+        ), "documents");
         nexoraPanel = new AiAsianPanel();
         contentDeck.add(nexoraPanel, "ai-asian");
         contentDeck.add(profilePanel, "profile");
+        profilePanel.setPostCardFactory(this::createPostCard);
+        profilePanel.setUserOpenListener(this::openProfile);
         profilePanel.setOpenFeedAction(() -> {
-            if (!menuButtons.isEmpty()) {
-                SidebarMenuButton feedButton = menuButtons.get(0);
-                for (SidebarMenuButton item : menuButtons) {
-                    item.setActive(item == feedButton);
-                }
-            }
-            contentLayout.show(contentDeck, "feed");
+            showCard("feed");
+            postTitleField.requestFocusInWindow();
         });
         application.add(contentDeck, BorderLayout.CENTER);
         root.add(application, BorderLayout.CENTER);
@@ -198,6 +236,23 @@ public class MainFrame extends JFrame {
         sidebar.add(upper, BorderLayout.NORTH);
         sidebar.add(new SidebarDecoration(), BorderLayout.SOUTH);
         return sidebar;
+    }
+
+    private void confirmLogout() {
+        if (logoutListener == null) {
+            showError("Chức năng đăng xuất chưa sẵn sàng.");
+            return;
+        }
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Bạn có chắc muốn đăng xuất?",
+                "Đăng xuất",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (choice == JOptionPane.YES_OPTION) {
+            logoutListener.run();
+        }
     }
 
     private JComponent createBrand() {
@@ -497,14 +552,26 @@ public class MainFrame extends JFrame {
         // button the full sidebar width instead of collapsing it by half.
         button.setAlignmentX(Component.CENTER_ALIGNMENT);
         button.addActionListener(event -> {
-            for (SidebarMenuButton item : menuButtons) item.setActive(item == button);
-            contentLayout.show(contentDeck, card);
+            if ("profile".equals(card)) {
+                openProfile(CurrentUser.getUserId());
+                return;
+            }
+            showCard(card);
             if ("messages".equals(card) && messagesPageListener != null) {
                 messagesPageListener.run();
             }
         });
-        menuButtons.add(button); parent.add(button); parent.add(Box.createVerticalStrut(5));
+        menuButtons.add(button);
+        menuCards.add(card);
+        parent.add(button); parent.add(Box.createVerticalStrut(5));
         return button;
+    }
+
+    private void showCard(String card) {
+        for (int index = 0; index < menuButtons.size(); index++) {
+            menuButtons.get(index).setActive(card.equals(menuCards.get(index)));
+        }
+        contentLayout.show(contentDeck, card);
     }
 
     private JComponent createTopBar() {
@@ -512,11 +579,219 @@ public class MainFrame extends JFrame {
         top.setBackground(new Color(249, 253, 252));
         top.setBorder(new EmptyBorder(12, 24, 11, 22));
         top.setPreferredSize(new Dimension(0, 66));
-        top.add(new MainTheme.SearchField("Tìm kiếm bài viết, tài liệu, nhóm học tập, bạn bè..."), BorderLayout.CENTER);
-        NotificationButton notification = new NotificationButton();
-        notification.addActionListener(event -> JOptionPane.showMessageDialog(this, "Bạn có 2 thông báo mới.", "Thông báo", JOptionPane.INFORMATION_MESSAGE));
-        top.add(notification, BorderLayout.EAST);
+        configureUserSearch();
+        top.add(searchField, BorderLayout.CENTER);
+
+        notificationPopup.setLayout(new BorderLayout());
+        notificationPopup.add(notificationPanel, BorderLayout.CENTER);
+        notificationPanel.setUnreadCountListener(notificationButton::setUnreadCount);
+        notificationButton.addActionListener(event -> toggleNotifications());
+
+        JButton logoutButton = MainTheme.textButton("Đăng xuất", false);
+        logoutButton.setFont(MainTheme.font(Font.BOLD, 13));
+        logoutButton.setForeground(MainTheme.DANGER);
+        logoutButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
+                new EmptyBorder(8, 14, 8, 14)
+        ));
+        logoutButton.setToolTipText("Đăng xuất khỏi tài khoản");
+        logoutButton.addActionListener(event -> confirmLogout());
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        actions.add(notificationButton);
+        actions.add(logoutButton);
+        top.add(actions, BorderLayout.EAST);
         return top;
+    }
+
+    private void toggleNotifications() {
+        if (notificationPopup.isVisible()) {
+            notificationPopup.setVisible(false);
+            return;
+        }
+        notificationPanel.showLoading();
+        notificationPopup.show(
+                notificationButton,
+                notificationButton.getWidth() - notificationPanel.getPreferredSize().width,
+                notificationButton.getHeight() + 6
+        );
+        if (notificationsOpenListener != null) {
+            notificationsOpenListener.run();
+        }
+    }
+
+    public NotificationPanel getNotificationPanel() {
+        return notificationPanel;
+    }
+
+    public void hideNotifications() {
+        runOnEdt(() -> notificationPopup.setVisible(false));
+    }
+
+    /** Chạy khi mở popup thông báo (để tải lại danh sách mới nhất). */
+    public void setNotificationsOpenListener(Runnable listener) {
+        this.notificationsOpenListener = listener;
+    }
+
+    // ===== Tìm kiếm người dùng =====
+
+    private void configureUserSearch() {
+        searchTimer.setRepeats(false);
+        searchField.setToolTipText("Nhập tên rồi nhấn Enter để tìm người dùng");
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { searchTimer.restart(); }
+            @Override public void removeUpdate(DocumentEvent event) { searchTimer.restart(); }
+            @Override public void changedUpdate(DocumentEvent event) { searchTimer.restart(); }
+        });
+        searchField.addActionListener(event -> {
+            searchTimer.stop();
+            fireUserSearch();
+        });
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "hide-search");
+        searchField.getActionMap().put("hide-search", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                hideSearchPopup();
+            }
+        });
+
+        searchResults.setOpaque(true);
+        searchResults.setBackground(Color.WHITE);
+        searchResults.setBorder(new EmptyBorder(6, 8, 6, 8));
+        JScrollPane scroll = MainTheme.scrollPane(searchResults);
+        scroll.setBorder(null);
+        scroll.getViewport().setOpaque(true);
+        scroll.getViewport().setBackground(Color.WHITE);
+        searchPopupContent.setBackground(Color.WHITE);
+        searchPopupContent.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true));
+        searchPopupContent.add(scroll, BorderLayout.CENTER);
+
+        // Nhấn chuột ra ngoài ô tìm kiếm/kết quả thì đóng danh sách.
+        AWTEventListener outsideClick = event -> {
+            if (searchPopup == null || event.getID() != MouseEvent.MOUSE_PRESSED
+                    || !(event.getSource() instanceof Component source)) {
+                return;
+            }
+            if (!SwingUtilities.isDescendingFrom(source, searchPopupContent)
+                    && !SwingUtilities.isDescendingFrom(source, searchField)) {
+                hideSearchPopup();
+            }
+        };
+        Toolkit.getDefaultToolkit().addAWTEventListener(outsideClick, AWTEvent.MOUSE_EVENT_MASK);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                hideSearchPopup();
+                Toolkit.getDefaultToolkit().removeAWTEventListener(outsideClick);
+            }
+
+            @Override
+            public void windowIconified(WindowEvent event) {
+                hideSearchPopup();
+            }
+        });
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentMoved(ComponentEvent event) {
+                hideSearchPopup();
+            }
+
+            @Override
+            public void componentResized(ComponentEvent event) {
+                hideSearchPopup();
+            }
+        });
+    }
+
+    private void hideSearchPopup() {
+        if (searchPopup != null) {
+            searchPopup.hide();
+            searchPopup = null;
+        }
+    }
+
+    private void fireUserSearch() {
+        String query = searchField.getText().trim();
+        if (query.isEmpty()) {
+            pendingSearchQuery = null;
+            hideSearchPopup();
+            return;
+        }
+        if (query.length() > 100) {
+            showSearchMessage("Từ khóa tìm kiếm quá dài.", true);
+            return;
+        }
+        pendingSearchQuery = query;
+        showSearchMessage("Đang tìm người dùng...", false);
+        if (userSearchListener != null) {
+            userSearchListener.accept(query);
+        }
+    }
+
+    /** Kết quả SEARCH_USERS; bỏ qua nếu người dùng đã gõ từ khóa khác. */
+    public void showUserSearchResults(String query, List<UserDTO> users) {
+        runOnEdt(() -> {
+            if (query == null || !query.equals(pendingSearchQuery)) {
+                return;
+            }
+            searchResults.removeAll();
+            if (users == null || users.isEmpty()) {
+                searchResults.add(searchMessageLabel(
+                        "Không tìm thấy người dùng phù hợp với “" + query + "”.", false));
+            } else {
+                for (UserDTO user : users) {
+                    if (user == null) continue;
+                    searchResults.add(new OnlineUserItem(user, user.isOnline(), () -> {
+                        hideSearchPopup();
+                        openProfile(user.getId());
+                    }));
+                    searchResults.add(Box.createVerticalStrut(4));
+                }
+            }
+            showSearchPopup();
+        });
+    }
+
+    public void showUserSearchError(String query, String message) {
+        runOnEdt(() -> {
+            if (query != null && query.equals(pendingSearchQuery)) {
+                showSearchMessage(normalizeMessage(message, "Không thể tìm kiếm người dùng."), true);
+            }
+        });
+    }
+
+    private void showSearchMessage(String message, boolean error) {
+        searchResults.removeAll();
+        searchResults.add(searchMessageLabel(message, error));
+        showSearchPopup();
+    }
+
+    private JLabel searchMessageLabel(String message, boolean error) {
+        JLabel label = new JLabel(message);
+        label.setFont(MainTheme.font(Font.PLAIN, 13));
+        label.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
+        label.setBorder(new EmptyBorder(10, 8, 10, 8));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private void showSearchPopup() {
+        hideSearchPopup();
+        if (!searchField.isShowing()) {
+            return;
+        }
+        int height = Math.min(380, searchResults.getPreferredSize().height + 4);
+        int width = Math.max(320, Math.min(560, searchField.getWidth()));
+        searchPopupContent.setPreferredSize(new Dimension(width, Math.max(48, height)));
+        Point location = searchField.getLocationOnScreen();
+        searchPopup = PopupFactory.getSharedInstance().getPopup(
+                searchField,
+                searchPopupContent,
+                location.x,
+                location.y + searchField.getHeight() + 4
+        );
+        searchPopup.show();
     }
 
     private JComponent createFeedPage() {
@@ -534,23 +809,23 @@ public class MainFrame extends JFrame {
     }
 
     private JComponent createFeedContent() {
-        MainTheme.VerticalPanel feed =
+        MainTheme.VerticalPanel feedPanel =
                 new MainTheme.VerticalPanel();
 
-        feed.setOpaque(false);
-        feed.setBorder(new EmptyBorder(12, 8, 24, 10));
+        feedPanel.setOpaque(false);
+        feedPanel.setBorder(new EmptyBorder(12, 8, 24, 10));
 
         // Lời chào
-        addFeedComponent(feed, createGreeting());
-        addFeedSpacing(feed, 16);
+        addFeedComponent(feedPanel, createGreeting());
+        addFeedSpacing(feedPanel, 16);
 
         // Khung tạo bài viết
-        addFeedComponent(feed, createComposer());
-        addFeedSpacing(feed, 16);
+        addFeedComponent(feedPanel, createComposer());
+        addFeedSpacing(feedPanel, 16);
 
         // Danh mục
-        addFeedComponent(feed, createCategories());
-        addFeedSpacing(feed, 14);
+        addFeedComponent(feedPanel, createCategories());
+        addFeedSpacing(feedPanel, 14);
 
         postsContainer.setOpaque(false);
         postsContainer.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -561,14 +836,14 @@ public class MainFrame extends JFrame {
         configurePostsStatusLabel();
         postsContainer.add(postsStatusLabel);
 
-        addFeedComponent(feed, postsContainer);
-        addFeedSpacing(feed, 20);
+        addFeedComponent(feedPanel, postsContainer);
+        addFeedSpacing(feedPanel, 20);
 
-        return feed;
+        return feedPanel;
     }
 
     private void addFeedComponent(
-            MainTheme.VerticalPanel feed,
+            MainTheme.VerticalPanel feedPanel,
             JComponent component
     ) {
         component.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -586,14 +861,14 @@ public class MainFrame extends JFrame {
                 )
         );
 
-        feed.add(component);
+        feedPanel.add(component);
     }
 
     private void addFeedSpacing(
-            MainTheme.VerticalPanel feed,
+            MainTheme.VerticalPanel feedPanel,
             int height
     ) {
-        feed.add(
+        feedPanel.add(
                 Box.createRigidArea(
                         new Dimension(0, height)
                 )
@@ -608,11 +883,11 @@ public class MainFrame extends JFrame {
         greeting.add(new JLabel(new SunIcon(58)), BorderLayout.WEST);
         JPanel text = new JPanel();
         text.setOpaque(false); text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        JLabel title = new JLabel("Chào " + greetingPeriod() + ", " + displayName + "!");
-        title.setFont(MainTheme.font(Font.BOLD, 25)); title.setForeground(MainTheme.NAVY);
+        greetingTitle.setText("Chào " + greetingPeriod() + ", " + displayName + "!");
+        greetingTitle.setFont(MainTheme.font(Font.BOLD, 25)); greetingTitle.setForeground(MainTheme.NAVY);
         JLabel subtitle = new JLabel("Hôm nay cũng là một ngày tuyệt vời để học hỏi và kết nối!");
         subtitle.setFont(MainTheme.font(Font.PLAIN, 14)); subtitle.setForeground(MainTheme.MUTED);
-        text.add(Box.createVerticalStrut(7)); text.add(title); text.add(Box.createVerticalStrut(5)); text.add(subtitle);
+        text.add(Box.createVerticalStrut(7)); text.add(greetingTitle); text.add(Box.createVerticalStrut(5)); text.add(subtitle);
         greeting.add(text, BorderLayout.CENTER);
         return greeting;
     }
@@ -624,13 +899,12 @@ public class MainFrame extends JFrame {
         composer.setLayout(new BorderLayout(13, 10));
         composer.setBorder(new EmptyBorder(14, 16, 14, 18));
         composer.setMaximumSize(
-                new Dimension(Integer.MAX_VALUE, 340)
+                new Dimension(Integer.MAX_VALUE, 420)
         );
         composer.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         // Avatar
         AvatarView avatar = createCurrentUserAvatar(48);
-//        avatar.setOnline(true);
 
         JPanel avatarWrapper = new JPanel(
                 new FlowLayout(
@@ -762,22 +1036,6 @@ public class MainFrame extends JFrame {
         );
         types.setOpaque(false);
 
-//        types.add(
-//                composerAction(
-//                        MainTheme.IconType.IMAGE,
-//                        "Ảnh",
-//                        MainTheme.TEAL
-//                )
-//        );
-//
-//        types.add(
-//                composerAction(
-//                        MainTheme.IconType.DOCUMENT,
-//                        "Tài liệu",
-//                        new Color(30, 126, 229)
-//                )
-//        );
-
         selectImageButton.addActionListener(
                 event -> chooseAttachments(true)
         );
@@ -788,22 +1046,6 @@ public class MainFrame extends JFrame {
 
         types.add(selectImageButton);
         types.add(selectDocumentButton);
-
-        types.add(
-                composerAction(
-                        MainTheme.IconType.POLL,
-                        "Thăm dò ý kiến",
-                        MainTheme.TEAL
-                )
-        );
-
-        types.add(
-                composerAction(
-                        MainTheme.IconType.SMILE,
-                        "Cảm xúc",
-                        new Color(245, 166, 35)
-                )
-        );
 
         actions.add(types, BorderLayout.CENTER);
 
@@ -885,6 +1127,8 @@ public class MainFrame extends JFrame {
 
     private void refreshAttachmentPreview() {
         attachmentPreviewPanel.removeAll();
+        uploadProgressBars.clear();
+        uploadNameLabels.clear();
 
         for (File file :
                 new ArrayList<>(selectedAttachments)) {
@@ -898,15 +1142,18 @@ public class MainFrame extends JFrame {
             );
 
             JLabel nameLabel = new JLabel(
-                    file.getName()
-                            + "  •  "
-                            + formatFileSize(file.length())
+                    attachmentText(file)
             );
 
             nameLabel.setFont(
                     MainTheme.font(Font.PLAIN, 12)
             );
             nameLabel.setForeground(MainTheme.TEXT);
+
+            JProgressBar progressBar = new JProgressBar(0, 100);
+            progressBar.setPreferredSize(new Dimension(140, 8));
+            progressBar.setForeground(MainTheme.TEAL);
+            progressBar.setVisible(false);
 
             JButton removeButton = new JButton("×");
             removeButton.setToolTipText("Xóa tệp");
@@ -915,15 +1162,23 @@ public class MainFrame extends JFrame {
             removeButton.setBorder(
                     new EmptyBorder(2, 8, 2, 8)
             );
+            removeButton.setEnabled(createPostButton.isEnabled());
 
             removeButton.addActionListener(event -> {
                 selectedAttachments.remove(file);
                 refreshAttachmentPreview();
             });
 
-            row.add(nameLabel, BorderLayout.CENTER);
-            row.add(removeButton, BorderLayout.EAST);
+            JPanel east = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            east.setOpaque(false);
+            east.add(progressBar);
+            east.add(removeButton);
 
+            row.add(nameLabel, BorderLayout.CENTER);
+            row.add(east, BorderLayout.EAST);
+
+            uploadProgressBars.put(file, progressBar);
+            uploadNameLabels.put(file, nameLabel);
             attachmentPreviewPanel.add(row);
         }
 
@@ -935,22 +1190,31 @@ public class MainFrame extends JFrame {
         attachmentPreviewPanel.repaint();
     }
 
-    private String formatFileSize(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " B";
-        }
+    private String attachmentText(File file) {
+        return file.getName()
+                + "  •  "
+                + PostCard.formatAttachmentSize(file.length());
+    }
 
-        if (bytes < 1024 * 1024) {
-            return String.format(
-                    "%.1f KB",
-                    bytes / 1024.0
-            );
-        }
+    /** Tiến độ upload một tệp đính kèm của bài viết đang đăng. */
+    public void setAttachmentUploadProgress(File file, int percent) {
+        runOnEdt(() -> {
+            JProgressBar bar = uploadProgressBars.get(file);
+            JLabel label = uploadNameLabels.get(file);
+            if (bar == null || label == null) {
+                return;
+            }
+            int value = Math.max(0, Math.min(100, percent));
+            bar.setVisible(true);
+            bar.setValue(value);
+            label.setText(attachmentText(file)
+                    + (value >= 100 ? "  •  Đã tải lên" : "  •  Đang tải lên " + value + "%"));
+        });
+    }
 
-        return String.format(
-                "%.1f MB",
-                bytes / (1024.0 * 1024.0)
-        );
+    /** Ẩn tiến độ upload (sau khi đăng lỗi) để người dùng thử lại. */
+    public void resetAttachmentUploadProgress() {
+        runOnEdt(this::refreshAttachmentPreview);
     }
 
     public List<File> getSelectedAttachments() {
@@ -993,8 +1257,7 @@ public class MainFrame extends JFrame {
         MainTheme.VerticalPanel right = new MainTheme.VerticalPanel();
         right.setBorder(new EmptyBorder(0, 0, 15, 4));
         right.add(createProfileCard()); right.add(Box.createVerticalStrut(12));
-        right.add(createOnlineCard()); right.add(Box.createVerticalStrut(12));
-        right.add(createScheduleCard());
+        right.add(createOnlineCard());
         return right;
     }
 
@@ -1026,40 +1289,12 @@ public class MainFrame extends JFrame {
 
     private AvatarView createCurrentUserAvatar(int size) {
         UserDTO user = CurrentUser.getUser();
-
-        String name = displayName;
-
-        if (user != null
-                && user.getFullName() != null
-                && !user.getFullName().isBlank()) {
-            name = user.getFullName().trim();
-        }
-
-        AvatarView avatar = new AvatarView(name, size);
-
-        avatar.setOnline(
-                user != null && user.isOnline()
+        AvatarView avatar = new AvatarView(displayName, size);
+        avatar.setOnline(user != null && user.isOnline());
+        avatar.setAvatar(
+                user == null ? 0L : user.getId(),
+                user == null ? null : user.getAvatarUrl()
         );
-
-        String avatarUrl = user == null
-                ? null
-                : user.getAvatarUrl();
-
-        // Không có avatar thì sử dụng ảnh mặc định.
-        if (avatarUrl == null || avatarUrl.isBlank()) {
-            avatar.setAvatarResource("/images/default-avatar.png");
-
-            return avatar;
-        }
-        avatarUrl = avatarUrl.trim();
-        if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
-            avatar.setAvatarUrl(avatarUrl);
-        } else if (avatarUrl.startsWith("/")) {
-            avatar.setAvatarResource(avatarUrl);
-        } else {
-            avatar.setAvatarResource("/images/" + avatarUrl);
-        }
-
         return avatar;
     }
 
@@ -1069,23 +1304,33 @@ public class MainFrame extends JFrame {
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 155)); card.setFill(new Color(243, 252, 249));
         AvatarView avatar = createCurrentUserAvatar(72);
         JPanel identity = new JPanel(); identity.setOpaque(false); identity.setLayout(new BoxLayout(identity, BoxLayout.Y_AXIS));
-        JLabel name = new JLabel(displayName); name.setFont(MainTheme.font(Font.BOLD, 18)); name.setForeground(MainTheme.NAVY);
-        JLabel role = new JLabel("Sinh viên CNTT"); role.setFont(MainTheme.font(Font.PLAIN, 13)); role.setForeground(MainTheme.MUTED);
+        profileCardName.setFont(MainTheme.font(Font.BOLD, 18)); profileCardName.setForeground(MainTheme.NAVY);
+        profileCardAccount.setFont(MainTheme.font(Font.PLAIN, 13)); profileCardAccount.setForeground(MainTheme.MUTED);
+        updateProfileCardText();
         JLabel online = new JLabel("●  Trực tuyến"); online.setFont(MainTheme.font(Font.BOLD, 12)); online.setForeground(MainTheme.SUCCESS);
-        identity.add(name); identity.add(Box.createVerticalStrut(4)); identity.add(role); identity.add(Box.createVerticalStrut(3)); identity.add(online);
+        identity.add(profileCardName); identity.add(Box.createVerticalStrut(4)); identity.add(profileCardAccount); identity.add(Box.createVerticalStrut(3)); identity.add(online);
         card.add(avatar, BorderLayout.WEST); card.add(identity, BorderLayout.CENTER);
-        JButton edit = new JButton("Chỉnh sửa hồ sơ", MainTheme.svgIcon(MainTheme.IconType.EDIT, 16, MainTheme.NAVY));
-        edit.setFont(MainTheme.font(Font.PLAIN, 12)); edit.setFocusPainted(false); edit.setBackground(Color.WHITE);
-        edit.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(MainTheme.BORDER), new EmptyBorder(6, 10, 6, 10)));
-        card.add(edit, BorderLayout.SOUTH);
+        JButton open = new JButton("Trang cá nhân", MainTheme.svgIcon(MainTheme.IconType.USER, 16, MainTheme.NAVY));
+        open.setFont(MainTheme.font(Font.PLAIN, 12)); open.setFocusPainted(false); open.setBackground(Color.WHITE);
+        open.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(MainTheme.BORDER), new EmptyBorder(6, 10, 6, 10)));
+        open.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        open.addActionListener(event -> openProfile(CurrentUser.getUserId()));
+        card.add(open, BorderLayout.SOUTH);
         return card;
+    }
+
+    private void updateProfileCardText() {
+        UserDTO user = CurrentUser.getUser();
+        profileCardName.setText(displayName);
+        profileCardAccount.setText(user == null || user.getUsername() == null
+                ? ""
+                : "@" + user.getUsername());
     }
 
     private JComponent createOnlineCard() {
         MainTheme.RoundedPanel card =
                 sectionCard(
-                        "Đang trực tuyến",
-                        "Xem tất cả"
+                        "Đang trực tuyến"
                 );
 
         onlineUsersPanel.setOpaque(false);
@@ -1115,13 +1360,6 @@ public class MainFrame extends JFrame {
         card.add(
                 onlineUsersPanel,
                 BorderLayout.CENTER
-        );
-
-        card.setMaximumSize(
-                new Dimension(
-                        Integer.MAX_VALUE,
-                        320
-                )
         );
 
         return card;
@@ -1182,9 +1420,12 @@ public class MainFrame extends JFrame {
                      index < safeUsers.size();
                      index++) {
 
+                    UserDTO user = safeUsers.get(index);
                     onlineUsersPanel.add(
                             new OnlineUserItem(
-                                    safeUsers.get(index)
+                                    user,
+                                    true,
+                                    () -> openProfile(user.getId())
                             )
                     );
 
@@ -1202,31 +1443,26 @@ public class MainFrame extends JFrame {
         });
     }
 
-    private JComponent createScheduleCard() {
-        MainTheme.RoundedPanel card = sectionCard("Lịch học sắp tới", "Xem tất cả");
-        JPanel list = sectionBody(card);
-        list.add(new ScheduleItem("Cấu trúc dữ liệu và giải thuật", "Thứ 3, 14/01/2025", "08:00 - 09:30", new Color(22, 181, 111), MainTheme.IconType.DOCUMENT));
-        list.add(Box.createVerticalStrut(6));
-        list.add(new ScheduleItem("Toán xác suất thống kê", "Thứ 3, 14/01/2025", "13:00 - 14:30", new Color(34, 136, 229), MainTheme.IconType.CALENDAR));
-        list.add(Box.createVerticalStrut(6));
-        list.add(new ScheduleItem("Nhóm học Java Swing", "Thứ 4, 15/01/2025", "19:00 - 20:30", new Color(231, 57, 101), MainTheme.IconType.GROUP));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 238));
-        return card;
+    public void showOnlineUsersError(String message) {
+        runOnEdt(() -> {
+            onlineUsersPanel.removeAll();
+            JLabel label = new JLabel(normalizeMessage(message, "Không thể tải danh sách online."));
+            label.setFont(MainTheme.font(Font.PLAIN, 12));
+            label.setForeground(MainTheme.DANGER);
+            label.setBorder(new EmptyBorder(12, 0, 12, 0));
+            onlineUsersPanel.add(label);
+            onlineUsersPanel.revalidate();
+            onlineUsersPanel.repaint();
+        });
     }
 
-    private MainTheme.RoundedPanel sectionCard(String title, String link) {
+    private MainTheme.RoundedPanel sectionCard(String title) {
         MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(18);
         card.setLayout(new BorderLayout(0, 10)); card.setBorder(new EmptyBorder(13, 17, 15, 17));
         JPanel header = new JPanel(new BorderLayout()); header.setOpaque(false);
         JLabel heading = new JLabel(title); heading.setFont(MainTheme.font(Font.BOLD, 17)); heading.setForeground(MainTheme.NAVY);
-        JButton more = MainTheme.textButton(link, false); more.setFont(MainTheme.font(Font.PLAIN, 12)); more.setBorder(new EmptyBorder(3, 4, 3, 4));
-        header.add(heading, BorderLayout.WEST); header.add(more, BorderLayout.EAST); card.add(header, BorderLayout.NORTH);
+        header.add(heading, BorderLayout.WEST); card.add(header, BorderLayout.NORTH);
         return card;
-    }
-
-    private JPanel sectionBody(MainTheme.RoundedPanel card) {
-        JPanel body = new JPanel(); body.setOpaque(false); body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        card.add(body, BorderLayout.CENTER); return body;
     }
 
     private JComponent createPlaceholder(String title, String description, MainTheme.IconType icon) {
@@ -1256,30 +1492,141 @@ public class MainFrame extends JFrame {
         return "Bạn";
     }
 
+    // ===== Hồ sơ và người dùng hiện tại =====
+
+    public ProfilePanel getProfilePanel() {
+        return profilePanel;
+    }
+
+    /** Mở trang cá nhân của userId (userId &lt;= 0: của chính mình). */
+    public void openProfile(long userId) {
+        runOnEdt(() -> {
+            hideNotifications();
+            showCard("profile");
+            long target = userId > 0 ? userId : CurrentUser.getUserId();
+            if (profileOpenListener != null && target > 0) {
+                profileOpenListener.accept(target);
+            }
+        });
+    }
+
+    /** Yêu cầu tải hồ sơ khi trang cá nhân được mở. */
+    public void setProfileOpenListener(LongConsumer listener) {
+        this.profileOpenListener = listener;
+    }
+
+    public boolean isProfilePageVisible() {
+        return profilePanel.isShowing();
+    }
+
+    /** Cập nhật tên, ảnh đại diện của người dùng hiện tại ở mọi nơi đang hiển thị. */
+    public void refreshCurrentUser() {
+        runOnEdt(() -> {
+            UserDTO user = CurrentUser.getUser();
+            displayName = resolveDisplayName();
+            greetingTitle.setText("Chào " + greetingPeriod() + ", " + displayName + "!");
+            updateProfileCardText();
+            if (user == null) {
+                return;
+            }
+            AvatarView.refreshUser(user.getId(), user.getAvatarUrl());
+            for (PostCard card : feedCards.values()) {
+                if (card.getAuthorId() == user.getId()) {
+                    card.setAuthor(displayName, user.getAvatarUrl());
+                }
+            }
+            profilePanel.updateCurrentUser(user);
+        });
+    }
+
+    /** Vai trò người dùng đã biết: hiện/ẩn nút sửa, xóa trên bài viết. */
+    public void refreshPostPermissions() {
+        runOnEdt(() -> {
+            feedCards.values().forEach(PostCard::refreshPermissions);
+            profilePanel.refreshPostPermissions();
+        });
+    }
+
+    public void setLogoutListener(Runnable listener) {
+        this.logoutListener = listener;
+    }
+
+    public void setUserSearchListener(Consumer<String> listener) {
+        this.userSearchListener = listener;
+    }
+
+    public void setEditPostListener(Consumer<PostDTO> listener) {
+        this.editPostListener = listener;
+    }
+
+    public void setDeletePostListener(Consumer<PostDTO> listener) {
+        this.deletePostListener = listener;
+    }
+
+    /** Mở hộp thoại bình luận của bài viết (dùng khi nhấn vào thông báo). */
+    public void openPostComments(PostDTO post) {
+        runOnEdt(() -> {
+            if (post != null && commentListener != null) {
+                commentListener.accept(post);
+            }
+        });
+    }
+
+    // ===== Bảng tin =====
+
     public void addOrUpdatePost(PostDTO post) {
         if (post == null || post.getId() <= 0) return;
 
         runOnEdt(() -> {
             profilePanel.addOrUpdatePost(post);
-            if (!isPostVisibleInSelectedSubject(post)) return;
-            if (postCardsById.containsKey(post.getId())) return;
-            
-            boolean hasExistingPosts = !postCardsById.isEmpty();
-            
-            postsContainer.remove(postsStatusLabel);
-            postsStatusLabel.setVisible(false);
-            
-            PostCard card = createPostCard(post);
-            
-            postCardsById.put(post.getId(), card);
-            
-            addFeedComponentAt(postsContainer, card, 0);
-            
-            if (hasExistingPosts) {
-                postsContainer.add(Box.createRigidArea(new Dimension(0, 14)), 1);
+
+            PostDTO existing = feed.get(post.getId());
+            if (!isPostVisibleInSelectedSubject(post)) {
+                // Chủ đề bị đổi sang chủ đề khác bộ lọc hiện tại.
+                if (existing != null) {
+                    removeFromFeed(post.getId());
+                }
+                return;
             }
-            
-            refreshPostsContainer();
+
+            PostDTO merged = PostFeed.mergeUpdate(existing, post);
+            feed.upsert(merged);
+            PostCard card = feedCards.get(post.getId());
+            if (card != null) {
+                card.updatePost(merged);
+            }
+            renderFeed();
+        });
+    }
+
+    /** POST_REMOVED hoặc xóa thành công: gỡ khỏi bảng tin và hồ sơ. */
+    public void removePost(long postId) {
+        runOnEdt(() -> {
+            profilePanel.removePost(postId);
+            removeFromFeed(postId);
+        });
+    }
+
+    private void removeFromFeed(long postId) {
+        if (feed.remove(postId) >= 0) {
+            feedCards.remove(postId);
+            renderFeed();
+        }
+    }
+
+    /** Bài viết đang hiển thị (bảng tin hoặc hồ sơ), null nếu không có. */
+    public PostDTO findPost(long postId) {
+        PostDTO post = feed.get(postId);
+        return post != null ? post : profilePanel.findPost(postId);
+    }
+
+    public void setPostDeleting(long postId, boolean deleting) {
+        runOnEdt(() -> {
+            PostCard card = feedCards.get(postId);
+            if (card != null) {
+                card.setDeleting(deleting);
+            }
+            profilePanel.setPostDeleting(postId, deleting);
         });
     }
 
@@ -1296,33 +1643,6 @@ public class MainFrame extends JFrame {
         return postSubject != null && selectedSubject.trim().equalsIgnoreCase(
                 postSubject.trim()
         );
-    }
-
-    private void addFeedComponentAt(
-            MainTheme.VerticalPanel feed,
-            JComponent component,
-            int index
-    ) {
-        component.setAlignmentX(
-                Component.LEFT_ALIGNMENT
-        );
-
-        Dimension maximumSize =
-                component.getMaximumSize();
-
-        int maximumHeight =
-                maximumSize == null
-                        ? Integer.MAX_VALUE
-                        : maximumSize.height;
-
-        component.setMaximumSize(
-                new Dimension(
-                        Integer.MAX_VALUE,
-                        maximumHeight
-                )
-        );
-
-        feed.add(component, index);
     }
 
     public void addCreatePostListener(ActionListener listener) {
@@ -1392,6 +1712,10 @@ public class MainFrame extends JFrame {
             createPostButton.setText(
                     loading ? "Đang đăng..." : "Tạo bài viết"
             );
+            if (!loading) {
+                // Bỏ trạng thái "đang tải lên" nếu bài viết chưa được đăng.
+                refreshAttachmentPreview();
+            }
         });
     }
 
@@ -1401,8 +1725,11 @@ public class MainFrame extends JFrame {
                 return;
             }
 
+            feed.clear();
+            feedCards.clear();
             postsContainer.removeAll();
             postsStatusLabel.setText("Đang tải bài viết...");
+            postsStatusLabel.setForeground(MainTheme.MUTED);
             postsStatusLabel.setVisible(true);
             postsContainer.add(postsStatusLabel);
             refreshPostsContainer();
@@ -1415,34 +1742,67 @@ public class MainFrame extends JFrame {
                 : new ArrayList<>(posts);
 
         runOnEdt(() -> {
-            profilePanel.setPosts(safePosts);
-            postCardsById.clear();
+            feed.setAll(safePosts);
+            feedCards.clear();
+            renderFeed();
+        });
+    }
+
+    /** Không tải được bảng tin: hiện lỗi và nút thử lại thay cho danh sách. */
+    public void showFeedError(String message) {
+        runOnEdt(() -> {
+            feed.clear();
+            feedCards.clear();
             postsContainer.removeAll();
 
-            if (safePosts.isEmpty()) {
-                postsStatusLabel.setText(
-                        selectedSubject == null
-                                ? "Chưa có bài viết nào. Hãy là người đăng bài đầu tiên!"
-                                : "Chưa có bài viết thuộc chủ đề này."
-                );
-                postsStatusLabel.setVisible(true);
-                postsContainer.add(postsStatusLabel);
-            } else {
-                postsStatusLabel.setVisible(false);
-
-                for (int index = 0; index < safePosts.size(); index++) {
-                    PostCard card = createPostCard(safePosts.get(index));
-                    postCardsById.put(card.getPostId(), card);
-                    addFeedComponent(postsContainer, card);
-
-                    if (index < safePosts.size() - 1) {
-                        addFeedSpacing(postsContainer, 14);
-                    }
-                }
-            }
-
+            JPanel errorPanel = new JPanel(new BorderLayout(0, 8));
+            errorPanel.setOpaque(false);
+            errorPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            errorPanel.setBorder(new EmptyBorder(24, 18, 24, 18));
+            JLabel label = new JLabel(normalizeMessage(message, "Không thể tải bài viết."), SwingConstants.CENTER);
+            label.setFont(MainTheme.font(Font.PLAIN, 14));
+            label.setForeground(MainTheme.DANGER);
+            JButton retry = MainTheme.textButton("Thử lại", false);
+            retry.addActionListener(event -> notifyCategorySelected(selectedSubject));
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER));
+            buttons.setOpaque(false);
+            buttons.add(retry);
+            errorPanel.add(label, BorderLayout.CENTER);
+            errorPanel.add(buttons, BorderLayout.SOUTH);
+            errorPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, errorPanel.getPreferredSize().height));
+            postsContainer.add(errorPanel);
             refreshPostsContainer();
         });
+    }
+
+    /** Vẽ lại danh sách theo thứ tự của feed, dùng lại PostCard đã có (không tải lại ảnh). */
+    private void renderFeed() {
+        postsContainer.removeAll();
+
+        if (feed.isEmpty()) {
+            postsStatusLabel.setText(
+                    selectedSubject == null
+                            ? "Chưa có bài viết nào. Hãy là người đăng bài đầu tiên!"
+                            : "Chưa có bài viết thuộc chủ đề này."
+            );
+            postsStatusLabel.setForeground(MainTheme.MUTED);
+            postsStatusLabel.setVisible(true);
+            postsContainer.add(postsStatusLabel);
+        } else {
+            postsStatusLabel.setVisible(false);
+            List<PostDTO> posts = feed.getPosts();
+            for (int index = 0; index < posts.size(); index++) {
+                PostDTO post = posts.get(index);
+                PostCard card = feedCards.computeIfAbsent(post.getId(), id -> createPostCard(post));
+                addFeedComponent(postsContainer, card);
+
+                if (index < posts.size() - 1) {
+                    addFeedSpacing(postsContainer, 14);
+                }
+            }
+        }
+
+        refreshPostsContainer();
     }
 
     public String getSelectedSubject() {
@@ -1477,127 +1837,35 @@ public class MainFrame extends JFrame {
         );
     }
 
+    /** Tạo thẻ bài viết dùng chung cho bảng tin và trang cá nhân. */
     private PostCard createPostCard(PostDTO post) {
         if (post == null) {
             throw new IllegalArgumentException("PostDTO không được null");
         }
 
-        String authorName = valueOrDefault(
-                post.getAuthorName(),
-                "Người dùng StudyConnect"
-        );
-
-        String authorAvatarUrl = valueOrDefault(
-                post.getAuthorAvatarUrl(),
-                "/images/default-avatar.png"
-        );
-
-        String subject = valueOrDefault(
-                post.getSubject(),
-                "Chung"
-        );
-
-        String title = valueOrDefault(
-                post.getTitle(),
-                "Bài viết"
-        );
-
-        String content = valueOrDefault(
-                post.getContent(),
-                ""
-        );
-
-        List<PostAttachmentDTO> attachments =
-                post.getAttachments();
-
-        PostCard card = new PostCard(
-                post.getId(),
-                authorName,
-                authorAvatarUrl,
-                formatCreatedAt(post.getCreatedAt()),
-                subjectIcon(subject) + "  " + subject,
-                title,
-                content,
-                attachments,
-                fileTransferClient,
-                CurrentUser.getToken(),
-                Math.max(0, post.getLikeCount()),
-                post.isLikedByCurrentUser(),
-                Math.max(0, post.getCommentCount())
-        );
+        PostCard card = new PostCard(post, fileTransferClient);
 
         card.addCommentListener(event -> {
             if (commentListener != null) {
-                commentListener.accept(post);
+                commentListener.accept(card.getPost());
             }
         });
 
         card.addLikeListener(event -> {
             if (likeListener != null) {
                 card.setLikeLoading(true);
-                likeListener.accept(post.getId(), !card.isLiked());
+                likeListener.accept(card.getPostId(), !card.isLiked());
             }
         });
+        card.setEditListener(current -> {
+            if (editPostListener != null) editPostListener.accept(current);
+        });
+        card.setDeleteListener(current -> {
+            if (deletePostListener != null) deletePostListener.accept(current);
+        });
+        card.setAuthorListener(this::openProfile);
         card.setAskAiListener(this::openNexoraWithDocument);
         return card;
-    }
-
-    private String formatAttachmentSize(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " B";
-        }
-
-        if (bytes < 1024 * 1024) {
-            return String.format(
-                    "%.1f KB",
-                    bytes / 1024.0
-            );
-        }
-
-        return String.format(
-                "%.1f MB",
-                bytes / (1024.0 * 1024.0)
-        );
-    }
-
-    private String subjectIcon(String subject) {
-        String normalized = subject.toLowerCase();
-
-        if (normalized.contains("lập trình")) return "</>";
-        if (normalized.equals("ai")
-                || normalized.contains("trí tuệ")) return "AI";
-        if (normalized.contains("toán")) return "∑";
-        if (normalized.contains("nhật")) return "あ";
-        return "#";
-    }
-
-    private String formatCreatedAt(long createdAt) {
-        if (createdAt <= 0) {
-            return "Vừa xong";
-        }
-
-        Instant created = Instant.ofEpochMilli(createdAt);
-        Instant now = Instant.now();
-
-        if (created.isAfter(now)) {
-            return "Vừa xong";
-        }
-
-        Duration duration = Duration.between(created, now);
-        long minutes = duration.toMinutes();
-
-        if (minutes < 1) return "Vừa xong";
-        if (minutes < 60) return minutes + " phút trước";
-
-        long hours = duration.toHours();
-        if (hours < 24) return hours + " giờ trước";
-
-        long days = duration.toDays();
-        if (days < 7) return days + " ngày trước";
-
-        return created.atZone(ZoneId.systemDefault())
-                .toLocalDate()
-                .toString();
     }
 
     private void notifyCategorySelected(String subject) {
@@ -1616,14 +1884,12 @@ public class MainFrame extends JFrame {
             Consumer<PostDTO> commentListener
     ) {
         this.commentListener = commentListener;
-        profilePanel.setCommentListener(commentListener);
     }
 
     public void setLikeListener(
             BiConsumer<Long, Boolean> likeListener
     ) {
         this.likeListener = likeListener;
-        profilePanel.setLikeListener(likeListener);
     }
 
     public void updatePostLikeState(
@@ -1637,7 +1903,7 @@ public class MainFrame extends JFrame {
                     likeCount,
                     likedByCurrentUser
             );
-            PostCard card = postCardsById.get(postId);
+            PostCard card = feedCards.get(postId);
             if (card == null) {
                 return;
             }
@@ -1653,7 +1919,7 @@ public class MainFrame extends JFrame {
     public void setPostLikeLoading(long postId, boolean loading) {
         runOnEdt(() -> {
             profilePanel.setPostLikeLoading(postId, loading);
-            PostCard card = postCardsById.get(postId);
+            PostCard card = feedCards.get(postId);
             if (card != null) {
                 card.setLikeLoading(loading);
             }
@@ -1666,15 +1932,11 @@ public class MainFrame extends JFrame {
     ) {
         runOnEdt(() -> {
             profilePanel.updatePostCommentCount(postId, commentCount);
-            PostCard card = postCardsById.get(postId);
+            PostCard card = feedCards.get(postId);
             if (card != null) {
                 card.setCommentCount(commentCount);
             }
         });
-    }
-
-    private String valueOrDefault(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value;
     }
 
     private String normalizeMessage(String message, String fallback) {
@@ -1689,18 +1951,29 @@ public class MainFrame extends JFrame {
         }
     }
 
+    /** Nút chuông với số thông báo chưa đọc thật từ Server. */
     private static class NotificationButton extends JButton {
+        private int unreadCount;
+
         NotificationButton() {
             setIcon(MainTheme.svgIcon(MainTheme.IconType.BELL, 25, MainTheme.NAVY));
-            setPreferredSize(new Dimension(54, 42)); setBorder(null); setContentAreaFilled(false); setFocusPainted(false);
+            setPreferredSize(new Dimension(58, 42)); setBorder(null); setContentAreaFilled(false); setFocusPainted(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)); setToolTipText("Thông báo");
         }
+
+        void setUnreadCount(int count) {
+            unreadCount = Math.max(0, count);
+            setToolTipText(unreadCount > 0 ? "Thông báo (" + unreadCount + " chưa đọc)" : "Thông báo");
+            repaint();
+        }
+
+        @Override
         protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            Graphics2D g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(MainTheme.DANGER); g.fillOval(getWidth() - 20, 1, 18, 18);
-            g.setColor(Color.WHITE); g.setFont(MainTheme.font(Font.BOLD, 10)); g.drawString("2", getWidth() - 14, 14); g.dispose();
+            String text = NotificationBadge.badgeText(unreadCount);
+            if (text != null) {
+                NotificationBadge.drawBadge((Graphics2D) graphics, text, getWidth() - 20, 1, 18);
+            }
         }
     }
 

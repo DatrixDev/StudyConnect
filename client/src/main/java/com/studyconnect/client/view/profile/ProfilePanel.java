@@ -1,230 +1,583 @@
 package com.studyconnect.client.view.profile;
 
 import com.studyconnect.client.model.CurrentUser;
-import com.studyconnect.client.network.file.FileTransferClient;
 import com.studyconnect.client.view.component.AvatarView;
 import com.studyconnect.client.view.component.MainTheme;
+import com.studyconnect.client.view.component.OnlineUserItem;
 import com.studyconnect.client.view.component.PostCard;
-import com.studyconnect.common.dto.PostAttachmentDTO;
+import com.studyconnect.client.view.component.PostFeed;
+import com.studyconnect.common.dto.FollowDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.UserDTO;
+import com.studyconnect.common.dto.UserProfileDTO;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongConsumer;
 
-
+/**
+ * Trang cá nhân của một người dùng (của mình hoặc người khác) với dữ liệu thật
+ * từ GET_PROFILE, GET_USER_POSTS, GET_FOLLOWERS và GET_FOLLOWING.
+ * Mọi phương thức public phải được gọi trên EDT.
+ */
 public class ProfilePanel extends JPanel {
     private static final Color SOFT_BACKGROUND = new Color(245, 251, 250);
     private static final Color CHIP_BACKGROUND = new Color(232, 247, 244);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final FileTransferClient fileTransferClient;
-    private final UserDTO currentUser;
+    private enum Tab { POSTS, FOLLOWERS, FOLLOWING }
+
     private final MainTheme.VerticalPanel pageContent = new MainTheme.VerticalPanel();
+    private final ProfileHeader header = new ProfileHeader();
     private final JPanel contentHost = new JPanel(new BorderLayout());
     private final MainTheme.VerticalPanel postsColumn = new MainTheme.VerticalPanel();
-    private final JLabel postCountValue = createStatValue("0");
-    private final Map<Long, PostDTO> profilePosts = new LinkedHashMap<>();
-    private final Map<Long, PostCard> postCards = new LinkedHashMap<>();
-    private final List<JToggleButton> tabButtons = new ArrayList<>();
+    private final Map<Tab, JToggleButton> tabButtons = new HashMap<>();
+    private final PostFeed posts = new PostFeed();
+    private final Map<Long, PostCard> postCards = new HashMap<>();
 
-    private Consumer<PostDTO> commentListener;
-    private BiConsumer<Long, Boolean> likeListener;
+    private UserProfileDTO profile;
+    private long profileUserId;
+    private Tab activeTab = Tab.POSTS;
+    private boolean postsLoaded;
+    private String postsError;
+
+    private Function<PostDTO, PostCard> postCardFactory;
+    private LongConsumer profileRequestListener;
+    private BiConsumer<Long, Boolean> followListener;
+    private BiConsumer<Long, Boolean> followListRequestListener;
+    private LongConsumer userOpenListener;
+    private Runnable editProfileAction;
+    private Runnable changePasswordAction;
+    private Runnable changeAvatarAction;
     private Runnable openFeedAction;
 
-    public ProfilePanel(FileTransferClient fileTransferClient) {
+    public ProfilePanel() {
         super(new BorderLayout());
-        this.fileTransferClient = fileTransferClient;
-        this.currentUser = CurrentUser.getUser();
-
         setOpaque(false);
-        initializeUI();
-    }
 
-    private void initializeUI() {
         pageContent.setOpaque(false);
         pageContent.setBorder(new EmptyBorder(16, 22, 28, 22));
-
-        addFullWidth(pageContent, createProfileHeader());
+        addFullWidth(pageContent, header);
         pageContent.add(Box.createVerticalStrut(12));
         addFullWidth(pageContent, createTabs());
         pageContent.add(Box.createVerticalStrut(14));
 
         contentHost.setOpaque(false);
-        contentHost.add(createPostsPage(), BorderLayout.CENTER);
         contentHost.setAlignmentX(Component.LEFT_ALIGNMENT);
         contentHost.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
         pageContent.add(contentHost);
+
+        postsColumn.setOpaque(false);
+        postsColumn.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JScrollPane scrollPane = MainTheme.scrollPane(pageContent);
         scrollPane.getViewport().setBackground(SOFT_BACKGROUND);
         scrollPane.setBorder(null);
         add(scrollPane, BorderLayout.CENTER);
+
+        showContent(createStateCard("Hồ sơ", "Chọn \"Hồ sơ\" để xem trang cá nhân.", false));
     }
 
-    private JComponent createProfileHeader() {
-        return new ProfileHeader();
+    // ===== Trạng thái tải hồ sơ =====
+
+    /** Bắt đầu tải hồ sơ của userId. */
+    public void showLoading(long userId) {
+        if (userId != profileUserId) {
+            profile = null;
+            posts.clear();
+            postCards.clear();
+            activeTab = Tab.POSTS;
+            updateTabButtons();
+        }
+        profileUserId = userId;
+        postsLoaded = false;
+        postsError = null;
+        header.showProfile(profile);
+        if (profile == null) {
+            showContent(createStateCard("Đang tải hồ sơ...", "Vui lòng chờ trong giây lát.", false));
+        } else {
+            renderActiveTab();
+        }
     }
+
+    public void showProfile(UserProfileDTO loaded) {
+        if (loaded == null || loaded.getUser() == null || loaded.getUser().getId() != profileUserId) {
+            return;
+        }
+        profile = loaded;
+        header.showProfile(profile);
+        renderActiveTab();
+    }
+
+    public void showProfileError(long userId, String message) {
+        if (userId != profileUserId) {
+            return;
+        }
+        if (profile != null) {
+            JOptionPane.showMessageDialog(this, message, "Hồ sơ", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        header.showProfile(null);
+        JComponent state = createStateCard("Không thể tải hồ sơ", message, true);
+        showContent(state);
+    }
+
+    public long getProfileUserId() {
+        return profileUserId;
+    }
+
+    public UserProfileDTO getProfile() {
+        return profile;
+    }
+
+    public boolean isOwnProfile() {
+        return profileUserId > 0 && profileUserId == CurrentUser.getUserId();
+    }
+
+    // ===== Bài viết =====
+
+    public void setPosts(long userId, List<PostDTO> loadedPosts) {
+        if (userId != profileUserId) {
+            return;
+        }
+        posts.setAll(loadedPosts);
+        postCards.clear();
+        postsLoaded = true;
+        postsError = null;
+        if (profile != null && activeTab == Tab.POSTS) {
+            renderPosts();
+        }
+    }
+
+    public void showPostsError(long userId, String message) {
+        if (userId != profileUserId) {
+            return;
+        }
+        postsLoaded = false;
+        postsError = message == null || message.isBlank() ? "Không thể tải bài viết." : message;
+        if (profile != null && activeTab == Tab.POSTS) {
+            renderPosts();
+        }
+    }
+
+    /** Bài viết mới hoặc vừa sửa: chỉ hiển thị nếu thuộc người đang xem hồ sơ. */
+    public void addOrUpdatePost(PostDTO post) {
+        if (post == null || post.getId() <= 0 || !postsLoaded || post.getAuthorId() != profileUserId) {
+            return;
+        }
+        PostDTO existing = posts.get(post.getId());
+        PostDTO merged = PostFeed.mergeUpdate(existing, post);
+        posts.upsert(merged);
+        PostCard card = postCards.get(post.getId());
+        if (card != null) {
+            card.updatePost(merged);
+        }
+        if (existing == null && profile != null) {
+            profile.setPostCount(profile.getPostCount() + 1);
+            header.showProfile(profile);
+        }
+        if (activeTab == Tab.POSTS && profile != null) {
+            renderPosts();
+        }
+    }
+
+    public void removePost(long postId) {
+        if (posts.remove(postId) < 0) {
+            return;
+        }
+        postCards.remove(postId);
+        if (profile != null) {
+            profile.setPostCount(Math.max(0, profile.getPostCount() - 1));
+            header.showProfile(profile);
+        }
+        if (activeTab == Tab.POSTS && profile != null) {
+            renderPosts();
+        }
+    }
+
+    public PostDTO findPost(long postId) {
+        return posts.get(postId);
+    }
+
+    public void updatePostLikeState(long postId, int count, Boolean liked) {
+        PostCard card = postCards.get(postId);
+        if (card == null) return;
+        if (liked == null) {
+            card.setLikeCount(count);
+        } else {
+            card.setLikeState(liked, count);
+        }
+        card.setLikeLoading(false);
+    }
+
+    public void setPostLikeLoading(long postId, boolean loading) {
+        PostCard card = postCards.get(postId);
+        if (card != null) card.setLikeLoading(loading);
+    }
+
+    public void updatePostCommentCount(long postId, int count) {
+        PostCard card = postCards.get(postId);
+        if (card != null) card.setCommentCount(count);
+    }
+
+    public void setPostDeleting(long postId, boolean deleting) {
+        PostCard card = postCards.get(postId);
+        if (card != null) card.setDeleting(deleting);
+    }
+
+    /** Gọi lại khi vai trò (quản trị viên) của người dùng hiện tại được tải. */
+    public void refreshPostPermissions() {
+        postCards.values().forEach(PostCard::refreshPermissions);
+    }
+
+    /** Người dùng hiện tại đổi tên/ảnh: cập nhật tiêu đề hồ sơ và các bài viết của mình. */
+    public void updateCurrentUser(UserDTO user) {
+        if (user == null) {
+            return;
+        }
+        for (PostCard card : postCards.values()) {
+            if (card.getAuthorId() == user.getId()) {
+                card.setAuthor(OnlineUserItem.resolveName(user), user.getAvatarUrl());
+            }
+        }
+        if (profile != null && profileUserId == user.getId()) {
+            UserDTO current = profile.getUser();
+            current.setFullName(user.getFullName());
+            // Danh sách online/sự kiện không kèm email; chỉ cập nhật khi có giá trị.
+            if (user.getEmail() != null) current.setEmail(user.getEmail());
+            current.setAvatarUrl(user.getAvatarUrl());
+            header.showProfile(profile);
+            if (activeTab == Tab.POSTS) {
+                renderPosts();
+            }
+        }
+    }
+
+    // ===== Theo dõi =====
+
+    /** Kết quả FOLLOW/UNFOLLOW hoặc sự kiện FOLLOW_UPDATED. */
+    public void applyFollow(FollowDTO follow) {
+        if (follow == null || profile == null) {
+            return;
+        }
+        long currentUserId = CurrentUser.getUserId();
+        boolean changed = false;
+        if (follow.getFollowingId() == profileUserId) {
+            profile.setFollowerCount(Math.max(0, follow.getFollowerCount()));
+            if (follow.getFollowerId() == currentUserId) {
+                profile.setFollowedByCurrentUser(follow.isFollowing());
+            }
+            changed = true;
+        }
+        if (follow.getFollowerId() == profileUserId) {
+            profile.setFollowingCount(Math.max(0, follow.getFollowingCount()));
+            changed = true;
+        }
+        if (changed) {
+            header.showProfile(profile);
+            if ((activeTab == Tab.FOLLOWERS && follow.getFollowingId() == profileUserId)
+                    || (activeTab == Tab.FOLLOWING && follow.getFollowerId() == profileUserId)) {
+                requestFollowList();
+            }
+        }
+    }
+
+    public void setFollowLoading(boolean loading) {
+        header.setFollowLoading(loading);
+    }
+
+    public void showFollowUsers(long userId, boolean followers, List<UserDTO> users) {
+        if (userId != profileUserId || activeTab != (followers ? Tab.FOLLOWERS : Tab.FOLLOWING)) {
+            return;
+        }
+        showContent(createUsersPage(followers, users, null));
+    }
+
+    public void showFollowUsersError(long userId, boolean followers, String message) {
+        if (userId != profileUserId || activeTab != (followers ? Tab.FOLLOWERS : Tab.FOLLOWING)) {
+            return;
+        }
+        showContent(createUsersPage(followers, null, message));
+    }
+
+    // ===== Ảnh đại diện =====
+
+    public void setAvatarUploading(boolean uploading) {
+        header.setAvatarUploading(uploading);
+    }
+
+    public void setAvatarUploadProgress(int percent) {
+        header.setAvatarUploadProgress(percent);
+    }
+
+    // ===== Callback =====
+
+    public void setPostCardFactory(Function<PostDTO, PostCard> factory) {
+        this.postCardFactory = factory;
+    }
+
+    /** Yêu cầu tải (lại) hồ sơ và bài viết của userId. */
+    public void setProfileRequestListener(LongConsumer listener) {
+        this.profileRequestListener = listener;
+    }
+
+    /** (userId, true = theo dõi / false = bỏ theo dõi). */
+    public void setFollowListener(BiConsumer<Long, Boolean> listener) {
+        this.followListener = listener;
+    }
+
+    /** (userId, true = người theo dõi / false = đang theo dõi). */
+    public void setFollowListRequestListener(BiConsumer<Long, Boolean> listener) {
+        this.followListRequestListener = listener;
+    }
+
+    public void setUserOpenListener(LongConsumer listener) {
+        this.userOpenListener = listener;
+    }
+
+    public void setEditProfileAction(Runnable action) {
+        this.editProfileAction = action;
+    }
+
+    public void setChangePasswordAction(Runnable action) {
+        this.changePasswordAction = action;
+    }
+
+    public void setChangeAvatarAction(Runnable action) {
+        this.changeAvatarAction = action;
+    }
+
+    public void setOpenFeedAction(Runnable action) {
+        this.openFeedAction = action;
+    }
+
+    // ===== Giao diện =====
 
     private JComponent createTabs() {
         JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         tabs.setOpaque(false);
         tabs.setBorder(new EmptyBorder(0, 4, 0, 4));
         tabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-
-        addTab(tabs, "Bài viết", MainTheme.IconType.DOCUMENT, true,
-                this::createPostsPage);
-        addTab(tabs, "Giới thiệu", MainTheme.IconType.USER, false,
-                this::createAboutPage);
-        addTab(tabs, "Tài liệu", MainTheme.IconType.DOCUMENT, false,
-                () -> createEmptySection(
-                        "Tài liệu đã chia sẻ",
-                        "Các tài liệu bạn chia sẻ sẽ xuất hiện tại đây.",
-                        MainTheme.IconType.DOCUMENT
-                ));
-        addTab(tabs, "Hoạt động", MainTheme.IconType.CALENDAR, false,
-                () -> createEmptySection(
-                        "Hoạt động gần đây",
-                        "Lịch sử hoạt động học tập sẽ được cập nhật tại đây.",
-                        MainTheme.IconType.CALENDAR
-                ));
+        addTab(tabs, Tab.POSTS, "Bài viết", MainTheme.IconType.DOCUMENT);
+        addTab(tabs, Tab.FOLLOWERS, "Người theo dõi", MainTheme.IconType.GROUP);
+        addTab(tabs, Tab.FOLLOWING, "Đang theo dõi", MainTheme.IconType.USER);
+        updateTabButtons();
         return tabs;
     }
 
-    private void addTab(
-            JPanel parent,
-            String text,
-            MainTheme.IconType icon,
-            boolean selected,
-            java.util.function.Supplier<JComponent> pageSupplier
-    ) {
-        JToggleButton button = new JToggleButton(
-                text,
-                MainTheme.svgIcon(
-                        icon,
-                        17,
-                        selected ? MainTheme.TEAL_DARK : MainTheme.MUTED
-                )
-        );
+    private void addTab(JPanel parent, Tab tab, String text, MainTheme.IconType icon) {
+        JToggleButton button = new JToggleButton(text, MainTheme.svgIcon(icon, 17, MainTheme.MUTED));
         button.setFont(MainTheme.font(Font.BOLD, 13));
-        button.setForeground(selected ? MainTheme.TEAL_DARK : MainTheme.MUTED);
-        button.setSelected(selected);
         button.setContentAreaFilled(false);
         button.setFocusPainted(false);
         button.setBorder(new EmptyBorder(10, 15, 10, 15));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.putClientProperty("JButton.buttonType", "borderless");
         button.putClientProperty("JButton.selectedBackground", CHIP_BACKGROUND);
-
-        button.addActionListener(event -> {
-            for (JToggleButton tab : tabButtons) {
-                boolean active = tab == button;
-                tab.setSelected(active);
-                tab.setForeground(active ? MainTheme.TEAL_DARK : MainTheme.MUTED);
-            }
-            showContent(pageSupplier.get());
-        });
-
-        tabButtons.add(button);
+        button.putClientProperty("profile.icon", icon);
+        button.addActionListener(event -> selectTab(tab));
+        tabButtons.put(tab, button);
         parent.add(button);
     }
 
-    private void showContent(JComponent component) {
-        contentHost.removeAll();
-        contentHost.add(component, BorderLayout.CENTER);
-        contentHost.revalidate();
-        contentHost.repaint();
+    private void selectTab(Tab tab) {
+        activeTab = tab;
+        updateTabButtons();
+        if (profile != null) {
+            renderActiveTab();
+        }
     }
 
-    private JComponent createPostsPage() {
+    private void updateTabButtons() {
+        tabButtons.forEach((tab, button) -> {
+            boolean active = tab == activeTab;
+            button.setSelected(active);
+            button.setForeground(active ? MainTheme.TEAL_DARK : MainTheme.MUTED);
+            Object icon = button.getClientProperty("profile.icon");
+            if (icon instanceof MainTheme.IconType type) {
+                button.setIcon(MainTheme.svgIcon(type, 17, active ? MainTheme.TEAL_DARK : MainTheme.MUTED));
+            }
+        });
+    }
+
+    private void renderActiveTab() {
+        if (profile == null) {
+            return;
+        }
+        switch (activeTab) {
+            case POSTS -> renderPosts();
+            case FOLLOWERS, FOLLOWING -> {
+                showContent(createUsersPage(activeTab == Tab.FOLLOWERS, null, null));
+                requestFollowList();
+            }
+        }
+    }
+
+    private void requestFollowList() {
+        if (followListRequestListener != null && profileUserId > 0) {
+            followListRequestListener.accept(profileUserId, activeTab == Tab.FOLLOWERS);
+        }
+    }
+
+    private void renderPosts() {
         JPanel page = new JPanel(new BorderLayout(16, 0));
         page.setOpaque(false);
         page.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel left = new JPanel();
+        // Cột trái rộng cố định nhưng cao theo nội dung (không bị cắt khi cột phải ngắn).
+        JPanel left = new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getPreferredSize() {
+                return new Dimension(310, super.getPreferredSize().height);
+            }
+        };
         left.setOpaque(false);
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
-        left.setPreferredSize(new Dimension(310, 0));
-        left.add(createAboutCard());
-        left.add(Box.createVerticalStrut(14));
-        left.add(createSkillsCard());
+        left.add(createAboutCard(), BorderLayout.NORTH);
 
         JPanel right = new JPanel();
         right.setOpaque(false);
         right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
-        right.add(createQuickComposer());
-        right.add(Box.createVerticalStrut(14));
+        if (isOwnProfile()) {
+            right.add(createQuickComposer());
+            right.add(Box.createVerticalStrut(14));
+        }
 
-        postsColumn.setOpaque(false);
-        postsColumn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        renderPosts();
+        postsColumn.removeAll();
+        if (postsError != null) {
+            postsColumn.add(createPostsMessage(postsError, true));
+        } else if (!postsLoaded) {
+            postsColumn.add(createPostsMessage("Đang tải bài viết...", false));
+        } else if (posts.isEmpty()) {
+            postsColumn.add(createPostsMessage(isOwnProfile()
+                    ? "Bạn chưa có bài viết nào."
+                    : "Người dùng này chưa có bài viết nào.", false));
+        } else {
+            List<PostDTO> ordered = posts.getPosts();
+            for (int index = 0; index < ordered.size(); index++) {
+                PostCard card = cardFor(ordered.get(index));
+                if (card == null) {
+                    continue;
+                }
+                card.setAlignmentX(Component.LEFT_ALIGNMENT);
+                card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+                postsColumn.add(card);
+                if (index < ordered.size() - 1) {
+                    postsColumn.add(Box.createVerticalStrut(14));
+                }
+            }
+        }
         right.add(postsColumn);
 
         page.add(left, BorderLayout.WEST);
         page.add(right, BorderLayout.CENTER);
-        return page;
+        showContent(page);
     }
 
-    private JComponent createAboutPage() {
-        JPanel page = new JPanel(new GridLayout(1, 2, 16, 0));
-        page.setOpaque(false);
-        page.add(createAboutCard());
-        page.add(createSkillsCard());
-        return page;
+    private PostCard cardFor(PostDTO post) {
+        PostCard card = postCards.get(post.getId());
+        if (card == null && postCardFactory != null) {
+            card = postCardFactory.apply(post);
+            postCards.put(post.getId(), card);
+        }
+        return card;
+    }
+
+    private JComponent createPostsMessage(String text, boolean error) {
+        JPanel holder = new JPanel(new BorderLayout(0, 8));
+        holder.setOpaque(false);
+        holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+        holder.setBorder(new EmptyBorder(30, 18, 30, 18));
+        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setFont(MainTheme.font(Font.PLAIN, 13));
+        label.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
+        holder.add(label, BorderLayout.CENTER);
+        if (error) {
+            JButton retry = MainTheme.textButton("Thử lại", false);
+            retry.addActionListener(event -> requestProfile());
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER));
+            buttons.setOpaque(false);
+            buttons.add(retry);
+            holder.add(buttons, BorderLayout.SOUTH);
+        }
+        holder.setMaximumSize(new Dimension(Integer.MAX_VALUE, holder.getPreferredSize().height));
+        return holder;
+    }
+
+    private JComponent createUsersPage(boolean followers, List<UserDTO> users, String error) {
+        MainTheme.RoundedPanel card = createCard();
+        card.setLayout(new BorderLayout(0, 12));
+
+        String title = followers ? "Người theo dõi" : "Đang theo dõi";
+        card.add(sectionTitle(title, followers ? MainTheme.IconType.GROUP : MainTheme.IconType.USER),
+                BorderLayout.NORTH);
+
+        JPanel list = new JPanel();
+        list.setOpaque(false);
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        if (error != null) {
+            JLabel label = mutedLabel(error);
+            label.setForeground(MainTheme.DANGER);
+            list.add(label);
+            JButton retry = MainTheme.textButton("Thử lại", false);
+            retry.setAlignmentX(Component.LEFT_ALIGNMENT);
+            retry.addActionListener(event -> requestFollowList());
+            list.add(retry);
+        } else if (users == null) {
+            list.add(mutedLabel("Đang tải danh sách..."));
+        } else if (users.isEmpty()) {
+            list.add(mutedLabel(followers
+                    ? (isOwnProfile() ? "Chưa có ai theo dõi bạn." : "Chưa có ai theo dõi người dùng này.")
+                    : (isOwnProfile() ? "Bạn chưa theo dõi ai." : "Người dùng này chưa theo dõi ai.")));
+        } else {
+            for (UserDTO user : users) {
+                if (user == null) continue;
+                list.add(new OnlineUserItem(user, user.isOnline(), () -> {
+                    if (userOpenListener != null) userOpenListener.accept(user.getId());
+                }));
+                list.add(Box.createVerticalStrut(6));
+            }
+        }
+        card.add(list, BorderLayout.CENTER);
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+        wrapper.add(card, BorderLayout.NORTH);
+        return wrapper;
     }
 
     private JComponent createAboutCard() {
         MainTheme.RoundedPanel card = createCard();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 230));
 
+        UserDTO user = profile.getUser();
         card.add(sectionTitle("Giới thiệu", MainTheme.IconType.USER));
         card.add(Box.createVerticalStrut(14));
-        card.add(infoRow(
-                MainTheme.IconType.GRADUATION_CAP,
-                "Sinh viên Công nghệ thông tin"
-        ));
+        card.add(infoRow(MainTheme.IconType.USER, "@" + valueOrDefault(user.getUsername(), "studyconnect")));
+        if (isOwnProfile() && user.getEmail() != null && !user.getEmail().isBlank()) {
+            card.add(Box.createVerticalStrut(11));
+            card.add(infoRow(MainTheme.IconType.CHAT, user.getEmail()));
+        }
         card.add(Box.createVerticalStrut(11));
-        card.add(infoRow(
-                MainTheme.IconType.USER,
-                valueOrDefault(currentUser == null ? null : currentUser.getEmail(),
-                        "Chưa cập nhật email")
-        ));
-        card.add(Box.createVerticalStrut(11));
-        card.add(infoRow(
-                MainTheme.IconType.CALENDAR,
-                "Tham gia StudyConnect"
-        ));
-        return card;
-    }
-
-    private JComponent createSkillsCard() {
-        MainTheme.RoundedPanel card = createCard();
-        card.setLayout(new BorderLayout(0, 13));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 190));
-        card.add(sectionTitle("Kỹ năng", MainTheme.IconType.SUN), BorderLayout.NORTH);
-
-        JPanel chips = new JPanel(new GridLayout(2, 2, 9, 9));
-        chips.setOpaque(false);
-        chips.add(skillChip("Java"));
-        chips.add(skillChip("Java Swing"));
-        chips.add(skillChip("AI"));
-        chips.add(skillChip("Mạng máy tính"));
-        card.add(chips, BorderLayout.CENTER);
+        card.add(infoRow(MainTheme.IconType.GROUP, roleText(profile.getRole())));
+        if (profile.getCreatedAt() > 0) {
+            card.add(Box.createVerticalStrut(11));
+            card.add(infoRow(MainTheme.IconType.CALENDAR, "Tham gia từ " + formatDate(profile.getCreatedAt())));
+        }
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
         return card;
     }
 
@@ -233,10 +586,12 @@ public class ProfilePanel extends JPanel {
         card.setLayout(new BorderLayout(10, 0));
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 78));
 
-        AvatarView avatar = createCurrentAvatar(40);
+        UserDTO user = CurrentUser.getUser();
+        AvatarView avatar = new AvatarView(OnlineUserItem.resolveName(user), 40);
+        avatar.setAvatar(user == null ? 0L : user.getId(), user == null ? null : user.getAvatarUrl());
         card.add(avatar, BorderLayout.WEST);
 
-        JButton prompt = new JButton("Bạn đang nghĩ gì?");
+        JButton prompt = new JButton("Bạn đang nghĩ gì? Viết bài trên Bảng tin");
         prompt.setHorizontalAlignment(SwingConstants.LEFT);
         prompt.setFont(MainTheme.font(Font.PLAIN, 13));
         prompt.setForeground(MainTheme.MUTED);
@@ -253,50 +608,53 @@ public class ProfilePanel extends JPanel {
             }
         });
         card.add(prompt, BorderLayout.CENTER);
-
-        JButton publish = MainTheme.textButton("Đăng bài", true);
-        publish.setIcon(MainTheme.svgIcon(MainTheme.IconType.SEND, 16, Color.WHITE));
-        publish.setIconTextGap(7);
-        publish.addActionListener(event -> {
-            if (openFeedAction != null) {
-                openFeedAction.run();
-            }
-        });
-        card.add(publish, BorderLayout.EAST);
         return card;
     }
 
-    private JComponent createEmptySection(
-            String title,
-            String description,
-            MainTheme.IconType iconType
-    ) {
+    private JComponent createStateCard(String title, String description, boolean retry) {
         JPanel wrapper = new JPanel(new GridBagLayout());
         wrapper.setOpaque(false);
-        wrapper.setBorder(new EmptyBorder(50, 0, 80, 0));
+        wrapper.setBorder(new EmptyBorder(40, 0, 60, 0));
 
         MainTheme.RoundedPanel card = createCard();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(32, 70, 32, 70));
+        card.setBorder(new EmptyBorder(28, 60, 28, 60));
 
-        JLabel icon = new JLabel(MainTheme.svgIcon(iconType, 38, MainTheme.TEAL));
-        icon.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel heading = new JLabel(title);
         heading.setFont(MainTheme.font(Font.BOLD, 18));
-        heading.setForeground(MainTheme.NAVY);
+        heading.setForeground(retry ? MainTheme.DANGER : MainTheme.NAVY);
         heading.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JLabel detail = new JLabel(description);
+        JLabel detail = new JLabel("<html><div style='text-align:center;width:360px'>"
+                + escapeHtml(description) + "</div></html>");
         detail.setFont(MainTheme.font(Font.PLAIN, 12));
         detail.setForeground(MainTheme.MUTED);
         detail.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        card.add(icon);
-        card.add(Box.createVerticalStrut(12));
         card.add(heading);
-        card.add(Box.createVerticalStrut(6));
+        card.add(Box.createVerticalStrut(8));
         card.add(detail);
+        if (retry) {
+            JButton button = MainTheme.textButton("Thử lại", true);
+            button.setAlignmentX(Component.CENTER_ALIGNMENT);
+            button.addActionListener(event -> requestProfile());
+            card.add(Box.createVerticalStrut(14));
+            card.add(button);
+        }
         wrapper.add(card);
         return wrapper;
+    }
+
+    private void requestProfile() {
+        if (profileRequestListener != null && profileUserId > 0) {
+            profileRequestListener.accept(profileUserId);
+        }
+    }
+
+    private void showContent(JComponent component) {
+        contentHost.removeAll();
+        contentHost.add(component, BorderLayout.CENTER);
+        contentHost.revalidate();
+        contentHost.repaint();
     }
 
     private MainTheme.RoundedPanel createCard() {
@@ -332,227 +690,25 @@ public class ProfilePanel extends JPanel {
         return row;
     }
 
-    private JComponent skillChip(String text) {
-        JLabel chip = new JLabel(text, SwingConstants.CENTER);
-        chip.setOpaque(true);
-        chip.setBackground(CHIP_BACKGROUND);
-        chip.setForeground(MainTheme.TEAL_DARK);
-        chip.setFont(MainTheme.font(Font.BOLD, 11));
-        chip.setBorder(new EmptyBorder(8, 10, 8, 10));
-        return chip;
+    private JLabel mutedLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(MainTheme.font(Font.PLAIN, 13));
+        label.setForeground(MainTheme.MUTED);
+        label.setBorder(new EmptyBorder(8, 4, 8, 4));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
     }
 
-    public void setPosts(List<PostDTO> posts) {
-        Runnable update = () -> {
-            profilePosts.clear();
-            if (posts != null) {
-                posts.stream()
-                        .filter(this::belongsToCurrentUser)
-                        .sorted(Comparator.comparingLong(PostDTO::getCreatedAt).reversed())
-                        .forEach(post -> profilePosts.put(post.getId(), post));
-            }
-            renderPosts();
-            updatePostCount();
-        };
-        runOnEdt(update);
+    private static String roleText(String role) {
+        return "ADMIN".equalsIgnoreCase(role) ? "Quản trị viên" : "Thành viên";
     }
 
-    public void addOrUpdatePost(PostDTO post) {
-        if (post == null || post.getId() <= 0 || !belongsToCurrentUser(post)) {
-            return;
-        }
-        runOnEdt(() -> {
-            profilePosts.put(post.getId(), post);
-            renderPosts();
-            updatePostCount();
-        });
+    private static String formatDate(long timestamp) {
+        return Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate().format(DATE);
     }
 
-    private void renderPosts() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::renderPosts);
-            return;
-        }
-
-        postsColumn.removeAll();
-        postCards.clear();
-
-        if (profilePosts.isEmpty()) {
-            JLabel empty = new JLabel(
-                    "Chưa có bài viết nào trên hồ sơ.",
-                    SwingConstants.CENTER
-            );
-            empty.setFont(MainTheme.font(Font.PLAIN, 13));
-            empty.setForeground(MainTheme.MUTED);
-            empty.setBorder(new EmptyBorder(36, 18, 36, 18));
-            empty.setAlignmentX(Component.LEFT_ALIGNMENT);
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
-            postsColumn.add(empty);
-        } else {
-            List<PostDTO> sorted = new ArrayList<>(profilePosts.values());
-            sorted.sort(Comparator.comparingLong(PostDTO::getCreatedAt).reversed());
-
-            for (int index = 0; index < sorted.size(); index++) {
-                PostDTO post = sorted.get(index);
-                PostCard card = createPostCard(post);
-                postCards.put(post.getId(), card);
-                card.setAlignmentX(Component.LEFT_ALIGNMENT);
-                card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
-                postsColumn.add(card);
-                if (index < sorted.size() - 1) {
-                    postsColumn.add(Box.createVerticalStrut(14));
-                }
-            }
-        }
-        postsColumn.revalidate();
-        postsColumn.repaint();
-    }
-
-    private PostCard createPostCard(PostDTO post) {
-        String subject = valueOrDefault(post.getSubject(), "Chung");
-        List<PostAttachmentDTO> attachments = post.getAttachments();
-
-        PostCard card = new PostCard(
-                post.getId(),
-                valueOrDefault(post.getAuthorName(), displayName()),
-                valueOrDefault(post.getAuthorAvatarUrl(), "/images/default-avatar.png"),
-                formatCreatedAt(post.getCreatedAt()),
-                subjectIcon(subject) + "  " + subject,
-                valueOrDefault(post.getTitle(), "Bài viết"),
-                valueOrDefault(post.getContent(), ""),
-                attachments,
-                fileTransferClient,
-                CurrentUser.getToken(),
-                Math.max(0, post.getLikeCount()),
-                post.isLikedByCurrentUser(),
-                Math.max(0, post.getCommentCount())
-        );
-
-        card.addCommentListener(event -> {
-            if (commentListener != null) {
-                commentListener.accept(post);
-            }
-        });
-        card.addLikeListener(event -> {
-            if (likeListener != null) {
-                card.setLikeLoading(true);
-                likeListener.accept(post.getId(), !card.isLiked());
-            }
-        });
-        return card;
-    }
-
-    public void setCommentListener(Consumer<PostDTO> listener) {
-        this.commentListener = listener;
-    }
-
-    public void setLikeListener(BiConsumer<Long, Boolean> listener) {
-        this.likeListener = listener;
-    }
-
-    public void setOpenFeedAction(Runnable action) {
-        this.openFeedAction = action;
-    }
-
-    public void updatePostLikeState(long postId, int count, Boolean liked) {
-        runOnEdt(() -> {
-            PostCard card = postCards.get(postId);
-            if (card == null) return;
-            if (liked == null) {
-                card.setLikeCount(count);
-            } else {
-                card.setLikeState(liked, count);
-            }
-            card.setLikeLoading(false);
-        });
-    }
-
-    public void setPostLikeLoading(long postId, boolean loading) {
-        runOnEdt(() -> {
-            PostCard card = postCards.get(postId);
-            if (card != null) card.setLikeLoading(loading);
-        });
-    }
-
-    public void updatePostCommentCount(long postId, int count) {
-        runOnEdt(() -> {
-            PostCard card = postCards.get(postId);
-            if (card != null) card.setCommentCount(count);
-        });
-    }
-
-    private boolean belongsToCurrentUser(PostDTO post) {
-        if (post == null) return false;
-        if (currentUser != null && currentUser.getId() > 0) {
-            return post.getAuthorId() == currentUser.getId();
-        }
-        return valueOrDefault(post.getAuthorName(), "")
-                .equalsIgnoreCase(displayName());
-    }
-
-    private void updatePostCount() {
-        postCountValue.setText(String.valueOf(profilePosts.size()));
-    }
-
-    private AvatarView createCurrentAvatar(int size) {
-        AvatarView avatar = new AvatarView(displayName(), size);
-        avatar.setOnline(currentUser != null && currentUser.isOnline());
-        configureAvatar(avatar, currentUser == null ? null : currentUser.getAvatarUrl());
-        return avatar;
-    }
-
-    private void configureAvatar(AvatarView avatar, String avatarUrl) {
-        if (avatarUrl == null || avatarUrl.isBlank()) {
-            avatar.setAvatarResource("/images/default-avatar.png");
-            return;
-        }
-        String normalized = avatarUrl.trim();
-        if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
-            avatar.setAvatarUrl(normalized);
-        } else if (normalized.startsWith("/")) {
-            avatar.setAvatarResource(normalized);
-        } else {
-            avatar.setAvatarResource("/images/" + normalized);
-        }
-    }
-
-    private String displayName() {
-        if (currentUser == null) return "Người dùng StudyConnect";
-        return valueOrDefault(
-                currentUser.getFullName(),
-                valueOrDefault(currentUser.getUsername(), "Người dùng StudyConnect")
-        );
-    }
-
-    private String username() {
-        if (currentUser == null) return "@studyconnect";
-        return "@" + valueOrDefault(currentUser.getUsername(), "studyconnect");
-    }
-
-    private String subjectIcon(String subject) {
-        String normalized = subject.toLowerCase();
-        if (normalized.contains("lập trình")) return "</>";
-        if (normalized.equals("ai") || normalized.contains("trí tuệ")) return "AI";
-        if (normalized.contains("toán")) return "∑";
-        if (normalized.contains("nhật")) return "あ";
-        return "#";
-    }
-
-    private String formatCreatedAt(long createdAt) {
-        if (createdAt <= 0) return "Vừa xong";
-        Instant created = Instant.ofEpochMilli(createdAt);
-        Instant now = Instant.now();
-        if (created.isAfter(now)) return "Vừa xong";
-
-        Duration duration = Duration.between(created, now);
-        long minutes = duration.toMinutes();
-        if (minutes < 1) return "Vừa xong";
-        if (minutes < 60) return minutes + " phút trước";
-        long hours = duration.toHours();
-        if (hours < 24) return hours + " giờ trước";
-        long days = duration.toDays();
-        if (days < 7) return days + " ngày trước";
-        return created.atZone(ZoneId.systemDefault()).toLocalDate().toString();
+    private static String displayName(UserDTO user) {
+        return OnlineUserItem.resolveName(user);
     }
 
     private void addFullWidth(JPanel panel, JComponent component) {
@@ -565,149 +721,23 @@ public class ProfilePanel extends JPanel {
         panel.add(component);
     }
 
-    private String valueOrDefault(String value, String fallback) {
+    private static String valueOrDefault(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value.trim();
     }
 
-    private String escapeHtml(String text) {
+    private static String escapeHtml(String text) {
         if (text == null) return "";
         return text.replace("&", "&amp;")
                 .replace("<", "&lt;")
                 .replace(">", "&gt;");
     }
 
-    private void runOnEdt(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
-    }
-
-    private static JLabel createStatValue(String value) {
-        JLabel label = new JLabel(value, SwingConstants.CENTER);
-        label.setFont(MainTheme.font(Font.BOLD, 21));
-        label.setForeground(MainTheme.NAVY);
-        return label;
-    }
-
-    private final class ProfileHeader extends MainTheme.RoundedPanel {
-        private final CoverBanner cover = new CoverBanner();
-        private final AvatarView avatar = createCurrentAvatar(98);
-        private final JPanel identity = createIdentity();
-        private final JPanel actions = createActions();
-        private final JPanel stats = createStats();
-
-        private ProfileHeader() {
-            super(22);
-            setLayout(null);
-            setPreferredSize(new Dimension(920, 255));
-            setMinimumSize(new Dimension(760, 255));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 255));
-            add(cover);
-            add(avatar);
-            add(identity);
-            add(actions);
-            add(stats);
-        }
-
-        @Override
-        public void doLayout() {
-            int width = getWidth();
-            cover.setBounds(0, 0, Math.max(0, width - 4), 128);
-            avatar.setBounds(28, 86, 108, 108);
-            identity.setBounds(150, 137, 330, 84);
-            actions.setBounds(Math.max(490, width - 344), 140, 315, 44);
-            stats.setBounds(Math.max(470, width - 590), 194, 560, 48);
-        }
-
-        private JPanel createIdentity() {
-            JPanel panel = new JPanel();
-            panel.setOpaque(false);
-            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-
-            JLabel name = new JLabel(displayName());
-            name.setFont(MainTheme.font(Font.BOLD, 23));
-            name.setForeground(MainTheme.NAVY);
-
-            JLabel account = new JLabel(username());
-            account.setFont(MainTheme.font(Font.PLAIN, 12));
-            account.setForeground(MainTheme.MUTED);
-
-            JLabel role = new JLabel("Sinh viên Công nghệ thông tin");
-            role.setFont(MainTheme.font(Font.PLAIN, 12));
-            role.setForeground(MainTheme.TEXT);
-
-            JLabel online = new JLabel("●  "
-                    + (currentUser != null && currentUser.isOnline()
-                    ? "Đang trực tuyến" : "Ngoại tuyến"));
-            online.setFont(MainTheme.font(Font.BOLD, 11));
-            online.setForeground(currentUser != null && currentUser.isOnline()
-                    ? MainTheme.SUCCESS : MainTheme.MUTED);
-
-            panel.add(name);
-            panel.add(Box.createVerticalStrut(2));
-            panel.add(account);
-            panel.add(Box.createVerticalStrut(3));
-            panel.add(role);
-            panel.add(Box.createVerticalStrut(3));
-            panel.add(online);
-            return panel;
-        }
-
-        private JPanel createActions() {
-            JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-            panel.setOpaque(false);
-
-            JButton edit = MainTheme.textButton("Chỉnh sửa hồ sơ", true);
-            edit.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 16, Color.WHITE));
-            edit.setIconTextGap(7);
-            edit.addActionListener(event -> JOptionPane.showMessageDialog(
-                    ProfilePanel.this,
-                    "Chức năng cập nhật hồ sơ sẽ được kết nối với server ở bước tiếp theo.",
-                    "Chỉnh sửa hồ sơ",
-                    JOptionPane.INFORMATION_MESSAGE
-            ));
-
-            JButton share = MainTheme.textButton("Chia sẻ", false);
-            share.setIcon(MainTheme.svgIcon(MainTheme.IconType.SHARE, 16, MainTheme.NAVY));
-            share.setForeground(MainTheme.NAVY);
-            share.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
-                    new EmptyBorder(8, 13, 8, 13)
-            ));
-            share.addActionListener(event -> shareProfile());
-
-            panel.add(edit);
-            panel.add(share);
-            return panel;
-        }
-
-        private JPanel createStats() {
-            JPanel panel = new JPanel(new GridLayout(1, 4, 0, 0));
-            panel.setOpaque(false);
-            panel.add(statItem(postCountValue, "Bài viết"));
-            panel.add(statItem(createStatValue("0"), "Bạn bè"));
-            panel.add(statItem(createStatValue("0"), "Nhóm học tập"));
-            panel.add(statItem(createStatValue("0"), "Tài liệu"));
-            return panel;
-        }
-
-        private JComponent statItem(JLabel value, String labelText) {
-            JPanel panel = new JPanel();
-            panel.setOpaque(false);
-            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-            value.setAlignmentX(Component.CENTER_ALIGNMENT);
-            JLabel label = new JLabel(labelText);
-            label.setFont(MainTheme.font(Font.PLAIN, 11));
-            label.setForeground(MainTheme.MUTED);
-            label.setAlignmentX(Component.CENTER_ALIGNMENT);
-            panel.add(value);
-            panel.add(Box.createVerticalStrut(2));
-            panel.add(label);
-            return panel;
-        }
-    }
-
     private void shareProfile() {
-        String text = "StudyConnect - " + displayName() + " (" + username() + ")";
+        if (profile == null) {
+            return;
+        }
+        UserDTO user = profile.getUser();
+        String text = "StudyConnect - " + displayName(user) + " (@" + valueOrDefault(user.getUsername(), "") + ")";
         try {
             Toolkit.getDefaultToolkit().getSystemClipboard()
                     .setContents(new StringSelection(text), null);
@@ -724,6 +754,269 @@ public class ProfilePanel extends JPanel {
                     "Chia sẻ hồ sơ",
                     JOptionPane.WARNING_MESSAGE
             );
+        }
+    }
+
+    private static JLabel statValue(int value) {
+        JLabel label = new JLabel(String.valueOf(Math.max(0, value)), SwingConstants.CENTER);
+        label.setFont(MainTheme.font(Font.BOLD, 21));
+        label.setForeground(MainTheme.NAVY);
+        return label;
+    }
+
+    /** Ảnh bìa, ảnh đại diện, tên, nút thao tác và số liệu của hồ sơ. */
+    private final class ProfileHeader extends MainTheme.RoundedPanel {
+        private final CoverBanner cover = new CoverBanner();
+        private final JProgressBar avatarProgress = new JProgressBar(0, 100);
+        private JComponent avatar = new JPanel();
+        private JComponent avatarButton = new JPanel();
+        private JComponent identity = new JPanel();
+        private JComponent actions = new JPanel();
+        private JComponent stats = new JPanel();
+        private JButton followButton;
+        private boolean avatarUploading;
+
+        private ProfileHeader() {
+            super(22);
+            setLayout(null);
+            setPreferredSize(new Dimension(920, 262));
+            setMinimumSize(new Dimension(760, 262));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 262));
+            avatarProgress.setStringPainted(true);
+            avatarProgress.setVisible(false);
+            add(cover);
+            add(avatarProgress);
+            showProfile(null);
+        }
+
+        @Override
+        public void doLayout() {
+            int width = getWidth();
+            cover.setBounds(0, 0, Math.max(0, width - 4), 128);
+            avatar.setBounds(28, 86, 108, 108);
+            avatarButton.setBounds(22, 200, 122, 30);
+            avatarProgress.setBounds(26, 204, 114, 20);
+            int right = Math.max(400, width - 440);
+            identity.setBounds(150, 137, Math.max(200, right - 160), 110);
+            int rightWidth = Math.max(300, width - right - 16);
+            actions.setBounds(right, 140, rightWidth, 44);
+            stats.setBounds(right, 196, rightWidth, 52);
+        }
+
+        private void showProfile(UserProfileDTO current) {
+            remove(avatar);
+            remove(avatarButton);
+            remove(identity);
+            remove(actions);
+            remove(stats);
+            followButton = null;
+
+            if (current == null) {
+                avatar = new AvatarView("", 98);
+                ((AvatarView) avatar).setAvatarResource(AvatarView.DEFAULT_AVATAR);
+                JLabel loading = new JLabel("Đang tải hồ sơ...");
+                loading.setFont(MainTheme.font(Font.BOLD, 18));
+                loading.setForeground(MainTheme.MUTED);
+                JPanel identityPanel = new JPanel(new BorderLayout());
+                identityPanel.setOpaque(false);
+                identityPanel.add(loading, BorderLayout.NORTH);
+                identity = identityPanel;
+                avatarButton = emptyPanel();
+                actions = emptyPanel();
+                stats = emptyPanel();
+            } else {
+                UserDTO user = current.getUser();
+                AvatarView view = new AvatarView(displayName(user), 98);
+                view.setOnline(user.isOnline());
+                view.setAvatar(user.getId(), user.getAvatarUrl());
+                avatar = view;
+                avatarButton = isOwnProfile() ? createAvatarButton() : emptyPanel();
+                identity = createIdentity(current);
+                actions = createActions(current);
+                stats = createStats(current);
+            }
+
+            add(avatar);
+            add(avatarButton);
+            add(identity);
+            add(actions);
+            add(stats);
+            // Ảnh bìa nằm dưới cùng để ảnh đại diện đè lên mép ảnh bìa.
+            setComponentZOrder(cover, getComponentCount() - 1);
+            setComponentZOrder(avatarProgress, 0);
+            avatarButton.setVisible(!avatarUploading);
+            revalidate();
+            doLayout();
+            repaint();
+        }
+
+        private JPanel emptyPanel() {
+            JPanel panel = new JPanel();
+            panel.setOpaque(false);
+            return panel;
+        }
+
+        private JComponent createAvatarButton() {
+            JButton button = MainTheme.textButton("Đổi ảnh đại diện", false);
+            button.setFont(MainTheme.font(Font.BOLD, 11));
+            button.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
+                    new EmptyBorder(4, 6, 4, 6)
+            ));
+            button.setOpaque(true);
+            button.setBackground(Color.WHITE);
+            button.addActionListener(event -> {
+                if (changeAvatarAction != null) changeAvatarAction.run();
+            });
+            return button;
+        }
+
+        private JPanel createIdentity(UserProfileDTO current) {
+            UserDTO user = current.getUser();
+            JPanel panel = new JPanel();
+            panel.setOpaque(false);
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+
+            JLabel name = new JLabel(displayName(user));
+            name.setFont(MainTheme.font(Font.BOLD, 23));
+            name.setForeground(MainTheme.NAVY);
+
+            JLabel account = new JLabel("@" + valueOrDefault(user.getUsername(), "studyconnect")
+                    + "  ·  " + roleText(current.getRole()));
+            account.setFont(MainTheme.font(Font.PLAIN, 12));
+            account.setForeground(MainTheme.MUTED);
+
+            panel.add(name);
+            panel.add(Box.createVerticalStrut(2));
+            panel.add(account);
+            if (isOwnProfile() && user.getEmail() != null && !user.getEmail().isBlank()) {
+                JLabel email = new JLabel(user.getEmail());
+                email.setFont(MainTheme.font(Font.PLAIN, 12));
+                email.setForeground(MainTheme.TEXT);
+                panel.add(Box.createVerticalStrut(3));
+                panel.add(email);
+            }
+
+            JLabel online = new JLabel("●  " + (user.isOnline() ? "Đang trực tuyến" : "Ngoại tuyến"));
+            online.setFont(MainTheme.font(Font.BOLD, 11));
+            online.setForeground(user.isOnline() ? MainTheme.SUCCESS : MainTheme.MUTED);
+            panel.add(Box.createVerticalStrut(3));
+            panel.add(online);
+            return panel;
+        }
+
+        private JPanel createActions(UserProfileDTO current) {
+            JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+            panel.setOpaque(false);
+
+            if (isOwnProfile()) {
+                JButton edit = MainTheme.textButton("Chỉnh sửa hồ sơ", true);
+                edit.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 16, Color.WHITE));
+                edit.setIconTextGap(7);
+                edit.addActionListener(event -> {
+                    if (editProfileAction != null) editProfileAction.run();
+                });
+                JButton password = outlineButton("Đổi mật khẩu");
+                password.addActionListener(event -> {
+                    if (changePasswordAction != null) changePasswordAction.run();
+                });
+                panel.add(edit);
+                panel.add(password);
+            } else {
+                boolean following = current.isFollowedByCurrentUser();
+                followButton = following ? outlineButton("Đang theo dõi") : MainTheme.textButton("Theo dõi", true);
+                if (following) {
+                    followButton.setToolTipText("Nhấn để bỏ theo dõi");
+                }
+                followButton.addActionListener(event -> {
+                    if (followListener == null) return;
+                    if (following && JOptionPane.showConfirmDialog(
+                            ProfilePanel.this,
+                            "Bỏ theo dõi " + displayName(current.getUser()) + "?",
+                            "Bỏ theo dõi",
+                            JOptionPane.YES_NO_OPTION
+                    ) != JOptionPane.YES_OPTION) {
+                        return;
+                    }
+                    followListener.accept(current.getUser().getId(), !following);
+                });
+                panel.add(followButton);
+            }
+
+            JButton share = outlineButton("Chia sẻ");
+            share.setIcon(MainTheme.svgIcon(MainTheme.IconType.SHARE, 16, MainTheme.NAVY));
+            share.setToolTipText("Sao chép tên và tên đăng nhập");
+            share.addActionListener(event -> shareProfile());
+            panel.add(share);
+            return panel;
+        }
+
+        private JButton outlineButton(String text) {
+            JButton button = MainTheme.textButton(text, false);
+            button.setForeground(MainTheme.NAVY);
+            button.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
+                    new EmptyBorder(8, 13, 8, 13)
+            ));
+            return button;
+        }
+
+        private JPanel createStats(UserProfileDTO current) {
+            JPanel panel = new JPanel(new GridLayout(1, 3, 0, 0));
+            panel.setOpaque(false);
+            panel.add(statItem(current.getPostCount(), "Bài viết", Tab.POSTS));
+            panel.add(statItem(current.getFollowerCount(), "Người theo dõi", Tab.FOLLOWERS));
+            panel.add(statItem(current.getFollowingCount(), "Đang theo dõi", Tab.FOLLOWING));
+            return panel;
+        }
+
+        private JComponent statItem(int count, String labelText, Tab tab) {
+            JPanel panel = new JPanel();
+            panel.setOpaque(false);
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            JLabel value = statValue(count);
+            value.setAlignmentX(Component.CENTER_ALIGNMENT);
+            JLabel label = new JLabel(labelText);
+            label.setFont(MainTheme.font(Font.PLAIN, 11));
+            label.setForeground(MainTheme.MUTED);
+            label.setAlignmentX(Component.CENTER_ALIGNMENT);
+            panel.add(value);
+            panel.add(Box.createVerticalStrut(2));
+            panel.add(label);
+            panel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            panel.setToolTipText("Xem " + labelText.toLowerCase());
+            panel.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent event) {
+                    selectTab(tab);
+                }
+            });
+            return panel;
+        }
+
+        private void setFollowLoading(boolean loading) {
+            if (followButton != null) {
+                followButton.setEnabled(!loading);
+                if (loading) followButton.setText("Đang cập nhật...");
+            }
+            if (!loading && profile != null) {
+                showProfile(profile);
+            }
+        }
+
+        private void setAvatarUploading(boolean uploading) {
+            avatarUploading = uploading;
+            avatarProgress.setValue(0);
+            avatarProgress.setString(uploading ? "0%" : "");
+            avatarProgress.setVisible(uploading);
+            avatarButton.setVisible(!uploading);
+            repaint();
+        }
+
+        private void setAvatarUploadProgress(int percent) {
+            int value = Math.max(0, Math.min(100, percent));
+            avatarProgress.setValue(value);
+            avatarProgress.setString(value + "%");
         }
     }
 

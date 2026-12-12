@@ -2,6 +2,8 @@ package com.studyconnect.server;
 
 import com.formdev.flatlaf.FlatLightLaf;
 import com.studyconnect.server.controller.ServerController;
+import com.studyconnect.server.util.ServerConfig;
+import com.studyconnect.server.util.ServerLog;
 import com.studyconnect.server.view.ServerFrame;
 
 import javax.swing.*;
@@ -9,9 +11,10 @@ import java.awt.*;
 
 public class ServerApplication {
 
-    private static final int SERVER_PORT = 2006;
-
     public static void main(String[] args) {
+        // Cấu hình nằm ở server-data/config/server.properties (tạo khi lưu trong "Cài đặt Server").
+        ServerLog.getInstance().captureConsole();
+        ServerController.applyRuntimeSettings(ServerConfig.current());
         configureLookAndFeel();
 
         SwingUtilities.invokeLater(() -> {

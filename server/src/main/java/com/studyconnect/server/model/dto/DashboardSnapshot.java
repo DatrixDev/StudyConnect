@@ -7,12 +7,16 @@ public record DashboardSnapshot(
         int serverPort,
         boolean serverRunning,
         int onlineClients,
+        int onlineUsers,
         long totalUsers,
+        long totalPosts,
         long postsToday,
+        long uptimeMillis,
         int threadCount,
         int cpuPercent,
         long usedMemoryBytes,
         long totalMemoryBytes,
-        List<ConnectedClientDTO> clients
+        List<ConnectedClientDTO> clients,
+        List<ServiceStatusDTO> services
 ) {
 }

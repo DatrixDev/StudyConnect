@@ -6,6 +6,10 @@ import java.awt.*;
 import java.util.Locale;
 
 public class AttachmentCard extends MainTheme.RoundedPanel {
+    private final JLabel detailsLabel = new JLabel();
+    private final JProgressBar progressBar = new JProgressBar(0, 100);
+    private final String defaultDetails;
+    private boolean busy;
 
     public AttachmentCard(
             String fileName,
@@ -28,12 +32,14 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
                 displayType
         );
 
+        this.defaultDetails = displayDetails;
+
         setLayout(new BorderLayout(12, 0));
         setFill(new Color(248, 250, 252));
         setBorder(new EmptyBorder(8, 10, 8, 12));
 
-        setPreferredSize(new Dimension(390, 58));
-        setMaximumSize(new Dimension(430, 58));
+        setPreferredSize(new Dimension(390, 62));
+        setMaximumSize(new Dimension(430, 62));
         setAlignmentX(Component.LEFT_ALIGNMENT);
 
         add(
@@ -111,18 +117,55 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
         nameLabel.setToolTipText(fileName);
         nameLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel detailsLabel = new JLabel(details);
+        detailsLabel.setText(details);
         detailsLabel.setFont(
                 MainTheme.font(Font.PLAIN, 11)
         );
         detailsLabel.setForeground(MainTheme.MUTED);
         detailsLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        progressBar.setPreferredSize(new Dimension(260, 5));
+        progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 5));
+        progressBar.setForeground(MainTheme.TEAL);
+        progressBar.setBorderPainted(false);
+        progressBar.setVisible(false);
+
         textPanel.add(nameLabel);
         textPanel.add(Box.createVerticalStrut(3));
         textPanel.add(detailsLabel);
+        textPanel.add(Box.createVerticalStrut(3));
+        textPanel.add(progressBar);
 
         return textPanel;
+    }
+
+    /** Đang tải tệp: hiện phần trăm và thanh tiến độ. */
+    public void showProgress(int percent) {
+        int value = Math.max(0, Math.min(100, percent));
+        busy = true;
+        detailsLabel.setForeground(MainTheme.MUTED);
+        detailsLabel.setText("Đang tải xuống... " + value + "%");
+        progressBar.setValue(value);
+        progressBar.setVisible(true);
+        revalidate();
+        repaint();
+    }
+
+    /** Kết thúc tải: hiện kết quả (lỗi màu đỏ). */
+    public void showStatus(String message, boolean error) {
+        busy = false;
+        progressBar.setVisible(false);
+        String text = message == null || message.isBlank() ? defaultDetails : message;
+        detailsLabel.setForeground(error ? MainTheme.DANGER : MainTheme.SUCCESS);
+        detailsLabel.setText(text);
+        detailsLabel.setToolTipText(text);
+        revalidate();
+        repaint();
+    }
+
+    public boolean isBusy() {
+        return busy;
     }
 
     private String resolveDisplayType(

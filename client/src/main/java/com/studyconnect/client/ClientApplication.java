@@ -15,25 +15,27 @@ import java.io.IOException;
 public class ClientApplication {
 
     private static final String DEFAULT_SERVER_HOST = "localhost";
-    private static final int SERVER_PORT = 2006;
-    private static final int FILE_SERVER_PORT = SERVER_PORT + 1;
+    private static final int DEFAULT_SERVER_PORT = 2006;
 
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");
 
+        // Tham số: [host] [cổng TCP] [cổng File Server]; khớp với "Cài đặt Server" nếu đã đổi cổng.
         String serverHost = (args.length > 0) ? args[0] : DEFAULT_SERVER_HOST;
+        int serverPort = parsePort(args, 1, DEFAULT_SERVER_PORT);
+        int filePort = parsePort(args, 2, serverPort + 1);
 
         configureLookAndFeel();
 
         TCPClient tcpClient = new TCPClient(
                 serverHost,
-                SERVER_PORT
+                serverPort
         );
 
         FileTransferClient fileTransferClient = new FileTransferClient(
                 serverHost,
-                FILE_SERVER_PORT
+                filePort
         );
 
         try {
@@ -45,14 +47,13 @@ public class ClientApplication {
                     "Không thể kết nối đến Server "
                             + serverHost
                             + ":"
-                            + SERVER_PORT
+                            + serverPort
                             + "\n"
-                            + exception.getMessage(),
+                            + exception.getMessage()
+                            + "\nHãy kiểm tra Server rồi đăng nhập lại (ứng dụng sẽ tự kết nối lại).",
                     "Lỗi kết nối",
-                    JOptionPane.ERROR_MESSAGE
+                    JOptionPane.WARNING_MESSAGE
             );
-
-            return;
         }
 
         Runtime.getRuntime().addShutdownHook(
@@ -77,6 +78,18 @@ public class ClientApplication {
 
             controller.showLogin();
         });
+    }
+
+    private static int parsePort(String[] args, int index, int fallback) {
+        if (args.length <= index) return fallback;
+        try {
+            int port = Integer.parseInt(args[index].trim());
+            if (port > 0 && port < 65536) return port;
+        } catch (NumberFormatException ignored) {
+            // Dùng cổng mặc định bên dưới.
+        }
+        System.err.println("Cổng không hợp lệ: " + args[index] + ", dùng " + fallback);
+        return fallback;
     }
 
     private static void configureLookAndFeel() {

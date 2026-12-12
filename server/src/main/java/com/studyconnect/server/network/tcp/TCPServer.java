@@ -1,11 +1,17 @@
 package com.studyconnect.server.network.tcp;
 
 import com.studyconnect.server.event.ServerEventListener;
+import com.studyconnect.server.model.dao.CallHistoryDAO;
+import com.studyconnect.server.network.udp.VideoRelayServer;
+import com.studyconnect.server.service.CallService;
+import com.studyconnect.server.util.ServerConfig;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -19,12 +25,16 @@ import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.server.network.udp.AudioRelayServer;
 
 public class TCPServer {
+    private final InetAddress bindAddress;
     private final int port;
+    private final int idleTimeoutMillis;
     private final ServerEventListener eventListener;
     private final ExecutorService clientPool;
     private final ClientConnectionManager connectionManager;
     private final RequestRouter requestRouter;
     private final AudioRelayServer audioRelayServer;
+    private final VideoRelayServer videoRelayServer;
+    private final CallService callService;
     private final AtomicBoolean stopped =
             new AtomicBoolean(false);
     private final AtomicBoolean started = new AtomicBoolean();
@@ -45,26 +55,44 @@ public class TCPServer {
     }
 
     public TCPServer(int port, int udpPort, int maximumClients, ServerEventListener eventListener) {
-        if (port < 0 || port > 65535 || maximumClients < 1) {
+        this(null, port, udpPort, udpPort == 0 ? 0 : udpPort + 1, maximumClients, 120, 45, eventListener);
+    }
+
+    /** Tạo Server theo cấu hình đã lưu (địa chỉ bind, cổng, giới hạn, timeout). */
+    public TCPServer(ServerConfig config, ServerEventListener eventListener) {
+        this(config.getBindHost(), config.getTcpPort(), config.getAudioUdpPort(), config.getVideoUdpPort(),
+                config.getMaxClients(), config.getTcpIdleTimeoutSeconds(), config.getCallRingTimeoutSeconds(),
+                eventListener);
+    }
+
+    private TCPServer(String bindHost, int port, int audioPort, int videoPort, int maximumClients,
+                      int idleTimeoutSeconds, int ringTimeoutSeconds, ServerEventListener eventListener) {
+        if (port < 0 || port > 65535 || maximumClients < 1 || idleTimeoutSeconds < 0) {
             throw new IllegalArgumentException("Cấu hình TCP Server không hợp lệ");
         }
+        this.bindAddress = resolveBindAddress(bindHost);
         this.port = port;
+        this.idleTimeoutMillis = (int) TimeUnit.SECONDS.toMillis(idleTimeoutSeconds);
         this.eventListener = eventListener;
         this.clientPool = new ThreadPoolExecutor(0, maximumClients, 60, TimeUnit.SECONDS,
                 new SynchronousQueue<>());
         this.connectionManager =
                 new ClientConnectionManager();
+        this.audioRelayServer = new AudioRelayServer(audioPort, bindAddress);
+        this.videoRelayServer = new VideoRelayServer(videoPort, bindAddress);
+        this.callService = new CallService(connectionManager, new CallHistoryDAO(), ringTimeoutSeconds);
+        this.requestRouter = new RequestRouter(connectionManager, this::notifyPostCreated, audioRelayServer,
+                videoRelayServer, callService, new RequestStatistics());
+    }
 
+    /** 0.0.0.0 hoặc để trống: lắng nghe trên mọi card mạng. */
+    private static InetAddress resolveBindAddress(String host) {
+        if (host == null || host.isBlank() || "0.0.0.0".equals(host.trim())) return null;
         try {
-            this.audioRelayServer = new AudioRelayServer(udpPort);
-
-        } catch (SocketException e) {
-            throw new IllegalStateException(
-                    "Không thể mở UDP cổng 50000"
-            );
+            return InetAddress.getByName(host.trim());
+        } catch (UnknownHostException exception) {
+            throw new IllegalArgumentException("Địa chỉ bind không hợp lệ: " + host);
         }
-        this.requestRouter =
-                new RequestRouter(connectionManager, this::notifyPostCreated,audioRelayServer);
     }
 
     public TCPServer(int port) {
@@ -87,8 +115,9 @@ public class TCPServer {
         try {
             synchronized (this) {
                 if (stopped.get()) return;
-                serverSocket = new ServerSocket(port);
+                serverSocket = new ServerSocket(port, 50, bindAddress);
                 audioRelayServer.start();
+                videoRelayServer.start();
                 running = true;
                 sessionCleaner.scheduleWithFixedDelay(() -> {
                     try {
@@ -101,6 +130,7 @@ public class TCPServer {
             log("================================");
             log("Server đang chạy tại cổng " + getPort());
             log("UDP Audio Relay đang chạy tại cổng " + audioRelayServer.getSnapshot().port());
+            log("UDP Video Relay đang chạy tại cổng " + videoRelayServer.getSnapshot().port());
             log("Server đang chờ client...");
             log("================================");
             notifyStatusChanged(true);
@@ -114,6 +144,7 @@ public class TCPServer {
                         break;
                     }
 
+                    if (idleTimeoutMillis > 0) clientSocket.setSoTimeout(idleTimeoutMillis);
                     ClientHandler handler = new ClientHandler(
                             clientSocket,
                             requestRouter,
@@ -169,7 +200,9 @@ public class TCPServer {
 
         running = false;
         sessionCleaner.shutdownNow();
+        callService.close();
         audioRelayServer.close();
+        videoRelayServer.close();
         closeServerSocket();
         connectionManager.closeAll();
         clientPool.shutdownNow();
@@ -251,6 +284,25 @@ public class TCPServer {
 
     public AudioRelayServer.Snapshot getUdpSnapshot() {
         return audioRelayServer.getSnapshot();
+    }
+
+    public VideoRelayServer.Snapshot getVideoSnapshot() {
+        return videoRelayServer.getSnapshot();
+    }
+
+    /** Thao tác quản trị cần đồng bộ tới Client (kiểm duyệt nội dung, kết thúc cuộc gọi, thống kê). */
+    public RequestRouter getRequestRouter() {
+        return requestRouter;
+    }
+
+    public String getBindHost() {
+        return bindAddress == null ? "0.0.0.0" : bindAddress.getHostAddress();
+    }
+
+    /** Báo lý do cho Client (ví dụ tài khoản bị khóa) rồi đóng mọi kết nối của user. */
+    public void revokeUser(long userId, String reason) {
+        connectionManager.revokeConnections(userId, null, reason);
+        notifyClientCountChanged();
     }
 
     public boolean disconnectClient(String connectionId) {

@@ -42,7 +42,7 @@ public class CommentService {
         long postId = createCommentDTO.getPostId();
         validatePostId(postId);
 
-        if (!postDAO.exitsById(postId)) {
+        if (!postDAO.isVisible(postId)) {
             throw new NoSuchElementException("Bài viết không tồn tại.");
         }
 
@@ -63,7 +63,7 @@ public class CommentService {
     public List<CommentDTO> getCommentsByPostId(long postId) throws SQLException {
         validatePostId(postId);
 
-        if (!postDAO.exitsById(postId)) {
+        if (!postDAO.isVisible(postId)) {
             throw new NoSuchElementException("Bài viết không tồn tại.");
         }
 
@@ -76,6 +76,32 @@ public class CommentService {
 
         return commentDAO.findById(commentId)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bình luận."));
+    }
+
+    /** Tác giả bình luận, tác giả bài viết hoặc quản trị viên được xóa (xóa mềm). */
+    public CommentDAO.CommentOwnership deleteComment(long userId, boolean admin, long commentId)
+            throws SQLException {
+        validateAuthorId(userId);
+        validateCommentId(commentId);
+        CommentDAO.CommentOwnership ownership = commentDAO.findOwnership(commentId)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bình luận."));
+        if (!"VISIBLE".equals(ownership.status())) {
+            throw new NoSuchElementException("Bình luận đã bị xóa hoặc ẩn.");
+        }
+        if (ownership.authorId() != userId && ownership.postAuthorId() != userId && !admin) {
+            throw new SecurityException("Bạn không có quyền xóa bình luận này.");
+        }
+        commentDAO.updateStatus(commentId, "DELETED");
+        return ownership;
+    }
+
+    /** Quản trị viên đổi trạng thái VISIBLE/HIDDEN/DELETED. */
+    public CommentDAO.CommentOwnership moderateComment(long commentId, String status) throws SQLException {
+        validateCommentId(commentId);
+        CommentDAO.CommentOwnership ownership = commentDAO.findOwnership(commentId)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bình luận."));
+        commentDAO.updateStatus(commentId, status);
+        return ownership;
     }
 
     public int countComments(long postId) throws SQLException {

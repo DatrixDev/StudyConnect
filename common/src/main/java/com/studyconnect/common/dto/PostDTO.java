@@ -19,6 +19,7 @@ public class PostDTO implements Serializable {
     private boolean likedByCurrentUser;
     private int commentCount;
     private List<PostAttachmentDTO> attachments = new ArrayList<>();
+    private long updatedAt;
 
     public PostDTO() {
     }
@@ -134,6 +135,14 @@ public class PostDTO implements Serializable {
         this.attachments = attachments == null
                 ? new ArrayList<>()
                 : attachments;
+    }
+
+    public long getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(long updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     @Override

@@ -57,17 +57,11 @@ public class MessagesPanel extends JPanel {
 
     private JButton audioButton;
     private JButton videoButton;
-    private JButton searchButton;
-    private JButton moreButton;
+    private final JButton callHistoryButton = new JButton("Lịch sử cuộc gọi");
+    private Consumer<MessageDTO> retryListener;
 
-    private JMenuItem infoItem;
-    private JMenuItem deleteItem;
-    private JMenuItem blockItem;
 
-    private JButton fileButton;
-    private JButton voiceButton;
     private JButton emojiButton;
-    private JButton stickerButton;
 
     public MessagesPanel(long currentUserId) {
         if (currentUserId <= 0) throw new IllegalArgumentException("User ID không hợp lệ");
@@ -281,7 +275,15 @@ public class MessagesPanel extends JPanel {
         JLabel title = new JLabel("Tin nhắn");
         title.setFont(MainTheme.font(Font.BOLD, 23));
         title.setForeground(MainTheme.NAVY);
-        heading.add(title, BorderLayout.NORTH);
+        callHistoryButton.setFont(MainTheme.font(Font.PLAIN, 12));
+        callHistoryButton.setToolTipText("Xem các cuộc gọi thoại/video gần đây");
+        callHistoryButton.setFocusable(false);
+        callHistoryButton.setVisible(false);
+        JPanel titleRow = new JPanel(new BorderLayout(8, 0));
+        titleRow.setOpaque(false);
+        titleRow.add(title, BorderLayout.WEST);
+        titleRow.add(callHistoryButton, BorderLayout.EAST);
+        heading.add(titleRow, BorderLayout.NORTH);
         heading.add(searchField, BorderLayout.CENTER);
         column.add(heading, BorderLayout.NORTH);
         JScrollPane scroll = MainTheme.scrollPane(conversationList);
@@ -346,32 +348,12 @@ public class MessagesPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));
         actions.setOpaque(false);
 
-        audioButton = createButton("☎", "Gọi thoại");
-        videoButton = createButton("▣", "Gọi video");
-        searchButton = createButton("⌕", "Tìm tin nhắn");
-        moreButton = createButton("⋯", "Tùy chọn");
+        audioButton = createIconButton(MainTheme.IconType.PHONE, "Gọi thoại");
+        videoButton = createIconButton(MainTheme.IconType.VIDEO, "Gọi video");
         actions.add(audioButton);
         actions.add(videoButton);
-        actions.add(searchButton);
-        actions.add(moreButton);
 
         header.add(actions, BorderLayout.EAST);
-
-
-        JPopupMenu moreMenu = new JPopupMenu();
-
-        infoItem = new JMenuItem("Thông tin cuộc trò chuyện");
-        deleteItem = new JMenuItem("Xóa cuộc trò chuyện");
-        blockItem = new JMenuItem("Chặn người dùng");
-
-        moreMenu.add(infoItem);
-        moreMenu.add(deleteItem);
-        moreMenu.add(blockItem);
-
-        moreButton.addActionListener(e ->
-                moreMenu.show(moreButton, 0, moreButton.getHeight())
-        );
-
         return header;
     }
 
@@ -401,15 +383,24 @@ public class MessagesPanel extends JPanel {
         JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
         tools.setOpaque(false);
 
-        fileButton = createButton("+", "Gửi tệp");
-        voiceButton = createButton("🎙", "Ghi âm");
-        emojiButton = createButton("☺", "Emoji");
-        stickerButton = createButton("▧", "Nhãn dán");
-
-        tools.add(fileButton);
-        tools.add(voiceButton);
+        emojiButton = createIconButton(MainTheme.IconType.SMILE, "Chèn biểu tượng cảm xúc");
+        JPopupMenu emojiMenu = new JPopupMenu();
+        JPanel emojiGrid = new JPanel(new GridLayout(3, 6, 2, 2));
+        for (String emoji : new String[]{"😀", "😂", "😊", "😍", "😢", "😮", "😡", "👍",
+                "👎", "👏", "🙏", "🎉", "❤", "🔥", "✅", "❓", "📚", "💡"}) {
+            JButton item = new JButton(emoji);
+            item.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 18));
+            item.setFocusable(false);
+            item.addActionListener(event -> {
+                composer.replaceSelection(emoji);
+                emojiMenu.setVisible(false);
+                composer.requestFocusInWindow();
+            });
+            emojiGrid.add(item);
+        }
+        emojiMenu.add(emojiGrid);
+        emojiButton.addActionListener(event -> emojiMenu.show(emojiButton, 0, -emojiMenu.getPreferredSize().height));
         tools.add(emojiButton);
-        tools.add(stickerButton);
 
         editor.add(tools, BorderLayout.SOUTH);
         footer.add(editor, BorderLayout.CENTER);
@@ -514,7 +505,17 @@ public class MessagesPanel extends JPanel {
                 messageList.add(separator);
                 previous = date;
             }
-            messageList.add(new MessageBubble(message, message.getSenderId() == currentUserId));
+            MessageBubble bubble = new MessageBubble(message, message.getSenderId() == currentUserId);
+            if (message.getStatus() == MessageStatus.FAILED && retryListener != null) {
+                bubble.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                bubble.addMouseListener(new java.awt.event.MouseAdapter() {
+                    @Override
+                    public void mouseClicked(java.awt.event.MouseEvent event) {
+                        retryListener.accept(message);
+                    }
+                });
+            }
+            messageList.add(bubble);
         }
         if (values.isEmpty()) messageList.add(statusLabel("Chưa có tin nhắn. Hãy bắt đầu trò chuyện!"));
         refresh(messageList);
@@ -543,6 +544,13 @@ public class MessagesPanel extends JPanel {
         refresh(avatarHost);
     }
 
+
+    /** Nút dùng icon SVG của MainTheme (ký tự như ☎ không có trong font Segoe UI nên hiện ô vuông). */
+    private JButton createIconButton(MainTheme.IconType icon, String tooltip) {
+        JButton button = createButton("", tooltip);
+        button.setIcon(MainTheme.svgIcon(icon, 20, MainTheme.NAVY));
+        return button;
+    }
 
     public JButton createButton(String icon,String tooltip) {
         JButton button = new JButton(icon);
@@ -646,52 +654,18 @@ public class MessagesPanel extends JPanel {
     public void setVideoCallListener(Runnable listener) {
         videoButton.addActionListener(e->listener.run());
     }
-    public void setMessageSearchListener(Runnable listener) {
-        searchButton.addActionListener(e -> listener.run());
+    public void setCallHistoryListener(Runnable listener) {
+        callHistoryButton.addActionListener(e -> listener.run());
+        callHistoryButton.setVisible(true);
     }
 
-    public void setFileListener(Runnable listener) {
-        fileButton.addActionListener(e -> listener.run());
+    /** Bấm vào tin nhắn gửi lỗi để gửi lại (cùng clientMessageId nên Server không tạo bản trùng). */
+    public void setRetryListener(Consumer<MessageDTO> listener) {
+        this.retryListener = listener;
     }
-
-    public void setVoiceListener(Runnable listener) {
-        voiceButton.addActionListener(e -> listener.run());
-    }
-
-    public void setEmojiListener(Runnable listener) {
-        emojiButton.addActionListener(e -> listener.run());
-    }
-
-    public void setStickerListener(Runnable listener) {
-        stickerButton.addActionListener(e -> listener.run());
-    }
-
-    public void setInfoListener(Runnable listener) {
-        infoItem.addActionListener(e -> listener.run());
-    }
-
-    public void setDeleteListener(Runnable listener) {
-        deleteItem.addActionListener(e -> listener.run());
-    }
-
-    public void setBlockListener(Runnable listener) {
-        blockItem.addActionListener(e -> listener.run());
-    }
-
-
 
     public void setCallButtonsEnabled(boolean enabled) {
         audioButton.setEnabled(enabled);
         videoButton.setEnabled(enabled);
     }
-
-    public void setFileButtonEnabled(boolean enabled) {
-        fileButton.setEnabled(enabled);
-    }
-
-    public void setVoiceButtonEnabled(boolean enabled) {
-        voiceButton.setEnabled(enabled);
-    }
 }
-
-

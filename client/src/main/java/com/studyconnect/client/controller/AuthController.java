@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.client.network.file.FileTransferClient;
+import com.studyconnect.client.network.tcp.ConnectionMonitor;
 import com.studyconnect.client.network.tcp.TCPClient;
 import com.studyconnect.client.service.*;
 import com.studyconnect.client.view.auth.LoginFrame;
@@ -16,7 +17,10 @@ import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
+import com.studyconnect.common.protocol.ServerEventType;
+import com.studyconnect.common.util.JsonUtils;
 
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -38,6 +42,9 @@ public class AuthController {
     private MainFrame mainFrame;
     private MainController mainController;
     private MessageController messageController;
+    private CallController activeCallController;
+    private ConnectionMonitor connectionMonitor;
+    private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
 
     public AuthController(
             AuthService authService,
@@ -138,6 +145,8 @@ public class AuthController {
                     @Override
                     protected Response<AuthResponseDTO> doInBackground()
                             throws Exception {
+                        // Kết nối có thể đã mất (đăng xuất do mất mạng, phiên hết hạn...).
+                        if (!tcpClient.isConnected()) tcpClient.connect();
                         LoginDTO loginDTO =
                                 new LoginDTO(account, password);
 
@@ -276,6 +285,7 @@ public class AuthController {
                     @Override
                     protected Response<AuthResponseDTO> doInBackground()
                             throws Exception {
+                        if (!tcpClient.isConnected()) tcpClient.connect();
                         RegisterDTO registerDTO =
                                 new RegisterDTO(
                                         username,
@@ -416,6 +426,9 @@ public class AuthController {
         CallController callController  = new CallController(
                 mainFrame,callService,tcpClient,currentUser.getId()
         );
+        activeCallController = callController;
+        messagesPanel.setCallHistoryListener(() -> callController.showCallHistory(mainFrame));
+        mainController.setLogoutHandler(this::logout);
 
         messageController.setCallController(callController);
         mainFrame.addWindowListener(new java.awt.event.WindowAdapter() {
@@ -435,6 +448,7 @@ public class AuthController {
         messageController.loadConversations();
 
         mainFrame.setVisible(true);
+        startSessionServices();
 
         mainFrame.setFeedLoading(true);
 
@@ -477,6 +491,94 @@ public class AuthController {
         });
 
         mainFrame.setCommentListener(this::openComments);
+    }
+
+    /** Theo dõi kết nối (PING, kết nối lại, khôi phục phiên) và phiên bị Server thu hồi. */
+    private void startSessionServices() {
+        tcpClient.addServerEventListener(ServerEventType.SESSION_REVOKED, event -> {
+            String reason = event.getData() == null || event.getData().isBlank()
+                    ? null : JsonUtils.fromJson(event.getData(), String.class);
+            SwingUtilities.invokeLater(() -> endSession(
+                    reason == null || reason.isBlank() ? "Phiên đăng nhập đã bị thu hồi." : reason));
+        });
+        connectionMonitor = new ConnectionMonitor(tcpClient, CurrentUser::getToken,
+                new ConnectionMonitor.Listener() {
+                    @Override
+                    public void onDisconnected() {
+                        SwingUtilities.invokeLater(() -> setConnectionTitle(false));
+                    }
+
+                    @Override
+                    public void onReconnected(AuthResponseDTO session) {
+                        SwingUtilities.invokeLater(() -> {
+                            if (mainFrame == null) return;
+                            if (session != null && session.getUser() != null) {
+                                CurrentUser.setSession(session);
+                                postService.setAuthToken(session.getToken());
+                                commentService.setAuthToken(session.getToken());
+                            }
+                            setConnectionTitle(true);
+                            mainController.reloadAfterReconnect();
+                            messageController.resyncAfterReconnect();
+                        });
+                    }
+
+                    @Override
+                    public void onSessionExpired(String message) {
+                        SwingUtilities.invokeLater(() -> endSession(message));
+                    }
+                });
+        connectionMonitor.start();
+    }
+
+    private void setConnectionTitle(boolean connected) {
+        if (mainFrame == null) return;
+        String title = mainFrame.getTitle().replace(DISCONNECTED_TITLE, "");
+        mainFrame.setTitle(connected ? title : title + DISCONNECTED_TITLE);
+    }
+
+    /** Đăng xuất theo yêu cầu người dùng; vẫn đăng xuất ở Client nếu Server không phản hồi. */
+    private void logout() {
+        String token = CurrentUser.getToken();
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                try {
+                    if (tcpClient.isConnected()) tcpClient.sendRequest(new Request<>(ActionType.LOGOUT, token, ""));
+                } catch (IOException | RuntimeException exception) {
+                    System.err.println("Không gửi được yêu cầu đăng xuất: " + exception.getMessage());
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                endSession(null);
+            }
+        }.execute();
+    }
+
+    /** Kết thúc phiên ở Client: dừng theo dõi kết nối, đóng cuộc gọi và cửa sổ chính, quay về đăng nhập. */
+    private void endSession(String message) {
+        if (mainFrame == null) return;
+        if (connectionMonitor != null) {
+            connectionMonitor.close();
+            connectionMonitor = null;
+        }
+        // Listener của các controller thuộc phiên cũ; phiên đăng nhập mới sẽ đăng ký lại.
+        tcpClient.removeAllServerEventListeners();
+        if (activeCallController != null) {
+            activeCallController.close();
+            activeCallController = null;
+        }
+        MainFrame closingFrame = mainFrame;
+        mainFrame = null;
+        mainController = null;
+        messageController = null;
+        closingFrame.dispose();
+        CurrentUser.setSession(null);
+        showLogin();
+        if (message != null && loginFrame != null) loginFrame.showError(message);
     }
 
     private void openComments(PostDTO post) {

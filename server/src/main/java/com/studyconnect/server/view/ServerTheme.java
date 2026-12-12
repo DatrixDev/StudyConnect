@@ -175,6 +175,54 @@ public final class ServerTheme {
         return button;
     }
 
+    private static final java.time.format.DateTimeFormatter DATE_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+
+    /** Thời gian dạng dd/MM/yyyy HH:mm:ss; "--" nếu chưa có. */
+    public static String formatTime(long epochMillis) {
+        if (epochMillis <= 0) return "--";
+        return java.time.Instant.ofEpochMilli(epochMillis)
+                .atZone(java.time.ZoneId.systemDefault()).format(DATE_TIME);
+    }
+
+    public static String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double value = bytes;
+        String[] units = {"KB", "MB", "GB", "TB"};
+        int unit = -1;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit]);
+    }
+
+    public static String formatDuration(long millis) {
+        long seconds = Math.max(0, millis / 1000);
+        long days = seconds / 86_400;
+        long hours = seconds % 86_400 / 3600;
+        long minutes = seconds % 3600 / 60;
+        if (days > 0) return days + " ngày " + hours + " giờ";
+        if (hours > 0) return hours + " giờ " + minutes + " phút";
+        if (minutes > 0) return minutes + " phút " + seconds % 60 + " giây";
+        return seconds % 60 + " giây";
+    }
+
+    /** Hộp thoại chỉ đọc hiển thị chi tiết dạng văn bản, có thanh cuộn khi dài. */
+    public static void showDetail(Component parent, String title, String text) {
+        JTextArea area = new JTextArea(text);
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(font(Font.PLAIN, 13));
+        area.setForeground(TEXT);
+        area.setBorder(new EmptyBorder(8, 8, 8, 8));
+        area.setCaretPosition(0);
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(560, 360));
+        JOptionPane.showMessageDialog(parent, scroll, title, JOptionPane.PLAIN_MESSAGE);
+    }
+
     public static void configureTable(JTable table) {
         table.setRowHeight(34);
         table.setShowVerticalLines(false);
