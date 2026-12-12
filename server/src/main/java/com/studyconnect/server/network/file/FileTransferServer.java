@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class FileTransferServer {
-    /** Số phiên đã kết thúc giữ lại để xem trên trang quản trị. */
+
     private static final int FINISHED_HISTORY_LIMIT = 200;
 
     private final InetAddress bindAddress;
@@ -51,7 +51,7 @@ public class FileTransferServer {
         this(null, port, maximumTransfers, 30, FileUploadHandler.Settings.defaults());
     }
 
-    /** Tạo File Server theo cấu hình đã lưu (bind, cổng, số phiên, timeout, thư mục, giới hạn dung lượng). */
+
     public FileTransferServer(ServerConfig config) {
         this(resolveBindAddress(config.getBindHost()), config.getFilePort(), config.getMaxFileTransfers(),
                 config.getFileTimeoutSeconds(), new FileUploadHandler.Settings(
@@ -71,7 +71,6 @@ public class FileTransferServer {
         this.port = port;
         this.timeoutMillis = (int) TimeUnit.SECONDS.toMillis(timeoutSeconds);
         this.settings = settings;
-        // Không xếp hàng socket: từ chối ngay khi đủ số phiên truyền tệp.
         this.pool = new ThreadPoolExecutor(0, maximumTransfers, 60, TimeUnit.SECONDS,
                 new SynchronousQueue<>());
     }
@@ -148,7 +147,6 @@ public class FileTransferServer {
             } catch (IOException igrored) {
             }
         }
-        // Interrupt không đánh thức socket.read(); phải đóng cả socket đang truyền.
         for (Socket socket : connections) closeSocket(socket);
         connections.clear();
         pool.shutdownNow();
@@ -169,7 +167,7 @@ public class FileTransferServer {
         }
     }
 
-    /** Phiên đang chạy trước, sau đó là các phiên đã kết thúc gần nhất. */
+
     public List<TransferSnapshot> getTransfers() {
         List<TransferSnapshot> result = new ArrayList<>();
         for (Transfer transfer : activeTransfers) result.add(transfer.snapshot());
@@ -196,7 +194,7 @@ public class FileTransferServer {
             return operation != null && operation.startsWith("UPLOAD");
         }
 
-        /** Tiến độ 0-100, -1 nếu chưa biết kích thước. */
+
         public int progress() {
             if (totalBytes <= 0) return -1;
             long done = upload() ? receivedBytes : sentBytes;
@@ -204,12 +202,12 @@ public class FileTransferServer {
         }
     }
 
-    /** Trạng thái một phiên truyền tệp; chỉ luồng xử lý phiên ghi, luồng giao diện chỉ đọc. */
+
     static final class Transfer {
         static final String RUNNING = "RUNNING";
         static final String COMPLETED = "COMPLETED";
         static final String FAILED = "FAILED";
-        /** Phiên tệp AI: kết quả do module AI xử lý, Server chỉ ghi nhận phiên đã đóng. */
+
         static final String CLOSED = "CLOSED";
 
         private final String id = UUID.randomUUID().toString();

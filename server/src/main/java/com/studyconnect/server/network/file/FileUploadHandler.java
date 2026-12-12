@@ -22,11 +22,11 @@ public class FileUploadHandler implements Runnable {
     private static final long MAX_AVATAR_SIZE =
             5L * 1024 * 1024;
 
-    /** Ảnh đại diện phải đọc được bằng ImageIO của Client (không gồm webp). */
+    
     private static final Set<String> AVATAR_EXTENSIONS =
             Set.of("png", "jpg", "jpeg", "gif");
 
-    /** Tiền tố lưu trong users.avatar_url cho ảnh đại diện nằm trên File Server. */
+    
     public static final String AVATAR_URL_PREFIX = "avatar:";
 
     private static final Set<String> IMAGE_EXTENSIONS =
@@ -183,7 +183,6 @@ public class FileUploadHandler implements Runnable {
                                 fileLength,
                                 destinationFile.toString()
                         );
-                // JDBC has committed the metadata. A lost acknowledgement must not remove its file.
                 metadataSaved = true;
 
                 sendSuccess(
@@ -261,10 +260,7 @@ public class FileUploadHandler implements Runnable {
             );
         }
 
-        /*
-         * getFileName() giúp loại bỏ những phần như:
-         * ../../file.pdf
-         */
+        
         String originalName;
 
         try {
@@ -453,10 +449,7 @@ public class FileUploadHandler implements Runnable {
         );
     }
 
-    /**
-     * Tệp nằm trong thư mục lưu trữ hiện tại. Nếu quản trị viên đổi thư mục và đã chuyển tệp cũ sang,
-     * tìm theo tên tệp trong thư mục mới (Server không tự di chuyển hay xóa tệp).
-     */
+    
     private Path resolveStoredFile(String storagePath) throws IOException {
         Path stored;
         try {
@@ -502,7 +495,7 @@ public class FileUploadHandler implements Runnable {
         output.flush();
     }
 
-    /** UPLOAD_AVATAR: token, tên tệp, mime, độ dài, dữ liệu; trả về UserDTO đã cập nhật. */
+    
     private void handleAvatarUpload(DataInputStream input, DataOutputStream output)
             throws IOException, SQLException {
         long userId = authService.requireActiveUser(input.readUTF());
@@ -552,7 +545,6 @@ public class FileUploadHandler implements Runnable {
             output.writeUTF(JsonUtils.toJson(user));
             output.flush();
         } catch (IOException | SQLException | RuntimeException exception) {
-            // Giữ ảnh đã được users.avatar_url tham chiếu dù Client không nhận được phản hồi.
             deleteQuietly(temporaryFile);
             if (!avatarSaved) deleteQuietly(destinationFile);
             throw exception;
@@ -560,7 +552,7 @@ public class FileUploadHandler implements Runnable {
         System.out.println("[FILE] User " + userId + " đã cập nhật ảnh đại diện (" + fileLength + " bytes)");
     }
 
-    /** DOWNLOAD_AVATAR: token, userId cần xem; trả về như tải tệp đính kèm. */
+    
     private void handleAvatarDownload(DataInputStream input, DataOutputStream output)
             throws IOException, SQLException {
         long viewerId = authService.requireActiveUser(input.readUTF());
@@ -680,7 +672,7 @@ public class FileUploadHandler implements Runnable {
         }
     }
 
-    /** Thư mục lưu và giới hạn dung lượng lấy từ cấu hình Server. */
+    
     public record Settings(Path uploadDirectory, Path avatarDirectory, long maxImageBytes, long maxDocumentBytes) {
         public Settings {
             uploadDirectory = uploadDirectory.toAbsolutePath().normalize();

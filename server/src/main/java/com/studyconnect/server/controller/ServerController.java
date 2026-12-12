@@ -67,10 +67,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-/**
- * Điều phối giao diện quản trị với backend. Mọi truy vấn database và thao tác mạng chạy trong SwingWorker,
- * EDT chỉ cập nhật giao diện.
- */
+
 public class ServerController implements ServerEventListener {
     private static final int LIST_LIMIT = 1000;
     private static final int CALL_HISTORY_LIMIT = 300;
@@ -128,7 +125,6 @@ public class ServerController implements ServerEventListener {
         refreshUsers();
     }
 
-    // ===== Sự kiện chung =====
 
     private void initializeEvents() {
         view.addStartListener(event -> startServer());
@@ -159,7 +155,6 @@ public class ServerController implements ServerEventListener {
                 stopServer(() -> {
                     ServerLog.getInstance().close();
                     view.dispose();
-                    // Dịch vụ đã dừng; thoát hẳn để không còn luồng nền nào giữ tiến trình.
                     System.exit(0);
                 });
             }
@@ -188,13 +183,13 @@ public class ServerController implements ServerEventListener {
         }
     }
 
-    /** Số liệu cần truy vấn database: 5 giây một lần và chỉ cho trang đang mở. */
+
     private void refreshPeriodic() {
         if (ServerFrame.DASHBOARD_PAGE.equals(currentPage)) refreshDashboard();
         if (ServerFrame.AI_PAGE.equals(currentPage)) refreshAiOverview();
     }
 
-    /** Số liệu trong bộ nhớ Server: 1 giây một lần cho trang đang mở. */
+
     private void refreshLive() {
         switch (currentPage) {
             case ServerFrame.NETWORK_PAGE -> refreshNetwork();
@@ -209,10 +204,8 @@ public class ServerController implements ServerEventListener {
     }
 
     private void initializeActions() {
-        // Người dùng - tab Theo dõi
         view.getFollowPanel().addAction("Làm mới", false, false, ignored -> refreshFollows());
 
-        // Nội dung
         DataTablePanel<AdminPostDTO> posts = view.getContentPanel().posts();
         posts.addAction("Làm mới", false, false, ignored -> refreshContent());
         posts.addAction("Chi tiết", false, true, this::showPostDetail);
@@ -231,24 +224,20 @@ public class ServerController implements ServerEventListener {
 
         view.getContentPanel().likes().addAction("Làm mới", false, false, ignored -> refreshContent());
 
-        // Giao tiếp
         view.getCommunicationPanel().messages().addAction("Làm mới", false, false,
                 ignored -> refreshMessages());
         initializeCallActions(view.getCommunicationPanel().audioCalls(), "AUDIO");
         initializeCallActions(view.getCommunicationPanel().videoCalls(), "VIDEO");
 
-        // Tệp: chỉ xem, không có thao tác xóa tệp người dùng.
         view.getFilePanel().files().addAction("Làm mới", false, false, ignored -> refreshFiles());
         view.getFilePanel().files().addAction("Chi tiết", false, true, this::showFileDetail);
         view.getFilePanel().files().setDoubleClickAction(this::showFileDetail);
 
-        // Nexora AI (chỉ đọc)
         view.getAiPanel().requests().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().documents().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().services().addAction("Kiểm tra lại", false, false, ignored -> refreshAi());
         view.getAiPanel().logs().addAction("Làm mới", false, false, ignored -> refreshAi());
 
-        // Nhật ký
         DataTablePanel<ServerLog.Entry> logs = view.getLogPanel().entries();
         logs.addAction("Chi tiết", false, true, entry -> ServerTheme.showDetail(view, "Nhật ký",
                 entry.format()));
@@ -256,7 +245,6 @@ public class ServerController implements ServerEventListener {
         logs.addAction("Xuất ra file", false, false, ignored -> exportLogs());
         logs.addAction("Xóa bộ nhớ", false, false, ignored -> clearLogMemory());
 
-        // Cài đặt
         SettingsPanel settings = view.getSettingsPanel();
         settings.addSaveListener(event -> saveSettings());
         settings.addReloadListener(event -> reloadSettings());
@@ -268,7 +256,6 @@ public class ServerController implements ServerEventListener {
         panel.history().addAction("Làm mới", false, false, ignored -> refreshCallHistory(panel, type));
     }
 
-    // ===== Vòng đời Server =====
 
     private void startServer() {
         TCPServer current = server;
@@ -293,7 +280,6 @@ public class ServerController implements ServerEventListener {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                // Đóng bản ghi cuộc gọi dang dở của lần chạy trước trước khi nhận cuộc gọi mới.
                 try {
                     int closed = callHistoryDAO.closeUnfinishedCalls();
                     if (closed > 0) serverLog("Đã đóng " + closed + " bản ghi cuộc gọi dang dở từ lần chạy trước");
@@ -329,7 +315,6 @@ public class ServerController implements ServerEventListener {
             protected void done() {
                 transitioning = false;
                 if (stopRequestedWhileStarting) {
-                    // Người dùng bấm Dừng hoặc đóng cửa sổ trong lúc đang khởi động.
                     Runnable after = afterStopWhileStarting;
                     stopRequestedWhileStarting = false;
                     afterStopWhileStarting = null;
@@ -356,7 +341,6 @@ public class ServerController implements ServerEventListener {
 
     private void stopServer(Runnable afterStopped) {
         if (transitioning) {
-            // Chờ bước khởi động/dừng hiện tại xong để không bỏ sót dịch vụ nào.
             stopRequestedWhileStarting = true;
             if (afterStopped != null) afterStopWhileStarting = afterStopped;
             return;
@@ -386,7 +370,6 @@ public class ServerController implements ServerEventListener {
                 transitioning = false;
                 Runnable after = afterStopped;
                 if (stopRequestedWhileStarting) {
-                    // Có yêu cầu dừng/đóng cửa sổ trong lúc đang dừng: dịch vụ đã dừng, chỉ chạy bước tiếp theo.
                     stopRequestedWhileStarting = false;
                     if (afterStopWhileStarting != null) after = afterStopWhileStarting;
                     afterStopWhileStarting = null;
@@ -406,7 +389,6 @@ public class ServerController implements ServerEventListener {
         thread.start();
     }
 
-    // ===== 1. Tổng quan =====
 
     private void refreshDashboard() {
         if (!loading.add("dashboard")) return;
@@ -426,7 +408,6 @@ public class ServerController implements ServerEventListener {
                             connection.port(), connection.connectedAt(), connection.authenticated()));
                 }
 
-                // -1: không đọc được database, giao diện hiển thị "--" thay vì số 0 giả.
                 long totalUsers = -1;
                 long totalPosts = -1;
                 long postsToday = -1;
@@ -500,7 +481,6 @@ public class ServerController implements ServerEventListener {
                 ? "Cổng " + snapshot.port() + ", " + snapshot.sessions() + " phiên" : "Đã dừng");
     }
 
-    // ===== 2. Giám sát mạng =====
 
     private void refreshNetwork() {
         TCPServer current = server;
@@ -518,7 +498,6 @@ public class ServerController implements ServerEventListener {
                 fileInfo, usernames);
     }
 
-    // ===== 3. Người dùng =====
 
     private void refreshUsers() {
         if (!loading.add("users")) return;
@@ -622,7 +601,6 @@ public class ServerController implements ServerEventListener {
         }, this::refreshUsers);
     }
 
-    // ===== 4. Nội dung =====
 
     private void refreshContent() {
         load("posts", view.getContentPanel().posts(), postDAO::findAllForAdmin);
@@ -697,7 +675,6 @@ public class ServerController implements ServerEventListener {
         }, this::refreshContent);
     }
 
-    // ===== 5. Giao tiếp =====
 
     private void refreshCommunication() {
         refreshMessages();
@@ -714,7 +691,7 @@ public class ServerController implements ServerEventListener {
         load("calls-" + type, panel.history(), () -> callHistoryDAO.findAllForAdmin(type, CALL_HISTORY_LIMIT));
     }
 
-    /** Cuộc gọi đang diễn ra nằm trong bộ nhớ CallService nên cập nhật mỗi giây. */
+
     private void refreshActiveCalls() {
         TCPServer current = server;
         List<CallDTO> calls = current == null ? List.of() : current.getRequestRouter().getActiveCalls();
@@ -752,7 +729,6 @@ public class ServerController implements ServerEventListener {
                 this::refreshCommunication);
     }
 
-    // ===== 6. Tệp =====
 
     private void refreshFiles() {
         load("files", view.getFilePanel().files(), () -> {
@@ -765,7 +741,7 @@ public class ServerController implements ServerEventListener {
         });
     }
 
-    /** Cùng quy tắc tìm tệp của File Server: đường dẫn đã lưu, hoặc cùng tên trong thư mục hiện tại. */
+
     private static boolean existsOnDisk(String storagePath, Path uploadDirectory) {
         if (storagePath == null || storagePath.isBlank()) return false;
         try {
@@ -799,7 +775,6 @@ public class ServerController implements ServerEventListener {
         if (fileServer == null) transfers.setStatus("File Server đang dừng.");
     }
 
-    // ===== 7. Nexora AI (chỉ đọc) =====
 
     private void refreshAi() {
         refreshAiOverview();
@@ -891,7 +866,6 @@ public class ServerController implements ServerEventListener {
             URI uri = URI.create(System.getenv().getOrDefault("NEXORA_RAG_URL", DEFAULT_RAG_URL));
             int port = uri.getPort() > 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
             try (Socket socket = new Socket()) {
-                // Chỉ kiểm tra mở được cổng TCP, không gửi yêu cầu nào tới n8n.
                 socket.connect(new InetSocketAddress(uri.getHost(), port), 1500);
                 services.add(new ServiceStatusDTO("Nexora RAG (n8n)", true, "Mở được kết nối tới " + address));
             }
@@ -905,7 +879,7 @@ public class ServerController implements ServerEventListener {
         return services;
     }
 
-    /** Địa chỉ RAG không kèm query string để tránh lộ tham số nhạy cảm. */
+
     private static String ragAddress() {
         String url = System.getenv().getOrDefault("NEXORA_RAG_URL", DEFAULT_RAG_URL);
         int query = url.indexOf('?');
@@ -918,7 +892,6 @@ public class ServerController implements ServerEventListener {
         return value != null && !value.isBlank();
     }
 
-    // ===== 8. Nhật ký =====
 
     private void refreshLogs() {
         logsChanged.set(false);
@@ -931,7 +904,7 @@ public class ServerController implements ServerEventListener {
                 + " KB, giữ " + config.getLogFileCount() + " file cũ)");
     }
 
-    /** Xuất đúng các dòng đang hiển thị theo bộ lọc, theo thứ tự thời gian. */
+
     private void exportLogs() {
         List<ServerLog.Entry> rows = new ArrayList<>(view.getLogPanel().entries().getVisibleItems());
         if (rows.isEmpty()) {
@@ -956,7 +929,6 @@ public class ServerController implements ServerEventListener {
         refreshLogs();
     }
 
-    // ===== 9. Cài đặt =====
 
     private void saveSettings() {
         SettingsPanel panel = view.getSettingsPanel();
@@ -1051,20 +1023,19 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    /** Cấu hình áp dụng được khi Server đang chạy; phần mạng/thread pool cần khởi động lại. */
+
     public static void applyRuntimeSettings(ServerConfig config) {
         DatabaseConnection.configure(config);
         SessionManager.getInstance().setTimeoutMinutes(config.getSessionTimeoutMinutes());
         ServerLog.getInstance().configure(config);
     }
 
-    // ===== Tiện ích =====
 
     private interface AdminAction {
         void run() throws Exception;
     }
 
-    /** Chạy thao tác quản trị ngoài EDT, báo lỗi bằng hộp thoại và làm mới dữ liệu sau khi xong. */
+
     private void runAdmin(String errorTitle, AdminAction action, Runnable afterwards) {
         new SwingWorker<Void, Void>() {
             @Override
@@ -1087,7 +1058,7 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    /** Tải dữ liệu cho bảng ngoài EDT; bỏ qua nếu lần tải trước của cùng bảng chưa xong. */
+
     private <T> void load(String key, DataTablePanel<T> table, Callable<List<T>> loader) {
         if (!loading.add(key)) return;
         table.setLoading(true);
@@ -1124,10 +1095,7 @@ public class ServerController implements ServerEventListener {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    /**
-     * Địa chỉ để Client nhập: địa chỉ bind nếu Server chỉ nghe trên một địa chỉ cụ thể,
-     * ngược lại là IPv4 LAN của card mạng thật (bỏ qua card ảo VirtualBox/VMware/Hyper-V).
-     */
+
     private String resolveLocalIp() {
         String bindHost = ServerConfig.current().getBindHost();
         if (!"0.0.0.0".equals(bindHost) && !"::".equals(bindHost)) return bindHost;
@@ -1146,7 +1114,6 @@ public class ServerController implements ServerEventListener {
                 }
             }
         } catch (Exception exception) {
-            // Dùng địa chỉ bên dưới.
         }
         if (virtualCandidate != null) return virtualCandidate;
         try {
@@ -1178,11 +1145,9 @@ public class ServerController implements ServerEventListener {
         return DatabaseConnection.rootMessage(throwable);
     }
 
-    // ===== ServerEventListener (gọi từ thread mạng) =====
 
     @Override
     public void onLog(String message) {
-        // Nhật ký chung hiển thị lại trên Tổng quan qua listener của ServerLog.
         ServerLog.getInstance().log(message);
     }
 
@@ -1194,7 +1159,7 @@ public class ServerController implements ServerEventListener {
         });
     }
 
-    /** TCP Server tự dừng (không bind được cổng hoặc lỗi): dừng nốt File/AI để trạng thái nhất quán. */
+
     private void handleTcpStopped() {
         TCPServer current = server;
         if (current == null || current.isRunning()) {

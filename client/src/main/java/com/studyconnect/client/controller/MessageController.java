@@ -37,7 +37,6 @@ public class MessageController implements AutoCloseable {
     private final Consumer<ServerEvent<String>> statusListener = this::onMessageStatusUpdated;
     private final Consumer<ServerEvent<String>> onlineListener = this::onOnlineUsersChanged;
     private volatile boolean closed;
-    // Tin nhắn gửi lỗi theo clientMessageId để gửi lại đúng nội dung cũ (chỉ dùng trên EDT).
     private final Map<String, SendMessageDTO> failedCommands = new HashMap<>();
 
     private CallController callController;
@@ -149,7 +148,7 @@ public class MessageController implements AutoCloseable {
         deliver(command, pending, normalized);
     }
 
-    /** Gửi lại tin nhắn lỗi với cùng clientMessageId; Server trả lại bản đã lưu nếu lần trước thực ra đã tới. */
+    
     private void retryMessage(MessageDTO failed) {
         if (closed || failed == null) return;
         SendMessageDTO command = failedCommands.remove(failed.getClientMessageId());
@@ -191,10 +190,7 @@ public class MessageController implements AutoCloseable {
         view.updateMessageStatus(pending);
     }
 
-    /**
-     * Sau khi kết nối lại: tải lại danh sách hội thoại và tin nhắn của hội thoại đang mở
-     * (lấy các tin đến trong lúc mất kết nối); tin gửi lỗi vẫn được giữ để người dùng gửi lại.
-     */
+    
     public void resyncAfterReconnect() {
         if (closed) return;
         loadConversations();

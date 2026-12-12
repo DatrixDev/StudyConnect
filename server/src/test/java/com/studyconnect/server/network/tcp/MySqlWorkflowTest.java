@@ -19,7 +19,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Opt-in real TCP/MySQL workflow. Keeps its QA records; never deletes existing data. */
+
 @EnabledIfSystemProperty(named = "studyconnect.test.e2e", matches = "true")
 class MySqlWorkflowTest {
     @Test

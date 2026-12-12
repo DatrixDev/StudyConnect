@@ -6,11 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Ghép các mảnh UDP thành một frame JPEG hoàn chỉnh.
- * Chỉ giữ vài frame dang dở, bỏ frame cũ hơn frame mới nhất đã ghép xong
- * và bỏ frame thiếu mảnh quá lâu. Không thread-safe: chỉ dùng trên luồng nhận.
- */
+
 final class VideoFrameAssembler {
     static final int MAX_PENDING_FRAMES = 3;
     static final long FRAME_TIMEOUT_MILLIS = 500;
@@ -24,14 +20,13 @@ final class VideoFrameAssembler {
         this.callIdBytes = callIdBytes;
     }
 
-    /** Trả về JPEG khi frame vừa đủ mảnh; gói sai định dạng, trùng hoặc cũ trả về null. */
+    
     byte[] accept(byte[] data, int offset, int length, long now) {
         if (!MediaPacket.hasCallId(data, offset, length, callIdBytes)) return null;
         MediaPacket.VideoChunk chunk = MediaPacket.readVideoChunk(data, offset, length);
         if (chunk == null || chunk.payload().length > MediaPacket.MAX_VIDEO_CHUNK) return null;
 
         int frameId = chunk.frameId();
-        // So sánh bằng hiệu để vẫn đúng khi frameId tràn số.
         if (hasCompleted && frameId - lastCompletedId <= 0) return null;
 
         pending.values().removeIf(frame -> now - frame.startedAt > FRAME_TIMEOUT_MILLIS);

@@ -99,7 +99,6 @@ public class DashboardPanel extends JPanel {
 
     private void initializeComponents() {
         configureServerField(ipField, false);
-        // Cổng được đổi trong "Cài đặt Server" để chỉ có một nơi cấu hình.
         configureServerField(portField, false);
 
         stopButton.setForeground(ServerTheme.DANGER);
@@ -139,7 +138,6 @@ public class DashboardPanel extends JPanel {
         constraints.weightx = 1;
         constraints.fill = GridBagConstraints.BOTH;
 
-        // Thanh điều khiển server
         constraints.gridy = 0;
         constraints.weighty = 0;
         constraints.insets =
@@ -150,7 +148,6 @@ public class DashboardPanel extends JPanel {
                 constraints
         );
 
-        // Trạng thái dịch vụ và uptime
         constraints.gridy = 1;
         constraints.weighty = 0;
         constraints.insets =
@@ -161,7 +158,6 @@ public class DashboardPanel extends JPanel {
                 constraints
         );
 
-        // Các thẻ thống kê
         constraints.gridy = 2;
         constraints.weighty = 0;
         constraints.insets =
@@ -172,7 +168,6 @@ public class DashboardPanel extends JPanel {
                 constraints
         );
 
-        // Bảng client và biểu đồ
         constraints.gridy = 3;
         constraints.weighty = 0.64;
         constraints.insets =
@@ -183,7 +178,6 @@ public class DashboardPanel extends JPanel {
                 constraints
         );
 
-        // Nhật ký server
         constraints.gridy = 4;
         constraints.weighty = 0.36;
         constraints.insets =
@@ -299,7 +293,7 @@ public class DashboardPanel extends JPanel {
         );
     }
 
-    /** Số âm nghĩa là không đọc được từ database. */
+    
     private static String countText(long value) {
         return value < 0 ? "--" : String.valueOf(value);
     }
@@ -928,7 +922,6 @@ public class DashboardPanel extends JPanel {
                         + System.lineSeparator()
         );
 
-        // Chỉ giữ các dòng gần nhất; nhật ký đầy đủ nằm ở menu "Nhật ký hệ thống".
         int extraLines = logArea.getLineCount() - 500;
         if (extraLines > 0) {
             try {

@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Thông báo của người đang đăng nhập (kèm số chưa đọc). */
+
 public class NotificationService {
     private final TCPClient tcpClient;
 
@@ -28,7 +28,7 @@ public class NotificationService {
         return convert(send(ActionType.GET_NOTIFICATIONS, ""));
     }
 
-    /** Danh sách rỗng: đánh dấu tất cả đã đọc. Server trả về danh sách mới nhất. */
+
     public Response<NotificationListDTO> markRead(List<Long> notificationIds) throws IOException {
         MarkNotificationsReadDTO command = new MarkNotificationsReadDTO(
                 notificationIds == null ? new ArrayList<>() : new ArrayList<>(notificationIds)

@@ -21,9 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-/**
- * Nhật ký Server: giữ số dòng giới hạn trong bộ nhớ, ghi file có rotation theo dung lượng.
- */
+
 public final class ServerLog {
     public enum Category { SERVER, CONNECTION, AUTH, ADMIN, ERROR, AI }
 
@@ -116,7 +114,7 @@ public final class ServerLog {
         return new ArrayList<>(entries);
     }
 
-    /** Lọc theo nhóm (null = tất cả), chỉ lỗi, từ khóa và khoảng thời gian (0 = không giới hạn). */
+
     public synchronized List<Entry> search(Category category, boolean errorsOnly, String query, long from, long to) {
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         List<Entry> result = new ArrayList<>();
@@ -156,7 +154,7 @@ public final class ServerLog {
         listeners.remove(listener);
     }
 
-    /** Sao chép System.out/System.err vào nhật ký mà vẫn in ra console như cũ. */
+
     public synchronized void captureConsole() {
         if (consoleCaptured) return;
         consoleCaptured = true;
@@ -164,16 +162,13 @@ public final class ServerLog {
         System.setErr(teeStream(System.err, true));
     }
 
-    /** Đóng file nhật ký; nhật ký trong bộ nhớ vẫn hoạt động đến khi configure lại. */
+
     public synchronized void close() {
         fileEnabled = false;
         closeWriter();
     }
 
-    /**
-     * Mã hóa nội bộ bằng UTF-8 để nhật ký giữ đúng tiếng Việt kể cả khi console dùng bảng mã khác;
-     * phần in ra console vẫn đi qua PrintStream gốc (theo bảng mã của console).
-     */
+
     PrintStream teeStream(PrintStream original, boolean error) {
         OutputStream capture = new OutputStream() {
             private final ByteArrayOutputStream line = new ByteArrayOutputStream();
@@ -192,7 +187,6 @@ public final class ServerLog {
                 } else {
                     line.write(value);
                     if (line.size() >= 8192) {
-                        // Dòng quá dài: ghi phần đã có thành một mục để giới hạn bộ nhớ.
                         write('\n');
                     }
                 }

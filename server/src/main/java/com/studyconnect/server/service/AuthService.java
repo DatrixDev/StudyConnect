@@ -143,7 +143,6 @@ public class AuthService {
 
     private String createActiveSession(long userId) throws SQLException {
         String token = sessionManager.createSession(userId);
-        // Tạo token trước lần kiểm tra cuối để thao tác khóa không bỏ sót token mới.
         try {
             if (userDAO.isActive(userId)) return token;
             sessionManager.removeUserSessions(userId);

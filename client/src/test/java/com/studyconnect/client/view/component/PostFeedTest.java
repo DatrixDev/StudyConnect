@@ -81,7 +81,6 @@ class PostFeedTest {
         attachment.setId(3);
         existing.setAttachments(List.of(attachment));
 
-        // Sự kiện POST_UPDATED gửi từ góc nhìn của người khác.
         PostDTO update = post(8, 0);
         update.setTitle("Tiêu đề mới");
         update.setLikeCount(4);

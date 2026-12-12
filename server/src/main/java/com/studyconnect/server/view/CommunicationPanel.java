@@ -5,7 +5,7 @@ import com.studyconnect.server.model.dto.AdminMessageDTO;
 import javax.swing.*;
 import java.awt.*;
 
-/** Menu "Quản lý giao tiếp": metadata tin nhắn (không hiển thị nội dung), gọi thoại, gọi video. */
+
 public class CommunicationPanel extends JPanel {
     private final DataTablePanel<AdminMessageDTO> messages = new DataTablePanel<>(
             new String[]{"ID", "Người gửi", "Người nhận", "Độ dài", "Cách gửi", "Trạng thái", "Gửi lúc",

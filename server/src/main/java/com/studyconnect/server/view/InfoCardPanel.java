@@ -4,7 +4,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Map;
 
-/** Thẻ hiển thị các cặp "tên - giá trị" chỉ đọc. */
+
 public class InfoCardPanel extends JPanel {
     private final JPanel rows = new JPanel(new GridBagLayout());
     private final JLabel note = new JLabel(" ");

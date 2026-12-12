@@ -31,10 +31,10 @@ public class FollowDTO implements Serializable {
     public void setFollowingId(long followingId) { this.followingId = followingId; }
     public boolean isFollowing() { return following; }
     public void setFollowing(boolean following) { this.following = following; }
-    /** Số người theo dõi của followingId sau thao tác. */
+    
     public int getFollowerCount() { return followerCount; }
     public void setFollowerCount(int followerCount) { this.followerCount = followerCount; }
-    /** Số người mà followerId đang theo dõi sau thao tác. */
+    
     public int getFollowingCount() { return followingCount; }
     public void setFollowingCount(int followingCount) { this.followingCount = followingCount; }
     public long getUpdatedAt() { return updatedAt; }

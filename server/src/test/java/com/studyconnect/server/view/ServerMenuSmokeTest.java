@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Native Swing construction, navigation and paint check; does not start services or alter DB. */
+
 @EnabledIfSystemProperty(named = "studyconnect.test.gui", matches = "true")
 class ServerMenuSmokeTest {
     @Test

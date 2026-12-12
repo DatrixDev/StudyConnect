@@ -11,13 +11,11 @@ public class Request<T> implements Serializable {
     private T data; // Payload dữ liệu
     private long timestamp;
 
-    // Constructor mặc định, tạo một requestId ngẫu nhiên và ghi lại thời gian hiện tại
     public Request() {
         this.requestId = java.util.UUID.randomUUID().toString(); // tạo một UUID ngẫu nhiên cho requestId
         this.timestamp = System.currentTimeMillis(); // ghi lại thời gian hiện tại
     }
 
-    // Constructor với action và data
     public Request(ActionType action, T data) {
         this();
         this.action = action;

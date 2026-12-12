@@ -44,7 +44,6 @@ public enum ActionType {
     GET_MESSAGE_HISTORY,
     MARK_MESSAGE_READ,
 
-    // Backward-compatible request names used by older clients.
     GET_MESSAGES,
     MARK_MESSAGES_READ,
 

@@ -59,7 +59,6 @@ public class CommentService {
         return commentDAO.create(authorId, createCommentDTO);
     }
 
-    // lấy danh sách bình luận của một bài viết
     public List<CommentDTO> getCommentsByPostId(long postId) throws SQLException {
         validatePostId(postId);
 
@@ -70,7 +69,6 @@ public class CommentService {
         return commentDAO.findByPostId(postId);
     }
 
-    // lấy một bình luận theo ID
     public CommentDTO getCommentById(long commentId) throws SQLException {
         validateCommentId(commentId);
 
@@ -78,7 +76,7 @@ public class CommentService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bình luận."));
     }
 
-    /** Tác giả bình luận, tác giả bài viết hoặc quản trị viên được xóa (xóa mềm). */
+    
     public CommentDAO.CommentOwnership deleteComment(long userId, boolean admin, long commentId)
             throws SQLException {
         validateAuthorId(userId);
@@ -95,7 +93,7 @@ public class CommentService {
         return ownership;
     }
 
-    /** Quản trị viên đổi trạng thái VISIBLE/HIDDEN/DELETED. */
+    
     public CommentDAO.CommentOwnership moderateComment(long commentId, String status) throws SQLException {
         validateCommentId(commentId);
         CommentDAO.CommentOwnership ownership = commentDAO.findOwnership(commentId)

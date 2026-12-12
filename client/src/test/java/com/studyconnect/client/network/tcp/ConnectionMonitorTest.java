@@ -89,7 +89,7 @@ class ConnectionMonitorTest {
         assertEquals("Phiên đăng nhập đã hết hạn", message.get());
     }
 
-    /** Server giả tối giản theo đúng định dạng frame TCP của StudyConnect. */
+    
     private static final class FakeServer implements AutoCloseable {
         private final ServerSocket serverSocket = new ServerSocket(0, 10, InetAddress.getLoopbackAddress());
         private final boolean acceptResume;
@@ -151,7 +151,6 @@ class ConnectionMonitorTest {
                     output.flush();
                 }
             } catch (IOException ignored) {
-                // Kết nối bị đóng.
             }
         }
 

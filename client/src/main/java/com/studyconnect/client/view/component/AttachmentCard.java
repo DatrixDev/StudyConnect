@@ -80,10 +80,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
                 MainTheme.font(Font.BOLD, 10)
         );
 
-        /*
-         * Tăng chiều rộng để DOCX, XLSX, PPTX
-         * không bị hiển thị thành "DOC...".
-         */
+        
         fileIcon.setPreferredSize(
                 new Dimension(50, 40)
         );
@@ -140,7 +137,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
         return textPanel;
     }
 
-    /** Đang tải tệp: hiện phần trăm và thanh tiến độ. */
+    
     public void showProgress(int percent) {
         int value = Math.max(0, Math.min(100, percent));
         busy = true;
@@ -152,7 +149,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
         repaint();
     }
 
-    /** Kết thúc tải: hiện kết quả (lỗi màu đỏ). */
+    
     public void showStatus(String message, boolean error) {
         busy = false;
         progressBar.setVisible(false);
@@ -258,12 +255,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
 
         String normalized = details.trim();
 
-        /*
-         * Ví dụ:
-         * "425.5 KB • DOCUMENT"
-         * chuyển thành:
-         * "425.5 KB • PDF"
-         */
+        
         int separatorIndex = normalized.lastIndexOf('•');
 
         if (separatorIndex >= 0) {

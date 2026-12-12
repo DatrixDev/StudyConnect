@@ -104,7 +104,6 @@ class ClientConnectionManagerTest {
         private final List<Socket> accepted = new ArrayList<>();
 
         Fixture() throws Exception {
-            // Kiểm thử membership không gọi DB/presence, không sửa tài khoản thật.
             manager.setPresenceChangedListener(null);
         }
 

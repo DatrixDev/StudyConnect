@@ -2,10 +2,7 @@ package com.studyconnect.server.view;
 
 import java.awt.*;
 
-/**
- * FlowLayout tự xuống dòng và báo đúng chiều cao khi không đủ chiều ngang,
- * để thanh tìm kiếm/bộ lọc không bị che khi thu nhỏ cửa sổ.
- */
+
 final class WrapLayout extends FlowLayout {
 
     WrapLayout(int align, int horizontalGap, int verticalGap) {

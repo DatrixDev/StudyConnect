@@ -18,11 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/**
- * Bảng quản trị dùng chung cho các trang danh sách: ô tìm kiếm, bộ lọc,
- * nút thao tác trên dòng đang chọn và dòng trạng thái (đang tải, rỗng, lỗi).
- * Chỉ hiển thị dữ liệu Controller nạp vào, không tự truy vấn database.
- */
+
 public class DataTablePanel<T> extends JPanel {
     private static final String ALL = "Tất cả";
 
@@ -53,7 +49,6 @@ public class DataTablePanel<T> extends JPanel {
 
             @Override
             public Class<?> getColumnClass(int column) {
-                // Cột số sắp xếp theo giá trị, không theo chuỗi.
                 for (int row = 0; row < getRowCount(); row++) {
                     Object value = getValueAt(row, column);
                     if (value != null) return value instanceof Number ? value.getClass() : Object.class;
@@ -109,7 +104,7 @@ public class DataTablePanel<T> extends JPanel {
         addFilter("", name, predicate);
     }
 
-    /** Thêm lựa chọn vào nhóm lọc (mỗi nhóm là một hộp chọn, mục "Tất cả" tự thêm ở đầu). */
+    
     public void addFilter(String group, String name, Predicate<T> predicate) {
         FilterGroup<T> filterGroup = filterGroups.computeIfAbsent(group, ignored -> {
             FilterGroup<T> created = new FilterGroup<>(group.isEmpty() ? ALL : group);
@@ -121,7 +116,7 @@ public class DataTablePanel<T> extends JPanel {
         filterGroup.box.addItem(name);
     }
 
-    /** Nút trên thanh công cụ; needsSelection = chỉ bật khi đã chọn một dòng. */
+    
     public JButton addAction(String text, boolean primary, boolean needsSelection, Consumer<T> action) {
         JButton button = primary ? ServerTheme.primaryButton(text) : ServerTheme.secondaryButton(text);
         button.addActionListener(event -> action.accept(getSelected()));
@@ -160,7 +155,7 @@ public class DataTablePanel<T> extends JPanel {
         return new ArrayList<>(items);
     }
 
-    /** Các dòng đang hiển thị sau khi áp dụng tìm kiếm và bộ lọc. */
+    
     public List<T> getVisibleItems() {
         return new ArrayList<>(visible);
     }

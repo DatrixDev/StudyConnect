@@ -73,7 +73,6 @@ class VideoRelayServerTest {
                 Thread.sleep(10);
             }
 
-            // Bên im lặng quyết định mốc hoạt động: một bên gửi đều không che được bên đã ngừng.
             long last = relay.getLastPacketAt(callId);
             assertTrue(last > 0 && last <= silentSince, "last=" + last + ", silentSince=" + silentSince);
         }

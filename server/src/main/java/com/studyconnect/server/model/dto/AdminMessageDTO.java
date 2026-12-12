@@ -1,6 +1,6 @@
 package com.studyconnect.server.model.dto;
 
-/** Metadata tin nhắn cho quản trị; không chứa nội dung để bảo vệ riêng tư. */
+
 public record AdminMessageDTO(
         long id,
         String clientMessageId,

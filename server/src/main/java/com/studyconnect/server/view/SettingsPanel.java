@@ -9,10 +9,7 @@ import java.awt.event.ActionListener;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Menu "Cài đặt Server". Không bao giờ hiển thị mật khẩu database đã lưu:
- * để trống ô mật khẩu nghĩa là giữ nguyên giá trị cũ.
- */
+
 public class SettingsPanel extends JPanel {
     private final Map<String, JTextField> fields = new LinkedHashMap<>();
     private final JPasswordField passwordField = new JPasswordField(18);
@@ -152,7 +149,7 @@ public class SettingsPanel extends JPanel {
         }
     }
 
-    /** Ghi các giá trị trên form vào bản sao cấu hình (chưa lưu file). */
+
     public void applyTo(ServerConfig config) {
         for (Map.Entry<String, JTextField> entry : fields.entrySet()) {
             config.set(entry.getKey(), entry.getValue().getText());

@@ -214,7 +214,6 @@ public class ClientHandler implements Runnable {
             Response<String> response
     ) throws IOException {
         Objects.requireNonNull(response, "response");
-        // Mã hóa data trước khi ghi frame để lỗi kích thước không để lại frame ghi dở.
         byte[] data;
         try {
             data = FrameData.encode(response.getData());

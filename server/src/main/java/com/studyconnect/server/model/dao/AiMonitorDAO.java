@@ -11,10 +11,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Truy vấn CHỈ ĐỌC cho trang quản trị Nexora AI.
- * Không ghi/sửa bảng AI và không thay đổi logic xử lý AI hiện có.
- */
+
 public class AiMonitorDAO {
 
     public List<AdminAiDocumentDTO> findAiDocuments(int limit) throws SQLException {
@@ -50,7 +47,7 @@ public class AiMonitorDAO {
         return documents;
     }
 
-    /** Số tài liệu PDF đang hiển thị trên bài viết có thể dùng để hỏi AI. */
+
     public long countPostPdfDocuments() throws SQLException {
         String sql = """
                 SELECT COUNT(*)

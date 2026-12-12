@@ -27,7 +27,7 @@ public class CallService implements AutoCloseable {
     public static final String MISSED = "MISSED";
     public static final String ENDED = "ENDED";
 
-    /** Cuộc gọi đã nhận mà quá thời gian này không có gói media nào thì xem như mất kết nối. */
+
     private static final long MEDIA_TIMEOUT_MILLIS = 30_000;
 
     private final ClientConnectionManager connectionManager;
@@ -41,7 +41,6 @@ public class CallService implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
-    // Ghi lịch sử tuần tự ngoài khóa cuộc gọi để MySQL chậm không làm treo signaling.
     private final ExecutorService historyWriter = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "studyconnect-call-history");
         thread.setDaemon(true);
@@ -68,12 +67,12 @@ public class CallService implements AutoCloseable {
         scheduler.scheduleWithFixedDelay(this::checkMediaActivity, 5, 5, TimeUnit.SECONDS);
     }
 
-    /** Được gọi khi Server tự kết thúc cuộc gọi (không trả lời, mất media). */
+
     public void setAutoEndListener(Consumer<CallDTO> listener) {
         autoEndListener = listener;
     }
 
-    /** Trả về thời điểm nhận gói media gần nhất của cuộc gọi (0 nếu chưa có). */
+
     public void setMediaActivity(ToLongFunction<String> activity) {
         mediaActivity = activity;
     }
@@ -130,7 +129,7 @@ public class CallService implements AutoCloseable {
         return copy(call);
     }
 
-    /** Gắn tên hiển thị để Client không phải tra cứu khi hiện cuộc gọi đến. */
+
     public synchronized CallDTO setParticipantNames(String callId, String callerName, String calleeName) {
         CallDTO call = requireCall(callId);
         call.setCallerName(callerName);
@@ -190,12 +189,11 @@ public class CallService implements AutoCloseable {
                     "Bạn không thuộc cuộc gọi này"
             );
         }
-        // Người gọi hủy khi chưa có người nhận: ghi nhận là cuộc gọi bị hủy.
         String endReason = RINGING.equals(call.getStatus()) && "HANGUP".equals(reason) ? "CANCELLED" : reason;
         return finish(call, ENDED, endReason);
     }
 
-    /** Quản trị viên kết thúc phiên giao tiếp. */
+
     public synchronized CallDTO endCallByAdmin(String callId) {
         return finish(requireCall(callId), ENDED, "ADMIN");
     }
@@ -320,7 +318,6 @@ public class CallService implements AutoCloseable {
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            // Server đang dừng: bản ghi dang dở được đóng lại ở lần khởi động sau.
         }
     }
 

@@ -2,10 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Dữ liệu event khi bài viết hoặc bình luận không còn hiển thị
- * (tác giả xóa hoặc quản trị viên ẩn).
- */
+
 public class ContentRemovedEventDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

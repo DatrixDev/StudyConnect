@@ -14,7 +14,7 @@ import java.util.List;
 
 public class FollowDAO {
 
-    /** Trả về true nếu quan hệ mới được tạo, false nếu đã theo dõi từ trước. */
+    
     public boolean follow(long followerId, long followingId) throws SQLException {
         String sql = "INSERT IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)";
         try (Connection connection = DatabaseConnection.getConnection();

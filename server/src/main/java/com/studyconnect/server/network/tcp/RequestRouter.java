@@ -58,10 +58,7 @@ public class RequestRouter {
     private final PostAttachmentDAO postAttachmentDAO
             = new PostAttachmentDAO();
 
-    /**
-     * Bộ khởi tạo rút gọn (dùng trong kiểm thử): không có relay video,
-     * không ghi lịch sử cuộc gọi và không cập nhật last_seen khi user offline.
-     */
+    
     public RequestRouter(
             ClientConnectionManager connectionManager,
             Consumer<PostDTO> postCreatedListener,
@@ -314,17 +311,14 @@ public class RequestRouter {
         }
     }
 
-    /**
-     * Phiên vẫn hợp lệ nhưng bị từ chối quyền (không phải chủ bài viết, không thuộc cuộc gọi...)
-     * thì trả FORBIDDEN để Client không nhầm là hết phiên. Giữ nguyên mã trả về của AI.
-     */
+    
     private boolean isPermissionDenied(Request<String> request) {
         if (request.getAction() == ActionType.AI_RAG_QUERY) return false;
         String token = request.getToken();
         return token != null && sessionManager.getUserId(token) != null;
     }
 
-    /** PING có token dùng làm heartbeat: kiểm tra phiên để Client phát hiện phiên hết hạn. */
+    
     private Response<String> handlePing(
             Request<String> request,
             ClientHandler sourceConnection
@@ -382,7 +376,7 @@ public class RequestRouter {
         );
     }
 
-    /** Client kết nối lại sau khi mất mạng: gắn lại token còn hạn vào kết nối mới. */
+    
     private Response<String> handleResumeSession(
             Request<String> request,
             ClientHandler sourceConnection
@@ -423,7 +417,6 @@ public class RequestRouter {
         UpdateProfileDTO command = JsonUtils.fromJson(request.getData(), UpdateProfileDTO.class);
         UserDTO user = userService.updateProfile(userId, command);
         user.setOnline(true);
-        // Danh sách online chứa họ tên: đẩy lại để các Client khác thấy tên mới.
         pushOnlineUsers();
         return Response.success(
                 request.getRequestId(),
@@ -641,7 +634,6 @@ public class RequestRouter {
         requireData(request);
         UpdatePostDTO command = JsonUtils.fromJson(request.getData(), UpdatePostDTO.class);
         PostDTO post = postService.updatePost(userId, userDAO.isAdmin(userId), command);
-        // Client chỉ lấy tiêu đề/nội dung/chủ đề từ sự kiện, giữ trạng thái "đã thích" của riêng mình.
         broadcastPostUpdated(post, sourceConnection);
         return Response.success(
                 request.getRequestId(),
@@ -1050,7 +1042,7 @@ public class RequestRouter {
         return id;
     }
 
-    /** Mã người dùng trong data; không gửi thì dùng chính người đang đăng nhập. */
+    
     private long optionalId(Request<String> request, long defaultId) {
         return hasData(request) ? requireId(request, "Mã người dùng không hợp lệ") : defaultId;
     }
@@ -1068,11 +1060,9 @@ public class RequestRouter {
             call = callService.setParticipantNames(call.getCallId(),
                     displayName(call.getCallerId()), displayName(call.getCalleeId()));
         } catch (SQLException | RuntimeException exception) {
-            // Không để cuộc gọi treo ở RINGING (cả hai bị coi là bận tới khi hết 45 giây).
             try {
                 callService.endCall(callerId, call.getCallId());
             } catch (RuntimeException ignored) {
-                // Cuộc gọi đã kết thúc bởi luồng khác.
             }
             throw exception;
         }
@@ -1163,7 +1153,7 @@ public class RequestRouter {
         );
     }
 
-    /** Cổng UDP thật của relay để Client không phải cấu hình cứng. */
+    
     private CallDTO withPorts(CallDTO call) {
         call.setAudioPort(audioRelayServer.getSnapshot().port());
         call.setVideoPort(videoRelayServer == null ? 0 : videoRelayServer.getSnapshot().port());
@@ -1171,7 +1161,6 @@ public class RequestRouter {
     }
 
     private void registerRelays(CallDTO call) {
-        // Chỉ nhận gói UDP từ IP của các kết nối TCP đã xác thực của hai người trong cuộc gọi.
         Set<InetAddress> hosts = new HashSet<>(connectionManager.getUserHosts(call.getCallerId()));
         hosts.addAll(connectionManager.getUserHosts(call.getCalleeId()));
         audioRelayServer.registerCall(call.getCallId(), hosts);
@@ -1190,14 +1179,14 @@ public class RequestRouter {
         return videoRelayServer == null ? audio : Math.max(audio, videoRelayServer.getLastPacketAt(callId));
     }
 
-    /** Server tự kết thúc cuộc gọi (không trả lời, mất media). */
+    
     private void handleCallAutoEnded(CallDTO call) {
         releaseRelays(call);
         pushCallUpdate(call, true);
         notifyMissedCall(call, null);
     }
 
-    /** Người nhận chưa bắt máy và không tự từ chối/ngắt thì được báo cuộc gọi nhỡ. */
+    
     private void notifyMissedCall(CallDTO call, Long endedBy) {
         if (call.getAnsweredAt() > 0 || CallService.REJECTED.equals(call.getStatus())) return;
         if (endedBy != null && endedBy == call.getCalleeId()) return;
@@ -1206,7 +1195,7 @@ public class RequestRouter {
                 "VIDEO".equals(call.getType()) ? "đã gọi video cho bạn (cuộc gọi nhỡ)" : "đã gọi cho bạn (cuộc gọi nhỡ)");
     }
 
-    /** Email chỉ gửi cho chính chủ tài khoản; danh sách/hồ sơ gửi cho người khác bỏ email. */
+    
     private static List<UserDTO> hideEmails(List<UserDTO> users, long viewerId) {
         for (UserDTO user : users) {
             if (user != null && user.getId() != viewerId) user.setEmail(null);
@@ -1275,9 +1264,8 @@ public class RequestRouter {
         return removed;
     }
 
-    // ===== Thao tác quản trị (gọi từ giao diện Server khi Server đang chạy) =====
 
-    /** Đổi trạng thái bài viết, đồng bộ tới các Client và báo cho tác giả. */
+    
     public void moderatePost(long postId, String status) throws SQLException {
         PostDAO.PostOwnership previous = postService.moderatePost(postId, status);
         if (status.equals(previous.status())) return;
@@ -1292,7 +1280,7 @@ public class RequestRouter {
         System.out.println("[ADMIN] Bài viết #" + postId + ": " + previous.status() + " -> " + status);
     }
 
-    /** Đổi trạng thái bình luận, đồng bộ số bình luận tới các Client và báo cho tác giả. */
+    
     public void moderateComment(long commentId, String status) throws SQLException {
         CommentDAO.CommentOwnership previous = commentService.moderateComment(commentId, status);
         if (status.equals(previous.status())) return;

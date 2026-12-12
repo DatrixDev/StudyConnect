@@ -105,7 +105,6 @@ public class IncomingCallDialog extends JDialog {
         actions.add(reject);
         actions.add(accept);
 
-        // Đóng cửa sổ khi chưa trả lời được xem là từ chối.
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent event) {

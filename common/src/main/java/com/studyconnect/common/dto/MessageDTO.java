@@ -75,7 +75,6 @@ public class MessageDTO implements Serializable {
     public long getReadAt() { return readAt; }
     public void setReadAt(long readAt) { this.readAt = readAt; }
 
-    // Aliases kept for existing Swing components and older JSON clients.
     public long getSentAt() { return createdAt; }
     public void setSentAt(long sentAt) { this.createdAt = sentAt; }
     public boolean isRead() { return status == MessageStatus.READ; }

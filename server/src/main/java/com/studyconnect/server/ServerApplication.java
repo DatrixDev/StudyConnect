@@ -12,7 +12,6 @@ import java.awt.*;
 public class ServerApplication {
 
     public static void main(String[] args) {
-        // Cấu hình nằm ở server-data/config/server.properties (tạo khi lưu trong "Cài đặt Server").
         ServerLog.getInstance().captureConsole();
         ServerController.applyRuntimeSettings(ServerConfig.current());
         configureLookAndFeel();

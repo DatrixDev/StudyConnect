@@ -7,16 +7,9 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Ghi/đọc trường data của frame TCP.
- *
- * <p>Dữ liệu ngắn (mã hóa dưới 65535 byte) ghi đúng như {@code writeUTF} trước đây nên
- * frame không đổi. Dữ liệu dài hơn (danh sách bài viết lớn, câu trả lời dài...) trước đây
- * làm {@code writeUTF} ném lỗi giữa frame và lệch luồng; nay ghi dấu 0xFFFF, độ dài int
- * và các byte UTF-8.</p>
- */
+
 public final class FrameData {
-    /** Giới hạn khi đọc để một frame hỏng/độc hại không chiếm hết bộ nhớ. */
+    
     public static final int MAX_DATA_BYTES = 16 * 1024 * 1024;
     private static final int LONG_MARKER = 0xFFFF;
 
@@ -56,7 +49,7 @@ public final class FrameData {
         return new DataInputStream(new ByteArrayInputStream(encoded)).readUTF();
     }
 
-    /** Số byte mà writeUTF dùng cho chuỗi (UTF-8 biến thể của Java). */
+    
     static int modifiedUtfLength(String text) {
         int length = 0;
         for (int i = 0; i < text.length(); i++) {
@@ -72,7 +65,7 @@ public final class FrameData {
         return length;
     }
 
-    /** Mã hóa trước toàn bộ trường data để có thể từ chối dữ liệu quá lớn trước khi ghi frame. */
+    
     public static byte[] encode(String value) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         write(new DataOutputStream(bytes), value);

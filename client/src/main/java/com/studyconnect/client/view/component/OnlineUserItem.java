@@ -8,7 +8,7 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
-/** Một dòng người dùng (danh sách online, kết quả tìm kiếm, người theo dõi). */
+
 public class OnlineUserItem extends JPanel {
     private static final Color HOVER = new Color(234, 248, 245);
 
@@ -16,10 +16,7 @@ public class OnlineUserItem extends JPanel {
         this(user, true, null);
     }
 
-    /**
-     * @param online hiện chấm xanh và dòng "Đang trực tuyến"; ngược lại hiện @username
-     * @param onOpen chạy khi nhấn vào dòng (null: không nhấn được)
-     */
+    
     public OnlineUserItem(UserDTO user, boolean online, Runnable onOpen) {
         setOpaque(false);
         setLayout(new BorderLayout(10, 0));

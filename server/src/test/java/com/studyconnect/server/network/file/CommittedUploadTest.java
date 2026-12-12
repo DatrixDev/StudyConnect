@@ -17,7 +17,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Real MySQL commits with a deterministic failed acknowledgement; no existing user is changed. */
+
 @EnabledIfSystemProperty(named = "studyconnect.test.e2e", matches = "true")
 class CommittedUploadTest {
     @Test

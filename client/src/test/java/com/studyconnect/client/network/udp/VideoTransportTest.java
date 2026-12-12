@@ -96,7 +96,6 @@ class VideoTransportTest {
             stranger.send(new DatagramPacket(packet, packet.length, LOOPBACK, transport.getLocalPort()));
             assertNull(received.poll(500, TimeUnit.MILLISECONDS), "gói không đến từ relay phải bị bỏ");
 
-            // Cùng gói đó gửi từ relay thì được nhận.
             relay.send(new DatagramPacket(packet, packet.length, keepAlive.getSocketAddress()));
             assertNotNull(received.poll(2, TimeUnit.SECONDS));
         }
@@ -141,7 +140,7 @@ class VideoTransportTest {
         return image;
     }
 
-    /** Relay tối giản giống Server: nhớ hai địa chỉ gửi đầu tiên và chuyển gói qua lại. */
+
     private static final class FakeRelay implements AutoCloseable {
         private final DatagramSocket socket = new DatagramSocket(0, LOOPBACK);
         private final InetSocketAddress[] peers = new InetSocketAddress[2];
@@ -180,7 +179,6 @@ class VideoTransportTest {
                     socket.send(new DatagramPacket(packet.getData(), packet.getOffset(), packet.getLength(), target));
                     forwarded.incrementAndGet();
                 } catch (java.io.IOException exception) {
-                    // socket đã đóng
                 }
             }
         }

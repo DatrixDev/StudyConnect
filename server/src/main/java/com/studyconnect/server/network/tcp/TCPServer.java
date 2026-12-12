@@ -58,7 +58,7 @@ public class TCPServer {
         this(null, port, udpPort, udpPort == 0 ? 0 : udpPort + 1, maximumClients, 120, 45, eventListener);
     }
 
-    /** Tạo Server theo cấu hình đã lưu (địa chỉ bind, cổng, giới hạn, timeout). */
+
     public TCPServer(ServerConfig config, ServerEventListener eventListener) {
         this(config.getBindHost(), config.getTcpPort(), config.getAudioUdpPort(), config.getVideoUdpPort(),
                 config.getMaxClients(), config.getTcpIdleTimeoutSeconds(), config.getCallRingTimeoutSeconds(),
@@ -85,7 +85,7 @@ public class TCPServer {
                 videoRelayServer, callService, new RequestStatistics());
     }
 
-    /** 0.0.0.0 hoặc để trống: lắng nghe trên mọi card mạng. */
+
     private static InetAddress resolveBindAddress(String host) {
         if (host == null || host.isBlank() || "0.0.0.0".equals(host.trim())) return null;
         try {
@@ -290,7 +290,7 @@ public class TCPServer {
         return videoRelayServer.getSnapshot();
     }
 
-    /** Thao tác quản trị cần đồng bộ tới Client (kiểm duyệt nội dung, kết thúc cuộc gọi, thống kê). */
+
     public RequestRouter getRequestRouter() {
         return requestRouter;
     }
@@ -299,7 +299,7 @@ public class TCPServer {
         return bindAddress == null ? "0.0.0.0" : bindAddress.getHostAddress();
     }
 
-    /** Báo lý do cho Client (ví dụ tài khoản bị khóa) rồi đóng mọi kết nối của user. */
+
     public void revokeUser(long userId, String reason) {
         connectionManager.revokeConnections(userId, null, reason);
         notifyClientCountChanged();

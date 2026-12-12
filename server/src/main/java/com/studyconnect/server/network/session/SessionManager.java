@@ -34,7 +34,7 @@ public final class SessionManager {
         return INSTANCE;
     }
 
-    /** Thời hạn mới áp dụng cho mọi phiên, tính từ lúc phiên được tạo. */
+    
     public void setTimeoutMinutes(long minutes) {
         if (minutes <= 0) throw new IllegalArgumentException("Thời hạn phiên phải lớn hơn 0");
         timeoutMillis = TimeUnit.MINUTES.toMillis(minutes);
@@ -49,7 +49,7 @@ public final class SessionManager {
         return sessions.size();
     }
 
-    /** Thời điểm tạo phiên của token, 0 nếu token không còn tồn tại. */
+    
     public synchronized long getCreatedAt(String token) {
         Session session = token == null ? null : sessions.get(token);
         return session == null ? 0L : session.createdAt();
@@ -97,7 +97,7 @@ public final class SessionManager {
         sessions.entrySet().removeIf(entry -> entry.getValue().userId() == userId);
     }
 
-    /** Thu hồi các phiên khác của user, giữ lại phiên đang thao tác (ví dụ sau khi đổi mật khẩu). */
+    
     public synchronized void removeOtherUserSessions(long userId, String keptToken) {
         sessions.entrySet().removeIf(entry -> entry.getValue().userId() == userId
                 && !entry.getKey().equals(keptToken));
@@ -108,7 +108,6 @@ public final class SessionManager {
     }
 
     private boolean isExpired(Session session) {
-        // Hạn tuyệt đối: request kiểm tra token không tự kéo dài phiên đăng nhập.
         return clock.getAsLong() - session.createdAt() >= timeoutMillis;
     }
 

@@ -5,7 +5,7 @@ import com.studyconnect.server.util.ServerLog;
 import javax.swing.*;
 import java.awt.*;
 
-/** Menu "Nhật ký hệ thống": lọc theo nhóm, mức, thời gian và từ khóa; xuất ra file. */
+
 public class LogPanel extends JPanel {
     private final JLabel storageInfo = new JLabel(" ");
     private final DataTablePanel<ServerLog.Entry> entries = new DataTablePanel<>(
