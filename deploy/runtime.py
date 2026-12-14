@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+    #!/usr/bin/env python3
 """StudyConnect releases and XFCE session bridge. Python stdlib, Ubuntu only."""
 import argparse
 import json
