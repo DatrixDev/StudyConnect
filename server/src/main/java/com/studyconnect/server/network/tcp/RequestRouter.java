@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
+import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
 import com.studyconnect.common.protocol.ServerEvent;
@@ -12,18 +13,24 @@ import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
+import com.studyconnect.server.model.dao.DocumentDAO;
+import com.studyconnect.server.model.dao.GroupCallHistoryDAO;
 import com.studyconnect.server.model.dao.NotificationDAO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.model.dao.PostDAO;
+import com.studyconnect.server.model.dao.StudyGroupDAO;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.udp.AudioRelayServer;
+import com.studyconnect.server.network.udp.GroupMediaRouter;
 import com.studyconnect.server.network.udp.VideoRelayServer;
 import com.studyconnect.server.service.*;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -41,6 +48,11 @@ public class RequestRouter {
     private final UserService userService;
     private final NotificationService notificationService;
     private final CallService callService;
+    private final GroupChatService groupChatService;
+    private final GroupCallService groupCallService;
+    private final GroupMediaRouter groupMediaRouter;
+    private final StudyGroupService studyGroupService;
+    private final DocumentService documentService;
     private final AudioRelayServer audioRelayServer;
     private final VideoRelayServer videoRelayServer;
     private final RequestStatistics statistics;
@@ -65,7 +77,84 @@ public class RequestRouter {
             AudioRelayServer audioRelayServer
     ) {
         this(connectionManager, postCreatedListener, audioRelayServer, null,
-                new CallService(connectionManager), new RequestStatistics(), false);
+                new CallService(connectionManager), new RequestStatistics(), false,
+                new AuthService(), new UserDAO(), new GroupChatService(),
+                GroupCallService.DEFAULT_MAX_PARTICIPANTS, 45, null, null, null, null, null, true);
+    }
+
+
+    public RequestRouter(
+            ClientConnectionManager connectionManager,
+            AudioRelayServer audioRelayServer,
+            AuthService authService,
+            UserDAO userDAO,
+            GroupChatService groupChatService
+    ) {
+        this(connectionManager, null, audioRelayServer, null, new CallService(connectionManager),
+                new RequestStatistics(), false, authService, userDAO, groupChatService,
+                GroupCallService.DEFAULT_MAX_PARTICIPANTS, 45, null, null, null, null, null, false);
+    }
+
+
+    public RequestRouter(
+            ClientConnectionManager connectionManager,
+            AudioRelayServer audioRelayServer,
+            VideoRelayServer videoRelayServer,
+            AuthService authService,
+            UserDAO userDAO,
+            GroupChatService groupChatService,
+            GroupMediaRouter groupMediaRouter,
+            GroupCallService groupCallService
+    ) {
+        this(connectionManager, null, audioRelayServer, videoRelayServer, new CallService(connectionManager),
+                new RequestStatistics(), false, authService, userDAO, groupChatService,
+                groupCallService.getMaxParticipants(), 45, null, groupMediaRouter, groupCallService, null, null, false);
+    }
+
+
+    public RequestRouter(
+            ClientConnectionManager connectionManager,
+            AudioRelayServer audioRelayServer,
+            AuthService authService,
+            UserDAO userDAO,
+            GroupChatService groupChatService,
+            StudyGroupService studyGroupService
+    ) {
+        this(connectionManager, null, audioRelayServer, null, new CallService(connectionManager),
+                new RequestStatistics(), false, authService, userDAO, groupChatService,
+                GroupCallService.DEFAULT_MAX_PARTICIPANTS, 45, null, null, null, studyGroupService, null, false);
+    }
+
+
+    public RequestRouter(
+            ClientConnectionManager connectionManager,
+            AudioRelayServer audioRelayServer,
+            AuthService authService,
+            UserDAO userDAO,
+            GroupChatService groupChatService,
+            StudyGroupService studyGroupService,
+            DocumentService documentService
+    ) {
+        this(connectionManager, null, audioRelayServer, null, new CallService(connectionManager),
+                new RequestStatistics(), false, authService, userDAO, groupChatService,
+                GroupCallService.DEFAULT_MAX_PARTICIPANTS, 45, null, null, null, studyGroupService, documentService,
+                false);
+    }
+
+
+    public RequestRouter(
+            ClientConnectionManager connectionManager,
+            Consumer<PostDTO> postCreatedListener,
+            AudioRelayServer audioRelayServer,
+            VideoRelayServer videoRelayServer,
+            CallService callService,
+            RequestStatistics statistics,
+            int groupCallMaxParticipants,
+            int ringTimeoutSeconds
+    ) {
+        this(connectionManager, postCreatedListener, audioRelayServer, videoRelayServer,
+                callService, statistics, true, new AuthService(), new UserDAO(), new GroupChatService(),
+                groupCallMaxParticipants, ringTimeoutSeconds, new GroupCallHistoryDAO(), null, null, null, null, true);
     }
 
     public RequestRouter(
@@ -76,8 +165,8 @@ public class RequestRouter {
             CallService callService,
             RequestStatistics statistics
     ) {
-        this(connectionManager, postCreatedListener, audioRelayServer, videoRelayServer,
-                callService, statistics, true);
+        this(connectionManager, postCreatedListener, audioRelayServer, videoRelayServer, callService, statistics,
+                GroupCallService.DEFAULT_MAX_PARTICIPANTS, 45);
     }
 
     private RequestRouter(
@@ -87,15 +176,27 @@ public class RequestRouter {
             VideoRelayServer videoRelayServer,
             CallService callService,
             RequestStatistics statistics,
-            boolean recordLastSeen
+            boolean recordLastSeen,
+            AuthService authService,
+            UserDAO userDAO,
+            GroupChatService groupChatService,
+            int groupCallMaxParticipants,
+            int ringTimeoutSeconds,
+            GroupCallHistoryDAO groupCallHistoryDAO,
+            GroupMediaRouter groupMediaRouter,
+            GroupCallService groupCallService,
+            StudyGroupService studyGroupService,
+            DocumentService documentService,
+            boolean defaultDatabaseFeatures
     ) {
-        this.authService = new AuthService();
+        this.authService = Objects.requireNonNull(authService, "authService");
         this.postService = new PostService();
         this.commentService = new CommentService();
         this.messageService = new MessageService();
         this.userService = new UserService();
         this.notificationService = new NotificationService(new NotificationDAO(), this::pushNotification);
-        this.userDAO = new UserDAO();
+        this.userDAO = Objects.requireNonNull(userDAO, "userDAO");
+        this.groupChatService = Objects.requireNonNull(groupChatService, "groupChatService");
         this.sessionManager = SessionManager.getInstance();
         this.connectionManager = Objects.requireNonNull(
                 connectionManager,
@@ -113,6 +214,39 @@ public class RequestRouter {
         this.callService.setMediaActivity(this::lastMediaPacketAt);
         this.connectionManager.setPresenceChangedListener(this::pushOnlineUsers);
         this.connectionManager.setUserDisconnectedListener(this::handleUserOffline);
+
+
+        this.groupMediaRouter = groupMediaRouter != null ? groupMediaRouter
+                : new GroupMediaRouter(this.connectionManager::getUserHosts);
+        this.groupCallService = groupCallService != null ? groupCallService
+                : new GroupCallService(this.groupChatService, groupCallHistoryDAO, this.groupMediaRouter,
+                groupCallMaxParticipants, ringTimeoutSeconds);
+        this.audioRelayServer.setGroupRouter(this.groupMediaRouter, GroupMediaRouter.CHANNEL_AUDIO);
+        if (this.videoRelayServer != null) {
+            this.videoRelayServer.setGroupRouter(this.groupMediaRouter, GroupMediaRouter.CHANNEL_VIDEO);
+        }
+        this.groupCallService.setOtherCallBusy(this.callService::isBusy);
+        this.callService.setOtherCallBusy(this.groupCallService::isInCall);
+        this.groupCallService.setUpdateListener(this::publishGroupCallUpdate);
+
+
+        if (studyGroupService != null) {
+            this.studyGroupService = studyGroupService;
+        } else if (defaultDatabaseFeatures) {
+            this.studyGroupService = new StudyGroupService(new StudyGroupDAO(this.groupChatService.getGroupDAO()),
+                    this.groupChatService, this.userDAO);
+        } else {
+            this.studyGroupService = null;
+        }
+
+        if (documentService != null) {
+            this.documentService = documentService;
+        } else if (defaultDatabaseFeatures && this.studyGroupService != null) {
+            this.documentService = new DocumentService(new DocumentDAO(), this.studyGroupService.getDao(),
+                    com.studyconnect.server.util.ServerConfig.current().getMaxLibraryMb() * 1024L * 1024L);
+        } else {
+            this.documentService = null;
+        }
     }
 
     private void pushOnlineUsers() {
@@ -135,6 +269,11 @@ public class RequestRouter {
     }
 
     private void handleUserOffline(long userId) {
+        try {
+            publishGroupCallUpdate(groupCallService.disconnectUser(userId));
+        } catch (RuntimeException exception) {
+            System.err.println("Không thể cập nhật cuộc gọi nhóm khi user offline: " + exception.getMessage());
+        }
         CallDTO call = callService.disconnectUser(userId);
         if (call != null) {
             releaseRelays(call);
@@ -255,6 +394,26 @@ public class RequestRouter {
 
 
                 case AI_RAG_QUERY -> handleAiRagQuery(request,sourceConnection);
+
+                case CLIENT_HELLO -> handleClientHello(request, sourceConnection);
+                case GROUP_CREATE -> handleGroupCreate(request, sourceConnection);
+                case GROUP_LIST -> handleGroupList(request, sourceConnection);
+                case GROUP_GET_DETAIL -> handleGroupDetail(request, sourceConnection);
+                case GROUP_RENAME, GROUP_ADD_MEMBERS, GROUP_REMOVE_MEMBER, GROUP_LEAVE,
+                     GROUP_TRANSFER_OWNERSHIP, GROUP_SET_ROLE -> handleGroupCommand(request, sourceConnection);
+                case GROUP_SEND_MESSAGE -> handleGroupSendMessage(request, sourceConnection);
+                case GROUP_GET_MESSAGES -> handleGroupGetMessages(request, sourceConnection);
+                case GROUP_MARK_READ -> handleGroupMarkRead(request, sourceConnection);
+                case GROUP_CALL_START, GROUP_CALL_JOIN, GROUP_CALL_DECLINE, GROUP_CALL_LEAVE, GROUP_CALL_END,
+                     GROUP_CALL_MEDIA_STATE -> handleGroupCall(request, sourceConnection);
+                case GROUP_CALL_GET_ACTIVE -> handleGroupCallActive(request, sourceConnection);
+                case GROUP_CALL_HISTORY -> handleGroupCallHistory(request, sourceConnection);
+                case STUDY_GROUP_CREATE, STUDY_GROUP_SEARCH, STUDY_GROUP_GET, STUDY_GROUP_UPDATE, STUDY_GROUP_JOIN,
+                     STUDY_GROUP_CANCEL_REQUEST, STUDY_GROUP_INVITE, STUDY_GROUP_DECIDE_REQUEST,
+                     STUDY_GROUP_LIST_REQUESTS, STUDY_GROUP_MY_REQUESTS, STUDY_GROUP_MEMBERS, STUDY_GROUP_POSTS,
+                     STUDY_GROUP_POST_CREATE, STUDY_GROUP_POST_DELETE -> handleStudyGroup(request, sourceConnection);
+                case DOCUMENT_SEARCH, DOCUMENT_GET, DOCUMENT_UPDATE, DOCUMENT_DELETE, DOCUMENT_REPORT ->
+                        handleDocument(request, sourceConnection);
                 default -> Response.error(
                         request.getRequestId(),
                         StatusCode.BAD_REQUEST,
@@ -1208,6 +1367,477 @@ public class RequestRouter {
                 .map(user -> user.getFullName() == null || user.getFullName().isBlank()
                         ? user.getUsername() : user.getFullName())
                 .orElse("Người dùng #" + userId);
+    }
+
+
+
+
+    private Response<String> handleClientHello(Request<String> request, ClientHandler sourceConnection) {
+        requireData(request);
+        ProtocolHelloDTO hello = JsonUtils.fromJson(request.getData(), ProtocolHelloDTO.class);
+        if (hello == null || hello.getProtocolVersion() < ProtocolInfo.VERSION_LEGACY) {
+            throw new IllegalArgumentException("Phiên bản giao thức không hợp lệ");
+        }
+        int negotiated = Math.min(hello.getProtocolVersion(), ProtocolInfo.CURRENT);
+        if (sourceConnection != null) sourceConnection.setProtocolVersion(negotiated);
+        return Response.success(request.getRequestId(), "Đã thống nhất phiên bản giao thức",
+                JsonUtils.toJson(serverHello(negotiated)));
+    }
+
+
+    public ProtocolHelloDTO serverHello(int negotiatedVersion) {
+        ProtocolHelloDTO hello = new ProtocolHelloDTO(negotiatedVersion, "StudyConnect Server");
+        List<String> features = new ArrayList<>();
+        if (negotiatedVersion >= ProtocolInfo.VERSION_GROUPS) {
+            features.add(ProtocolInfo.FEATURE_GROUP_CHAT);
+            features.add(ProtocolInfo.FEATURE_GROUP_CALL);
+            if (studyGroupService != null) features.add(ProtocolInfo.FEATURE_STUDY_GROUPS);
+            if (documentService != null) features.add(ProtocolInfo.FEATURE_DOCUMENT_LIBRARY);
+        }
+        hello.setFeatures(features);
+        if (documentService != null) {
+            hello.setMaxDocumentBytes(documentService.getMaxBytes());
+            hello.setDocumentExtensions(com.studyconnect.common.util.DocumentFormats.extensions());
+            hello.setPreviewExtensions(com.studyconnect.common.util.DocumentFormats.previewExtensions());
+        }
+        hello.setMaxGroupMembers(groupChatService.getMaxMembers());
+        hello.setMaxGroupCallParticipants(groupCallService.getMaxParticipants());
+        hello.setMaxGroupNameLength(GroupChatService.MAX_NAME_LENGTH);
+        hello.setMaxMessageLength(GroupChatService.MAX_CONTENT_LENGTH);
+        return hello;
+    }
+
+    private void requireGroupProtocol(ClientHandler sourceConnection) {
+        if (sourceConnection != null && sourceConnection.getProtocolVersion() < ProtocolInfo.VERSION_GROUPS) {
+            throw new IllegalArgumentException("Client chưa hỗ trợ chat nhóm, hãy cập nhật ứng dụng");
+        }
+    }
+
+    private Response<String> handleGroupCreate(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        CreateGroupDTO command = JsonUtils.fromJson(request.getData(), CreateGroupDTO.class);
+        GroupChatService.GroupChange change = groupChatService.create(userId, command);
+        if (change.changed()) publishGroupChange(change);
+        ConversationDTO conversation = groupChatService.findConversation(userId, change.groupId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy nhóm vừa tạo"));
+        return Response.success(request.getRequestId(),
+                change.changed() ? "Đã tạo nhóm" : "Nhóm đã được tạo trước đó", JsonUtils.toJson(conversation));
+    }
+
+    private Response<String> handleGroupList(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        List<ConversationDTO> conversations = groupChatService.listConversations(userId);
+        for (ConversationDTO conversation : conversations) {
+            GroupCallDTO active = groupCallService.activeForGroup(conversation.getGroupId());
+            if (active == null) continue;
+            conversation.setActiveCallId(active.getCallId());
+            conversation.setActiveCallType(active.getType());
+            conversation.setActiveCallParticipants(active.joinedCount());
+        }
+        return Response.success(request.getRequestId(), "Lấy danh sách nhóm thành công",
+                JsonUtils.toJson(conversations));
+    }
+
+    private Response<String> handleGroupDetail(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupCommandDTO command = JsonUtils.fromJson(request.getData(), GroupCommandDTO.class);
+        if (command == null) throw new IllegalArgumentException("Nhóm không hợp lệ");
+        GroupDetailDTO detail = groupChatService.detail(userId, command.getGroupId(),
+                connectionManager.getOnlineUserIds());
+        return Response.success(request.getRequestId(), "Lấy thông tin nhóm thành công", JsonUtils.toJson(detail));
+    }
+
+    private Response<String> handleGroupCommand(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupCommandDTO command = JsonUtils.fromJson(request.getData(), GroupCommandDTO.class);
+        GroupChatService.GroupChange change;
+        String message;
+        ActionType action = request.getAction();
+        if (action == ActionType.GROUP_RENAME) {
+            change = groupChatService.rename(userId, command);
+            message = "Đã đổi tên nhóm";
+        } else if (action == ActionType.GROUP_ADD_MEMBERS) {
+            change = groupChatService.addMembers(userId, command);
+            message = change.changed() ? "Đã thêm thành viên" : "Những người này đã ở trong nhóm";
+        } else if (action == ActionType.GROUP_REMOVE_MEMBER) {
+            change = groupChatService.removeMember(userId, command);
+            message = "Đã xóa thành viên khỏi nhóm";
+        } else if (action == ActionType.GROUP_LEAVE) {
+            change = groupChatService.leave(userId, command);
+            message = "Bạn đã rời nhóm";
+        } else if (action == ActionType.GROUP_SET_ROLE) {
+            change = groupChatService.setRole(userId, command);
+            message = "Đã cập nhật vai trò";
+        } else {
+            change = groupChatService.transferOwnership(userId, command);
+            message = "Đã chuyển quyền chủ nhóm";
+        }
+        if (change.changed()) publishGroupChange(change);
+        return Response.success(request.getRequestId(), message, JsonUtils.toJson(change.toEvent()));
+    }
+
+    private Response<String> handleGroupSendMessage(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long senderId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        SendGroupMessageDTO command = JsonUtils.fromJson(request.getData(), SendGroupMessageDTO.class);
+        GroupChatService.SendOutcome outcome = groupChatService.send(senderId, command);
+        MessageDTO message = outcome.message();
+        if (outcome.created()) {
+            ServerEvent<String> event = new ServerEvent<>(ServerEventType.GROUP_MESSAGE_RECEIVED,
+                    JsonUtils.toJson(message));
+            event.setTimestamp(message.getCreatedAt());
+            List<Long> recipients = outcome.recipientIds().stream().filter(id -> id != senderId).toList();
+            Set<Long> delivered = connectionManager.sendToUsers(recipients, event);
+
+            connectionManager.sendToUser(senderId, event, sourceConnection);
+            if (!delivered.isEmpty()) message = groupChatService.markDelivered(message, delivered);
+        }
+        return Response.success(request.getRequestId(),
+                outcome.created() ? "Gửi tin nhắn nhóm thành công" : "Tin nhắn đã được gửi trước đó",
+                JsonUtils.toJson(message));
+    }
+
+    private Response<String> handleGroupGetMessages(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GetGroupMessagesDTO query = JsonUtils.fromJson(request.getData(), GetGroupMessagesDTO.class);
+        GroupChatService.HistoryPage page = groupChatService.messages(userId, query);
+        if (page.changedReceipt() != null) pushGroupReceipt(page.changedReceipt(), page.memberIds());
+        return Response.success(request.getRequestId(), "Lấy tin nhắn nhóm thành công",
+                JsonUtils.toJson(page.messages()));
+    }
+
+    private Response<String> handleGroupMarkRead(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupReceiptDTO command = JsonUtils.fromJson(request.getData(), GroupReceiptDTO.class);
+        if (command == null) throw new IllegalArgumentException("Dữ liệu đánh dấu đã đọc không hợp lệ");
+        GroupReceiptDTO receipt = groupChatService.markRead(userId, command.getGroupId(),
+                command.getLastReadMessageId());
+        if (receipt != null) pushGroupReceipt(receipt, groupChatService.activeMemberIds(command.getGroupId()));
+        return Response.success(request.getRequestId(), "Đã đánh dấu tin nhắn nhóm là đã đọc",
+                receipt == null ? null : JsonUtils.toJson(receipt));
+    }
+
+    private void pushGroupReceipt(GroupReceiptDTO receipt, Collection<Long> memberIds) {
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.GROUP_RECEIPT_UPDATED, JsonUtils.toJson(receipt));
+        event.setTimestamp(receipt.getTimestamp());
+        connectionManager.sendToUsers(memberIds, event);
+    }
+
+
+    private void publishGroupChange(GroupChatService.GroupChange change) {
+        publishGroupChange(change, true);
+    }
+
+
+    private void publishGroupChange(GroupChatService.GroupChange change, boolean syncStudyGroup) {
+        GroupChangeEventDTO data = change.toEvent();
+        ServerEvent<String> updated = new ServerEvent<>(ServerEventType.GROUP_UPDATED, JsonUtils.toJson(data));
+        updated.setTimestamp(data.getTimestamp());
+        connectionManager.sendToUsers(change.recipientIds(), updated);
+        if (!change.removedUserIds().isEmpty()) {
+            GroupChangeEventDTO removedData = change.toEvent();
+            removedData.setSystemMessage(null);
+            ServerEvent<String> removed = new ServerEvent<>(ServerEventType.GROUP_REMOVED,
+                    JsonUtils.toJson(removedData));
+            removed.setTimestamp(removedData.getTimestamp());
+            connectionManager.sendToUsers(change.removedUserIds(), removed);
+
+            publishGroupCallUpdate(groupCallService.onMembershipLost(change.groupId(), change.removedUserIds(),
+                    GroupChangeEventDTO.DISBANDED.equals(change.change())));
+        }
+        if (!syncStudyGroup || studyGroupService == null) return;
+        try {
+            studyGroupService.onChatGroupChanged(change).ifPresent(this::publishStudyGroup);
+        } catch (SQLException | RuntimeException exception) {
+            System.err.println("Không thể đồng bộ nhóm học tập sau thay đổi nhóm chat: " + exception.getMessage());
+        }
+    }
+
+
+
+    private Response<String> handleStudyGroup(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        if (studyGroupService == null) throw new IllegalArgumentException("Server chưa bật chức năng nhóm học tập");
+        StudyGroupCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? new StudyGroupCommandDTO()
+                : JsonUtils.fromJson(request.getData(), StudyGroupCommandDTO.class);
+        if (command == null) command = new StudyGroupCommandDTO();
+        String requestId = request.getRequestId();
+        switch (request.getAction()) {
+            case STUDY_GROUP_SEARCH -> {
+                return Response.success(requestId, "Lấy danh sách nhóm học tập thành công",
+                        JsonUtils.toJson(studyGroupService.search(userId, command)));
+            }
+            case STUDY_GROUP_GET -> {
+                return Response.success(requestId, "Lấy thông tin nhóm học tập thành công",
+                        JsonUtils.toJson(studyGroupService.get(userId, command.getStudyGroupId())));
+            }
+            case STUDY_GROUP_LIST_REQUESTS -> {
+                return Response.success(requestId, "Lấy danh sách yêu cầu thành công",
+                        JsonUtils.toJson(studyGroupService.requests(userId, command.getStudyGroupId())));
+            }
+            case STUDY_GROUP_MY_REQUESTS -> {
+                return Response.success(requestId, "Lấy lời mời và yêu cầu thành công",
+                        JsonUtils.toJson(studyGroupService.myRequests(userId)));
+            }
+            case STUDY_GROUP_MEMBERS -> {
+                return Response.success(requestId, "Lấy danh sách thành viên thành công",
+                        JsonUtils.toJson(studyGroupService.members(userId, command.getStudyGroupId(),
+                                connectionManager.getOnlineUserIds())));
+            }
+            case STUDY_GROUP_POSTS -> {
+                return Response.success(requestId, "Lấy bài thảo luận thành công",
+                        JsonUtils.toJson(studyGroupService.posts(userId, command)));
+            }
+            default -> {
+
+            }
+        }
+        StudyGroupService.Outcome<?> outcome;
+        String message;
+        switch (request.getAction()) {
+            case STUDY_GROUP_CREATE -> {
+                outcome = studyGroupService.create(userId, command);
+                message = outcome.event() != null ? "Đã tạo nhóm học tập" : "Nhóm học tập đã được tạo trước đó";
+            }
+            case STUDY_GROUP_UPDATE -> {
+                outcome = studyGroupService.update(userId, command);
+                message = "Đã cập nhật nhóm học tập";
+            }
+            case STUDY_GROUP_JOIN -> {
+                outcome = studyGroupService.join(userId, command);
+                StudyGroupDTO joined = (StudyGroupDTO) outcome.value();
+                message = joined.isMember() ? "Bạn đã tham gia nhóm" : "Đã gửi yêu cầu tham gia, chờ quản lý nhóm duyệt";
+            }
+            case STUDY_GROUP_CANCEL_REQUEST -> {
+                outcome = studyGroupService.cancelRequest(userId, command);
+                message = "Đã hủy yêu cầu tham gia";
+            }
+            case STUDY_GROUP_INVITE -> {
+                outcome = studyGroupService.invite(userId, command);
+                message = "Đã gửi lời mời";
+            }
+            case STUDY_GROUP_DECIDE_REQUEST -> {
+                outcome = studyGroupService.decide(userId, command);
+                message = command.isApprove() ? "Đã chấp nhận" : "Đã từ chối";
+            }
+            case STUDY_GROUP_POST_CREATE -> {
+                outcome = studyGroupService.createPost(userId, command);
+                message = "Đã đăng bài";
+            }
+            case STUDY_GROUP_POST_DELETE -> {
+                outcome = studyGroupService.deletePost(userId, command);
+                message = "Đã xóa bài viết";
+            }
+            default -> throw new IllegalArgumentException("Action nhóm học tập không hợp lệ");
+        }
+        if (outcome.groupChange() != null && outcome.groupChange().changed()) {
+            publishGroupChange(outcome.groupChange(), false);
+        }
+        publishStudyGroup(outcome);
+        return Response.success(requestId, message, JsonUtils.toJson(outcome.value()));
+    }
+
+
+    private void publishStudyGroup(StudyGroupService.Outcome<?> outcome) {
+        if (outcome == null || outcome.event() == null || outcome.recipients().isEmpty()) return;
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.STUDY_GROUP_UPDATED,
+                JsonUtils.toJson(outcome.event()));
+        event.setTimestamp(outcome.event().getTimestamp());
+        connectionManager.sendToUsers(outcome.recipients(), event);
+    }
+
+    public StudyGroupService getStudyGroupService() {
+        return studyGroupService;
+    }
+
+    public DocumentService getDocumentService() {
+        return documentService;
+    }
+
+
+    private Response<String> handleDocument(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        if (documentService == null) throw new IllegalArgumentException("Server chưa bật thư viện tài liệu");
+        DocumentCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? new DocumentCommandDTO() : JsonUtils.fromJson(request.getData(), DocumentCommandDTO.class);
+        if (command == null) command = new DocumentCommandDTO();
+        String requestId = request.getRequestId();
+        switch (request.getAction()) {
+            case DOCUMENT_SEARCH -> {
+                return Response.success(requestId, "Lấy danh sách tài liệu thành công",
+                        JsonUtils.toJson(documentService.search(userId, command)));
+            }
+            case DOCUMENT_GET -> {
+                return Response.success(requestId, "Lấy thông tin tài liệu thành công",
+                        JsonUtils.toJson(documentService.get(userId, command.getDocumentId())));
+            }
+            case DOCUMENT_UPDATE -> {
+                DocumentService.Updated updated = documentService.update(userId, command);
+                publishDocumentChange(updated.change());
+                return Response.success(requestId, "Đã cập nhật tài liệu", JsonUtils.toJson(updated.document()));
+            }
+            case DOCUMENT_DELETE -> {
+                DocumentService.Change change = documentService.delete(userId, command.getDocumentId());
+                publishDocumentChange(change);
+                return Response.success(requestId, "Đã xóa tài liệu", JsonUtils.toJson(change.event()));
+            }
+            case DOCUMENT_REPORT -> {
+                documentService.report(userId, command);
+                return Response.success(requestId, "Đã gửi báo cáo, quản trị viên sẽ xem xét", null);
+            }
+            default -> throw new IllegalArgumentException("Thao tác tài liệu không hợp lệ");
+        }
+    }
+
+
+    public void publishDocumentChange(DocumentService.Change change) {
+        if (change == null || change.event() == null) return;
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.DOCUMENT_UPDATED,
+                JsonUtils.toJson(change.event()));
+        event.setTimestamp(change.event().getTimestamp());
+        if (change.broadcast()) connectionManager.broadcastAuthenticated(event, null);
+        else connectionManager.sendToUsers(change.recipients(), event);
+    }
+
+
+    public void moderateDocument(long documentId, String status, String note) throws SQLException {
+        if (documentService == null) throw new IllegalStateException("Thư viện tài liệu chưa bật");
+        publishDocumentChange(documentService.moderate(documentId, status, note));
+    }
+
+    private Response<String> handleGroupCall(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupCallCommandDTO command = JsonUtils.fromJson(request.getData(), GroupCallCommandDTO.class);
+        if (command == null) throw new IllegalArgumentException("Lệnh cuộc gọi nhóm không hợp lệ");
+        ActionType action = request.getAction();
+        if (action == ActionType.GROUP_CALL_START || action == ActionType.GROUP_CALL_JOIN) {
+            GroupCallService.Result result = action == ActionType.GROUP_CALL_START
+                    ? groupCallService.start(userId, command.getGroupId(), command.getType())
+                    : groupCallService.join(userId, command.getCallId());
+            publishGroupCallUpdate(result.update());
+            String message = action == ActionType.GROUP_CALL_START
+                    && GroupCallDTO.CHANGE_STARTED.equals(result.call().getChange())
+                    ? "Đã bắt đầu cuộc gọi nhóm" : "Đã tham gia cuộc gọi nhóm";
+            return Response.success(request.getRequestId(), message, JsonUtils.toJson(withGroupPorts(result.call())));
+        }
+        GroupCallService.Update update;
+        String message;
+        if (action == ActionType.GROUP_CALL_DECLINE) {
+            update = groupCallService.decline(userId, command.getCallId());
+            message = "Đã từ chối cuộc gọi nhóm";
+        } else if (action == ActionType.GROUP_CALL_LEAVE) {
+            update = groupCallService.leave(userId, command.getCallId());
+            message = "Đã rời cuộc gọi nhóm";
+        } else if (action == ActionType.GROUP_CALL_END) {
+            update = groupCallService.end(userId, command.getCallId());
+            message = "Đã kết thúc cuộc gọi nhóm";
+        } else {
+            update = groupCallService.setMediaState(userId, command.getCallId(), command.isMicEnabled(),
+                    command.isCameraEnabled());
+            message = "Đã cập nhật trạng thái mic/camera";
+        }
+        publishGroupCallUpdate(update);
+        return Response.success(request.getRequestId(), message,
+                update == null ? null : JsonUtils.toJson(update.call()));
+    }
+
+    private Response<String> handleGroupCallActive(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupCallCommandDTO command = JsonUtils.fromJson(request.getData(), GroupCallCommandDTO.class);
+        if (command == null) throw new IllegalArgumentException("Nhóm không hợp lệ");
+        GroupCallDTO active = groupCallService.active(userId, command.getGroupId());
+        return Response.success(request.getRequestId(),
+                active == null ? "Nhóm không có cuộc gọi đang diễn ra" : "Nhóm đang có cuộc gọi",
+                active == null ? null : JsonUtils.toJson(withGroupPorts(active)));
+    }
+
+    private Response<String> handleGroupCallHistory(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        requireGroupProtocol(sourceConnection);
+        requireData(request);
+        GroupCallCommandDTO command = JsonUtils.fromJson(request.getData(), GroupCallCommandDTO.class);
+        if (command == null) throw new IllegalArgumentException("Nhóm không hợp lệ");
+        return Response.success(request.getRequestId(), "Lấy lịch sử cuộc gọi nhóm thành công",
+                JsonUtils.toJson(groupCallService.history(userId, command.getGroupId(), command.getLimit())));
+    }
+
+    private GroupCallDTO withGroupPorts(GroupCallDTO call) {
+        if (call == null) return null;
+        call.setAudioPort(audioRelayServer.getSnapshot().port());
+        call.setVideoPort(videoRelayServer == null || !call.isVideo() ? 0 : videoRelayServer.getSnapshot().port());
+        return call;
+    }
+
+
+    private void publishGroupCallUpdate(GroupCallService.Update update) {
+        if (update == null || update.call() == null) return;
+        GroupCallDTO call = update.call();
+        call.setMediaToken(0);
+        Set<Long> recipients = new HashSet<>();
+        try {
+            recipients.addAll(groupChatService.activeMemberIds(call.getGroupId()));
+        } catch (SQLException exception) {
+            recipients.addAll(GroupCallService.participantIds(call));
+            System.err.println("Không đọc được thành viên nhóm khi gửi cập nhật cuộc gọi: " + exception.getMessage());
+        }
+        recipients.addAll(update.extraRecipients());
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.GROUP_CALL_UPDATED, JsonUtils.toJson(call));
+        connectionManager.sendToUsers(recipients, event);
+    }
+
+    public GroupCallService getGroupCallService() {
+        return groupCallService;
+    }
+
+    public GroupMediaRouter getGroupMediaRouter() {
+        return groupMediaRouter;
+    }
+
+
+    public List<GroupCallDTO> getActiveGroupCalls() {
+        return groupCallService.activeCalls();
+    }
+
+    public GroupCallDTO endGroupCallByAdmin(String callId) {
+        GroupCallService.Update update = groupCallService.endByAdmin(callId);
+        publishGroupCallUpdate(update);
+        System.out.println("[ADMIN] Đã kết thúc cuộc gọi nhóm " + callId);
+        return update == null ? null : update.call();
+    }
+
+    public GroupChatService getGroupChatService() {
+        return groupChatService;
     }
 
     private Response<String> authenticateResponse(Response<String> response, ClientHandler connection) {

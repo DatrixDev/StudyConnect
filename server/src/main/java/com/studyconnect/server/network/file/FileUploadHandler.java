@@ -56,8 +56,15 @@ public class FileUploadHandler implements Runnable {
     private final Settings settings;
     private final Path uploadDirectory;
     private final FileTransferServer.Transfer transfer;
+    private final DocumentTransferHandler.Context documents;
 
     public FileUploadHandler(Socket socket, Settings settings, FileTransferServer.Transfer transfer) {
+        this(socket, settings, transfer, null);
+    }
+
+    public FileUploadHandler(Socket socket, Settings settings, FileTransferServer.Transfer transfer,
+                             DocumentTransferHandler.Context documents) {
+        this.documents = documents;
         this.socket = socket;
         this.authService = new AuthService();
         this.attachmentDAO =
@@ -97,6 +104,13 @@ public class FileUploadHandler implements Runnable {
                     AiFileUploadHandler aiFileUploadHandler = new AiFileUploadHandler();
                     aiFileUploadHandler.handleUpload(input,output);
                     transfer.close();
+                    return;
+                }
+
+                if (DocumentTransferHandler.handles(operation)) {
+
+                    if (documents == null) throw new IllegalArgumentException("File Server chưa bật thư viện tài liệu");
+                    new DocumentTransferHandler(documents, transfer).handle(operation, input, output);
                     return;
                 }
 

@@ -1,11 +1,51 @@
 # Changelog
 
+## 2026-12-14 — Bố cục tiêu đề Tin nhắn
+
+- Đưa tiêu đề lên một hàng riêng; Tạo nhóm và Lịch sử cuộc gọi nằm hàng dưới, chia đều chiều rộng. Giữ nguyên xử lý nút và nghiệp vụ.
+- Build/package Common+Client thành công, 77 test đạt. Render cột hội thoại rộng 340px ở mức scale 100% và 150% xác nhận tiêu đề/nút không chồng nhau; không thay output IDE đang chạy.
+
+## 2026-12-14 — Tích hợp G1–G4 vào dự án chính
+
+- Hợp nhất 118 thay đổi từ `Đạt Lỏ/StudyConnect`, nền bàn giao `07d66ae`, vào mã chính `b5a7827`; 9 file xung đột được xử lý sau khi đối chiếu từng đoạn. Thêm chat nhóm, gọi nhóm, nhóm học tập, thư viện tài liệu và kiểm thử tương ứng.
+- Giữ nguyên CI/CD, profile `deploy-dist`, `--auto-start`/shutdown hook, địa chỉ VPS, cấu hình DB, camera và mã AI. README chính được giữ trống theo thay đổi có sẵn; hướng dẫn mới nằm ở `docs/GROUP_FEATURES_GUIDE.md`.
+- Build/package cả ba module thành công: Client 77 đạt; Server 108 test, 99 đạt, 9 bỏ qua vì cần MySQL/E2E; không lỗi. Profile đóng gói deploy và tạo bundle Server/Common cũng thành công, chưa deploy.
+- V6–V9 chỉ tích hợp file SQL, chưa áp dụng. Chưa nghiệm thu DB thật, ba GUI Client, thiết bị/LAN/VPS. Chưa commit/push; thư mục bàn giao giữ nguyên và không đưa vào Git.
+
 ## 2026-12-12 — CI/CD Server cho VPS XFCE
 
 - Thêm workflow build/test Common+Server khi đổi source/infra; push main mới deploy, PR chỉ kiểm thử. Runtime distribution gồm Server và dependencies, loại database.properties khỏi JAR.
 - Triển khai qua SSH host key đã xác minh; release/symlink, flock, kiểm tra phiên XFCE trước stop, health theo PID/TCP PING/UDP listener/JDBC chỉ đọc, giữ yêu cầu AI HTTP nếu bản trước có; rollback code khi lỗi. Không tự chạy migration hay đụng config/uploads/volumes.
 - Thêm `--auto-start` dùng luồng Khởi động hiện có và shutdown hook đóng dịch vụ khi systemd gửi SIGTERM. Không thay logic nghiệp vụ/AI.
 - Hướng dẫn VPS một lần tại docs/CICD_SETUP.md. Cục bộ: 12 test deployment safety đạt, Bash syntax đạt; build/profile runtime thành công, 47 test Server đạt, 7 test MySQL/E2E bỏ qua. Chưa SSH, chạy workflow, deploy, commit hoặc push.
+
+## 2026-12-13 — G5: Hồi quy và bàn giao G1–G4
+
+- Hồi quy cuối: `mvn -B -Pisolated-build clean package "-Dstudyconnect.test.gui=true"` → **BUILD SUCCESS**. Client **77 test**, 0 lỗi/bỏ qua. Server **108 test**: 99 đạt, **9 bỏ qua vì cần MySQL/E2E** (DatabaseReadOnly 3, MilestoneReadOnly 2, GroupFeaturesReadOnly 2, CommittedUpload 1, MySqlWorkflow 1). `ServerMenuSmokeTest` chạy thật (2/2). Fat JAR Client chứa 101 class `webcam-capture` thật. Log `.integration-backups/g-logs/g5-regression.log`.
+- Trang **Cài đặt Server** thêm ba ô: số người tối đa mỗi cuộc gọi nhóm, thư mục và dung lượng tối đa của thư viện tài liệu. Ô cũ đổi nhãn thành "Tệp đính kèm bài viết tối đa (MB)" cho rõ.
+- README/HANDOVER/IMPLEMENTATION_PROGRESS: migration V6–V9 chờ xác nhận, giới hạn gọi nhóm, định dạng tài liệu, lệnh đã chạy và phần chưa chạy, checklist nghiệm thu, hướng dẫn cập nhật VPS không mất DB/server-data/cấu hình AI. Không commit/push.
+
+## 2026-12-13 — G4: Thư viện tài liệu và tích hợp quản trị
+
+- Client: mục **Tài liệu** và tab **Tài liệu** trong nhóm học tập. Có tìm/lọc (môn, loại, phạm vi), phân trang, tải lên (tiêu đề, mô tả, môn, công khai hoặc nhóm), tải về có tiến độ và Hủy, xem trước, sửa, xóa mềm, báo cáo. Có trạng thái trống/đang tải/lỗi/Server chưa hỗ trợ.
+- Server: action `DOCUMENT_SEARCH/GET/UPDATE/DELETE/REPORT`; File Server thêm `UPLOAD_DOCUMENT`, `DOWNLOAD_DOCUMENT`, `PREVIEW_DOCUMENT`, kiểm token, quyền, tên, định dạng và dung lượng trước khi nhận byte, rồi kiểm chữ ký nội dung sau khi nhận; sự kiện `DOCUMENT_UPDATED` không kèm nội dung. Quyền nhóm đọc trực tiếp danh sách thành viên chat nhóm; đoán ID nhận "không tìm thấy". Tệp đã được DB tham chiếu không bị xóa khi lỗi gửi phản hồi. Không đụng Nexora AI.
+- Quản trị trong 9 menu cũ: Người dùng → Nhóm & vai trò; Nội dung → Nhóm học tập, Thảo luận nhóm (chỉ metadata), Tài liệu (Ẩn/Hiện lại/Xóa mềm), Báo cáo tài liệu; Giao tiếp → Nhóm chat (không nội dung tin nhắn), Gọi nhóm (đang diễn ra, người tham gia, lịch sử, kết thúc); Tệp → Thư viện tài liệu, tên phiên truyền mới. Mọi thao tác ghi nhật ký ADMIN.
+- Migration **V9** `V9__document_library.sql` (`documents`, `document_reports`) — **chưa chạy, chờ xác nhận**; cần V6, V8. Cấu hình mới `storage.library.dir`, `storage.max.library.mb` (mặc định 25).
+
+## 2026-12-12 — G3: Nhóm học tập
+
+- Mục **Nhóm học tập**: tìm/lọc, tạo/sửa (môn/lớp/chủ đề, công khai/riêng tư, tự do/duyệt/chỉ mời), thảo luận một cấp, thành viên và vai trò, yêu cầu/lời mời, mở trò chuyện nhóm ở mục Tin nhắn. Liên kết đúng một nhóm chat, không có danh sách thành viên thứ hai; nội dung riêng tư không vào Bảng tin/tìm kiếm.
+- Migration **V8** `V8__study_groups.sql` — **chưa chạy, chờ xác nhận**; cần V6.
+
+## 2026-12-12 — G2: Gọi thoại/video nhóm
+
+- Mời, nhận/từ chối, tham gia cuộc đang diễn ra, mic/camera, rời/kết thúc theo quyền, lịch sử. Tối đa **6 người** (cấu hình 3–8). Dùng lại relay UDP 50000/50001 với gói `0xA7`, mã xác thực media riêng từng người kèm kiểm IP, không phát lại tiếng của chính mình, video gắn đúng người gửi. Giữ cuộc gọi 1–1 và quy ước hướng camera; không thêm nút lật.
+- Migration **V7** `V7__group_calls.sql` — **chưa chạy, chờ xác nhận**.
+
+## 2026-12-12 — G1: Chat nhóm trong mục Tin nhắn
+
+- Giao thức v2 (`CLIENT_HELLO`) tương thích Client/Server cũ; tạo/đổi tên nhóm, vai trò, thêm/xóa, rời, chuyển quyền chủ nhóm; lịch sử phân trang theo thời điểm tham gia; đã nhận/đã xem từng người; gửi lại không trùng theo (người gửi, `clientMessageId`, nhóm); đồng bộ sau kết nối lại. Người ngoài/người bị xóa không đọc, gửi hay nhận sự kiện.
+- Migration **V6** `V6__group_conversations.sql` — **chưa chạy, chờ xác nhận**.
 
 ## 2026-12-12 — Hướng ảnh camera gửi đi
 

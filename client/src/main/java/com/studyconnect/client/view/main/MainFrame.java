@@ -73,6 +73,10 @@ public class MainFrame extends JFrame {
 
     private final JPanel onlineUsersPanel = new JPanel();
     private final JPanel messagesHost = new JPanel(new BorderLayout());
+    private final JPanel studyGroupsHost = new JPanel(new BorderLayout());
+    private Runnable studyGroupsPageListener;
+    private final JPanel documentsHost = new JPanel(new BorderLayout());
+    private Runnable documentsPageListener;
     private SidebarMenuButton messagesMenuButton;
     private Runnable messagesPageListener;
 
@@ -185,16 +189,20 @@ public class MainFrame extends JFrame {
                 MainTheme.IconType.CHAT
         ), BorderLayout.CENTER);
         contentDeck.add(messagesHost, "messages");
-        contentDeck.add(createPlaceholder(
+        studyGroupsHost.setOpaque(false);
+        studyGroupsHost.add(createPlaceholder(
                 "Nhóm học tập",
-                "Chức năng nhóm học tập chưa được máy chủ StudyConnect hỗ trợ.",
+                "Đang khởi tạo chức năng nhóm học tập...",
                 MainTheme.IconType.GROUP
-        ), "groups");
-        contentDeck.add(createPlaceholder(
+        ), BorderLayout.CENTER);
+        contentDeck.add(studyGroupsHost, "groups");
+        documentsHost.setOpaque(false);
+        documentsHost.add(createPlaceholder(
                 "Tài liệu",
-                "Kho tài liệu chưa được máy chủ hỗ trợ. Tệp đính kèm trong bài viết vẫn tải được từ Bảng tin.",
+                "Đang khởi tạo thư viện tài liệu...",
                 MainTheme.IconType.DOCUMENT
-        ), "documents");
+        ), BorderLayout.CENTER);
+        contentDeck.add(documentsHost, "documents");
         nexoraPanel = new AiAsianPanel();
         contentDeck.add(nexoraPanel, "ai-asian");
         contentDeck.add(profilePanel, "profile");
@@ -550,6 +558,12 @@ public class MainFrame extends JFrame {
             showCard(card);
             if ("messages".equals(card) && messagesPageListener != null) {
                 messagesPageListener.run();
+            }
+            if ("groups".equals(card) && studyGroupsPageListener != null) {
+                studyGroupsPageListener.run();
+            }
+            if ("documents".equals(card) && documentsPageListener != null) {
+                documentsPageListener.run();
             }
         });
         menuButtons.add(button);
@@ -1256,6 +1270,42 @@ public class MainFrame extends JFrame {
 
     public void setMessagesPageListener(Runnable listener) {
         this.messagesPageListener = listener;
+    }
+
+
+    public void showMessagesPage() {
+        runOnEdt(() -> {
+            showCard("messages");
+            if (messagesPageListener != null) messagesPageListener.run();
+        });
+    }
+
+    public void setStudyGroupsPanel(JComponent panel) {
+        if (panel == null) throw new IllegalArgumentException("Panel nhóm học tập không được null");
+        runOnEdt(() -> {
+            studyGroupsHost.removeAll();
+            studyGroupsHost.add(panel, BorderLayout.CENTER);
+            studyGroupsHost.revalidate();
+            studyGroupsHost.repaint();
+        });
+    }
+
+    public void setStudyGroupsPageListener(Runnable listener) {
+        this.studyGroupsPageListener = listener;
+    }
+
+    public void setDocumentsPanel(JComponent panel) {
+        if (panel == null) throw new IllegalArgumentException("Panel tài liệu không được null");
+        runOnEdt(() -> {
+            documentsHost.removeAll();
+            documentsHost.add(panel, BorderLayout.CENTER);
+            documentsHost.revalidate();
+            documentsHost.repaint();
+        });
+    }
+
+    public void setDocumentsPageListener(Runnable listener) {
+        this.documentsPageListener = listener;
     }
 
     public void setMessageUnreadCount(int count) {

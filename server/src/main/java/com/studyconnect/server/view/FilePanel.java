@@ -1,6 +1,8 @@
 package com.studyconnect.server.view;
 
 import com.studyconnect.server.model.dto.AdminFileDTO;
+import com.studyconnect.common.util.DocumentFormats;
+import com.studyconnect.server.model.dao.DocumentDAO;
 import com.studyconnect.server.network.file.FileTransferServer;
 
 import javax.swing.*;
@@ -17,6 +19,17 @@ public class FilePanel extends JPanel {
                     ContentPanel.statusText(row.file().postStatus()), fileStatusText(row.file().status()),
                     row.onDisk() ? "Có" : "Thiếu", ServerTheme.formatTime(row.file().createdAt())},
             row -> row.file().originalName() + " " + row.file().uploaderName() + " " + row.file().mimeType(),
+            "Tìm tên tệp, người tải lên...");
+    private final DataTablePanel<LibraryRow> library = new DataTablePanel<>(
+            new String[]{"ID", "Tên tệp", "Loại", "MIME", "Dung lượng", "Người tải lên", "Chia sẻ", "Trạng thái",
+                    "Trên đĩa", "Tên lưu trữ", "Tạo lúc"},
+            row -> new Object[]{row.document().id(), row.document().originalName(),
+                    DocumentFormats.kindLabel(row.document().fileKind()), row.document().mimeType(),
+                    ServerTheme.formatBytes(row.document().sizeBytes()), row.document().uploaderName(),
+                    ContentPanel.shareText(row.document()), ContentPanel.documentStatusText(row.document().status()),
+                    row.onDisk() ? "Có" : "Thiếu", row.document().storedName(),
+                    ServerTheme.formatTime(row.document().createdAt())},
+            row -> row.document().originalName() + " " + row.document().uploaderName() + " " + row.document().title(),
             "Tìm tên tệp, người tải lên...");
     private final DataTablePanel<FileTransferServer.TransferSnapshot> transfers = new DataTablePanel<>(
             new String[]{"Phiên", "Thao tác", "User ID", "Tệp", "Kích thước", "Tiến độ", "Trạng thái", "Lỗi",
@@ -48,9 +61,12 @@ public class FilePanel extends JPanel {
         }
         files.setColumnWidths(60, 240, 80, 90, 140, 80, 100, 100, 70, 150);
         files.setEmptyText("Chưa có tệp đính kèm nào.");
+        library.addFilter("Mọi vị trí", "Thiếu trên đĩa", row -> !row.onDisk());
+        library.setEmptyText("Chưa có tệp thư viện (hoặc chưa áp dụng migration V9).");
         transfers.setEmptyText("Chưa có phiên truyền tải nào trong lần chạy File Server hiện tại.");
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Danh sách tệp", files);
+        tabs.addTab("Thư viện tài liệu", library);
         tabs.addTab("Phiên truyền tải", transfers);
         add(tabs, BorderLayout.CENTER);
     }
@@ -77,6 +93,9 @@ public class FilePanel extends JPanel {
             case "UPLOAD_AVATAR" -> "Tải lên ảnh đại diện";
             case "DOWNLOAD_AVATAR" -> "Tải ảnh đại diện";
             case "UPLOAD_AI_ATTACHMENT" -> "Tải lên tài liệu AI";
+            case "UPLOAD_DOCUMENT" -> "Tải lên thư viện";
+            case "DOWNLOAD_DOCUMENT" -> "Tải xuống thư viện";
+            case "PREVIEW_DOCUMENT" -> "Xem trước tài liệu";
             default -> operation;
         };
     }
@@ -93,9 +112,14 @@ public class FilePanel extends JPanel {
     }
 
     public DataTablePanel<FileRow> files() { return files; }
+    public DataTablePanel<LibraryRow> library() { return library; }
     public DataTablePanel<FileTransferServer.TransferSnapshot> transfers() { return transfers; }
 
 
     public record FileRow(AdminFileDTO file, boolean onDisk) {
+    }
+
+
+    public record LibraryRow(DocumentDAO.AdminDocumentRow document, boolean onDisk) {
     }
 }

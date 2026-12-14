@@ -7,6 +7,10 @@ import com.studyconnect.server.event.ServerEventListener;
 import com.studyconnect.server.model.dao.AiMonitorDAO;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
+import com.studyconnect.server.model.dao.DocumentDAO;
+import com.studyconnect.server.model.dao.GroupCallHistoryDAO;
+import com.studyconnect.server.model.dao.GroupChatDAO;
+import com.studyconnect.server.model.dao.StudyGroupDAO;
 import com.studyconnect.server.model.dao.FollowDAO;
 import com.studyconnect.server.model.dao.MessageDAO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
@@ -30,6 +34,9 @@ import com.studyconnect.server.network.tcp.TCPServer;
 import com.studyconnect.server.network.udp.UDPServer;
 import com.studyconnect.server.service.AuthService;
 import com.studyconnect.server.service.CommentService;
+import com.studyconnect.server.service.DocumentService;
+import com.studyconnect.common.dto.GroupCallDTO;
+import com.studyconnect.server.network.udp.GroupMediaRouter;
 import com.studyconnect.server.service.PostService;
 import com.studyconnect.server.util.ServerConfig;
 import com.studyconnect.server.util.ServerLog;
@@ -83,6 +90,10 @@ public class ServerController implements ServerEventListener {
     private final PostAttachmentDAO attachmentDAO = new PostAttachmentDAO();
     private final CallHistoryDAO callHistoryDAO = new CallHistoryDAO();
     private final AiMonitorDAO aiMonitorDAO = new AiMonitorDAO();
+    private final GroupChatDAO groupChatDAO = new GroupChatDAO();
+    private final StudyGroupDAO studyGroupDAO = new StudyGroupDAO(groupChatDAO);
+    private final DocumentDAO documentDAO = new DocumentDAO();
+    private final GroupCallHistoryDAO groupCallHistoryDAO = new GroupCallHistoryDAO();
     private final AuthService authService = new AuthService();
     private final PostService postService = new PostService();
     private final CommentService commentService = new CommentService();
@@ -168,6 +179,7 @@ public class ServerController implements ServerEventListener {
             case ServerFrame.USERS_PAGE -> {
                 refreshUsers();
                 refreshFollows();
+                refreshMemberships();
             }
             case ServerFrame.CONTENT_PAGE -> refreshContent();
             case ServerFrame.COMMUNICATION_PAGE -> refreshCommunication();
@@ -205,6 +217,7 @@ public class ServerController implements ServerEventListener {
 
     private void initializeActions() {
         view.getFollowPanel().addAction("Làm mới", false, false, ignored -> refreshFollows());
+        view.getMembershipPanel().addAction("Làm mới", false, false, ignored -> refreshMemberships());
 
         DataTablePanel<AdminPostDTO> posts = view.getContentPanel().posts();
         posts.addAction("Làm mới", false, false, ignored -> refreshContent());
@@ -223,15 +236,43 @@ public class ServerController implements ServerEventListener {
         comments.addAction("Xóa", true, true, comment -> moderateComment(comment, "DELETED"));
 
         view.getContentPanel().likes().addAction("Làm mới", false, false, ignored -> refreshContent());
+        view.getContentPanel().studyGroups().addAction("Làm mới", false, false, ignored -> refreshContent());
+        view.getContentPanel().studyPosts().addAction("Làm mới", false, false, ignored -> refreshContent());
+        DataTablePanel<DocumentDAO.AdminDocumentRow> documents = view.getContentPanel().documents();
+        documents.addAction("Làm mới", false, false, ignored -> refreshContent());
+        documents.addAction("Chi tiết", false, true, this::showDocumentDetail);
+        documents.setDoubleClickAction(this::showDocumentDetail);
+        documents.addAction("Ẩn tài liệu", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "HIDDEN"));
+        documents.addAction("Hiện lại", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "ACTIVE"));
+        documents.addAction("Xóa (mềm)", true, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "DELETED"));
+        DataTablePanel<DocumentDAO.AdminReportRow> reports = view.getContentPanel().reports();
+        reports.addAction("Làm mới", false, false, ignored -> refreshContent());
+        reports.addAction("Chi tiết", false, true, this::showReportDetail);
+        reports.setDoubleClickAction(this::showReportDetail);
+        reports.addAction("Ẩn tài liệu bị báo cáo", false, true,
+                report -> moderateDocument(report.documentId(), report.documentTitle(), report.documentStatus(), "HIDDEN"));
+        reports.addAction("Đánh dấu đã xử lý", false, true, report -> closeReport(report, false));
+        reports.addAction("Bỏ qua báo cáo", false, true, report -> closeReport(report, true));
 
         view.getCommunicationPanel().messages().addAction("Làm mới", false, false,
                 ignored -> refreshMessages());
         initializeCallActions(view.getCommunicationPanel().audioCalls(), "AUDIO");
         initializeCallActions(view.getCommunicationPanel().videoCalls(), "VIDEO");
+        view.getCommunicationPanel().groups().addAction("Làm mới", false, false, ignored -> refreshCommunication());
+        var groupCalls = view.getCommunicationPanel().groupCalls();
+        groupCalls.active().addAction("Chi tiết", false, true, call -> ServerTheme.showDetail(view,
+                "Cuộc gọi nhóm", com.studyconnect.server.view.GroupCallMonitorPanel.detailText(call)));
+        groupCalls.active().addAction("Kết thúc cuộc gọi nhóm", true, true, this::endGroupCall);
+        groupCalls.history().addAction("Làm mới", false, false, ignored -> refreshGroupCallHistory());
+        groupCalls.history().addAction("Chi tiết", false, true, call -> ServerTheme.showDetail(view,
+                "Cuộc gọi nhóm", com.studyconnect.server.view.GroupCallMonitorPanel.detailText(call)));
 
         view.getFilePanel().files().addAction("Làm mới", false, false, ignored -> refreshFiles());
         view.getFilePanel().files().addAction("Chi tiết", false, true, this::showFileDetail);
         view.getFilePanel().files().setDoubleClickAction(this::showFileDetail);
+        view.getFilePanel().library().addAction("Làm mới", false, false, ignored -> refreshFiles());
+        view.getFilePanel().library().addAction("Chi tiết", false, true, row -> showDocumentDetail(row.document()));
+        view.getFilePanel().library().setDoubleClickAction(row -> showDocumentDetail(row.document()));
 
         view.getAiPanel().requests().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().documents().addAction("Làm mới", false, false, ignored -> refreshAi());
@@ -257,13 +298,13 @@ public class ServerController implements ServerEventListener {
     }
 
 
-    /** Deployment uses the same lifecycle as the dashboard Start button. */
+    
     public void startServices() {
         if (SwingUtilities.isEventDispatchThread()) startServer();
         else SwingUtilities.invokeLater(this::startServer);
     }
 
-    /** systemd sends SIGTERM; close existing services without waiting on Swing's EDT. */
+    
     public void stopServicesForShutdown() {
         TCPServer tcp = server;
         FileTransferServer files = fileTransferServer;
@@ -309,8 +350,21 @@ public class ServerController implements ServerEventListener {
                     ServerLog.getInstance().error(ServerLog.Category.ERROR,
                             "Không thể cập nhật lịch sử cuộc gọi dang dở: " + DatabaseConnection.rootMessage(exception));
                 }
+                try {
+                    int closedGroupCalls = new com.studyconnect.server.model.dao.GroupCallHistoryDAO().closeUnfinishedCalls();
+                    if (closedGroupCalls > 0) serverLog("Đã đóng " + closedGroupCalls + " cuộc gọi nhóm dang dở từ lần chạy trước");
+                } catch (SQLException exception) {
+
+                    ServerLog.getInstance().error(ServerLog.Category.ERROR,
+                            "Không thể cập nhật lịch sử cuộc gọi nhóm (đã áp dụng migration V7 chưa?): "
+                                    + DatabaseConnection.rootMessage(exception));
+                }
                 TCPServer tcpServer = new TCPServer(config, ServerController.this);
                 FileTransferServer fileServer = new FileTransferServer(config);
+
+                fileServer.setDocumentListener(change -> {
+                    if (tcpServer.isRunning()) tcpServer.getRequestRouter().publishDocumentChange(change);
+                });
                 server = tcpServer;
                 fileTransferServer = fileServer;
                 startedAt = System.currentTimeMillis();
@@ -628,6 +682,92 @@ public class ServerController implements ServerEventListener {
         load("posts", view.getContentPanel().posts(), postDAO::findAllForAdmin);
         load("comments", view.getContentPanel().comments(), () -> commentDAO.findAllForAdmin(LIST_LIMIT));
         load("likes", view.getContentPanel().likes(), () -> postDAO.findLikesForAdmin(LIST_LIMIT));
+        load("study-groups", view.getContentPanel().studyGroups(), () -> studyGroupDAO.findForAdmin(LIST_LIMIT));
+        load("study-posts", view.getContentPanel().studyPosts(), () -> studyGroupDAO.findPostsForAdmin(LIST_LIMIT));
+        load("documents", view.getContentPanel().documents(), () -> documentDAO.findForAdmin(LIST_LIMIT));
+        load("document-reports", view.getContentPanel().reports(), () -> documentDAO.findReportsForAdmin(LIST_LIMIT));
+    }
+
+    private void refreshMemberships() {
+        load("memberships", view.getMembershipPanel(), () -> groupChatDAO.findMembershipsForAdmin(LIST_LIMIT));
+    }
+
+    private void showDocumentDetail(DocumentDAO.AdminDocumentRow doc) {
+        ServerTheme.showDetail(view, "Tài liệu #" + doc.id(),
+                "Tiêu đề: " + doc.title()
+                        + "\nMôn học: " + valueOr(doc.subject(), "--")
+                        + "\nTệp: " + doc.originalName() + " (" + doc.mimeType() + ", "
+                        + ServerTheme.formatBytes(doc.sizeBytes()) + ")"
+                        + "\nTên lưu trữ: " + doc.storedName()
+                        + "\nNgười tải lên: " + doc.uploaderName() + " (#" + doc.uploaderId() + ")"
+                        + "\nChia sẻ: " + com.studyconnect.server.view.ContentPanel.shareText(doc)
+                        + "\nTrạng thái: " + com.studyconnect.server.view.ContentPanel.documentStatusText(doc.status())
+                        + "\nLượt tải: " + doc.downloadCount() + "  •  Báo cáo đang mở: " + doc.openReports()
+                        + "\nTạo lúc: " + ServerTheme.formatTime(doc.createdAt())
+                        + "\nSửa lúc: " + ServerTheme.formatTime(doc.updatedAt()));
+    }
+
+    private void showReportDetail(DocumentDAO.AdminReportRow report) {
+        ServerTheme.showDetail(view, "Báo cáo #" + report.id(),
+                "Tài liệu: #" + report.documentId() + " " + report.documentTitle()
+                        + " (" + com.studyconnect.server.view.ContentPanel.documentStatusText(report.documentStatus()) + ")"
+                        + "\nNgười báo cáo: " + report.reporterName() + " (#" + report.reporterId() + ")"
+                        + "\nLý do: " + com.studyconnect.common.dto.DocumentCommandDTO.reasonLabel(report.reason())
+                        + "\nTrạng thái: " + com.studyconnect.server.view.ContentPanel.reportStatusText(report.status())
+                        + "\nGửi lúc: " + ServerTheme.formatTime(report.createdAt())
+                        + "\nĐóng lúc: " + ServerTheme.formatTime(report.resolvedAt())
+                        + "\nGhi chú xử lý: " + valueOr(report.resolutionNote(), "--")
+                        + "\n\nMô tả của người báo cáo:\n" + valueOr(report.detail(), "(không có)"));
+    }
+
+    
+    private DocumentService offlineDocumentService() {
+        return new DocumentService(documentDAO, studyGroupDAO,
+                ServerConfig.current().getMaxLibraryMb() * 1024L * 1024L);
+    }
+
+    private void moderateDocument(long documentId, String title, String currentStatus, String status) {
+        if (status.equals(currentStatus)) {
+            view.showInfo("Tài liệu đã ở trạng thái này.");
+            return;
+        }
+        String action = switch (status) {
+            case "HIDDEN" -> "Ẩn";
+            case "ACTIVE" -> "Hiện lại";
+            default -> "Xóa mềm";
+        };
+        if (!view.confirm(action + " tài liệu #" + documentId + " \"" + title + "\"?"
+                + "\nTệp trên đĩa và dòng dữ liệu được giữ nguyên; có thể khôi phục."
+                + ("ACTIVE".equals(status) ? "" : "\nCác báo cáo đang mở của tài liệu sẽ được đánh dấu đã xử lý."))) {
+            return;
+        }
+        TCPServer current = server;
+        runAdmin("Không thể cập nhật tài liệu", () -> {
+            if (current != null && current.isRunning()) {
+                current.getRequestRouter().moderateDocument(documentId, status, null);
+                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
+            } else {
+                offlineDocumentService().moderate(documentId, status, null);
+                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status
+                        + " (Server đang dừng, không gửi thông báo tới Client)");
+            }
+        }, this::refreshContent);
+    }
+
+    private void closeReport(DocumentDAO.AdminReportRow report, boolean dismissed) {
+        if (!"OPEN".equals(report.status())) {
+            view.showInfo("Báo cáo này đã được xử lý.");
+            return;
+        }
+        String note = JOptionPane.showInputDialog(view, (dismissed ? "Bỏ qua" : "Đánh dấu đã xử lý")
+                + " báo cáo #" + report.id() + ". Ghi chú (không bắt buộc):", "Báo cáo tài liệu",
+                JOptionPane.QUESTION_MESSAGE);
+        if (note == null) return;
+        runAdmin("Không thể cập nhật báo cáo", () -> {
+            offlineDocumentService().closeReport(report.id(), dismissed, note);
+            adminLog("Báo cáo tài liệu #" + report.id() + " (tài liệu #" + report.documentId() + "): "
+                    + (dismissed ? "DISMISSED" : "RESOLVED"));
+        }, this::refreshContent);
     }
 
     private void showPostDetail(AdminPostDTO post) {
@@ -700,6 +840,8 @@ public class ServerController implements ServerEventListener {
 
     private void refreshCommunication() {
         refreshMessages();
+        load("chat-groups", view.getCommunicationPanel().groups(), () -> groupChatDAO.findGroupsForAdmin(LIST_LIMIT));
+        refreshGroupCallHistory();
         refreshActiveCalls();
         refreshCallHistory(view.getCommunicationPanel().audioCalls(), "AUDIO");
         refreshCallHistory(view.getCommunicationPanel().videoCalls(), "VIDEO");
@@ -729,6 +871,37 @@ public class ServerController implements ServerEventListener {
         videoPanel.active().setItems(video);
         audioPanel.setRelayStatus(relayText("UDP Audio Relay", current == null ? null : current.getUdpSnapshot()));
         videoPanel.setRelayStatus(relayText("UDP Video Relay", current == null ? null : current.getVideoSnapshot()));
+        var groupPanel = view.getCommunicationPanel().groupCalls();
+        if (current == null) {
+            groupPanel.active().setItems(List.of());
+            groupPanel.setRelayStatus("Cuộc gọi nhóm: Server chưa chạy.");
+        } else {
+            groupPanel.active().setItems(current.getRequestRouter().getActiveGroupCalls());
+            GroupMediaRouter media = current.getRequestRouter().getGroupMediaRouter();
+            groupPanel.setRelayStatus("Gọi nhóm dùng chung relay UDP " + ServerConfig.current().getAudioUdpPort()
+                    + " (thoại) / " + ServerConfig.current().getVideoUdpPort() + " (video)  •  Tối đa "
+                    + current.getRequestRouter().getGroupCallService().getMaxParticipants() + " người/cuộc gọi"
+                    + "  •  Đang gọi: " + media.activeCalls() + " cuộc, " + media.activeParticipants() + " người"
+                    + "  •  Gói chuyển tiếp/loại bỏ: " + media.forwardedPackets() + " / " + media.droppedPackets());
+        }
+    }
+
+    private void refreshGroupCallHistory() {
+        load("group-calls", view.getCommunicationPanel().groupCalls().history(),
+                () -> groupCallHistoryDAO.findRecentForAdmin(CALL_HISTORY_LIMIT));
+    }
+
+    private void endGroupCall(GroupCallDTO call) {
+        TCPServer current = server;
+        if (current == null) return;
+        if (!view.confirm("Kết thúc cuộc gọi nhóm " + call.getCallId() + " của nhóm \"" + call.getGroupName()
+                + "\" cho mọi người tham gia?")) {
+            return;
+        }
+        runAdmin("Không thể kết thúc cuộc gọi nhóm", () -> {
+            current.getRequestRouter().endGroupCallByAdmin(call.getCallId());
+            adminLog("Kết thúc cuộc gọi nhóm " + call.getCallId() + " (nhóm #" + call.getGroupId() + ")");
+        }, this::refreshCommunication);
     }
 
     private String relayText(String name, UDPServer.Snapshot snapshot) {
@@ -758,6 +931,20 @@ public class ServerController implements ServerEventListener {
             List<FilePanel.FileRow> rows = new ArrayList<>();
             for (AdminFileDTO file : attachmentDAO.findAllForAdmin()) {
                 rows.add(new FilePanel.FileRow(file, existsOnDisk(file.storagePath(), uploadDirectory)));
+            }
+            return rows;
+        });
+        load("library-files", view.getFilePanel().library(), () -> {
+            Path libraryDirectory = Paths.get(ServerConfig.current().getLibraryDirectory()).toAbsolutePath().normalize();
+            List<FilePanel.LibraryRow> rows = new ArrayList<>();
+            for (DocumentDAO.AdminDocumentRow document : documentDAO.findForAdmin(LIST_LIMIT)) {
+                boolean onDisk;
+                try {
+                    onDisk = Files.isRegularFile(libraryDirectory.resolve(document.storedName()).normalize());
+                } catch (InvalidPathException exception) {
+                    onDisk = false;
+                }
+                rows.add(new FilePanel.LibraryRow(document, onDisk));
             }
             return rows;
         });

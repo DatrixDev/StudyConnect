@@ -46,6 +46,20 @@ public class MessageBubble extends JPanel {
             boolean mine,
             String metadataOverride
     ) {
+        this(message, mine, metadataOverride, null);
+    }
+
+    
+    public static MessageBubble forGroup(MessageDTO message, boolean mine, String statusTooltip) {
+        return new MessageBubble(message, mine, mine ? groupStatusText(message) : null, statusTooltip);
+    }
+
+    private MessageBubble(
+            MessageDTO message,
+            boolean mine,
+            String metadataOverride,
+            String statusTooltip
+    ) {
         super(new BorderLayout());
 
         setOpaque(false);
@@ -121,6 +135,16 @@ public class MessageBubble extends JPanel {
         bubble.setToolTipText(tooltip);
         content.setToolTipText(tooltip);
 
+        if (!mine && message.isGroupMessage()) {
+            String sender = message.getSenderName() == null || message.getSenderName().isBlank()
+                    ? "Thành viên" : message.getSenderName();
+            JLabel senderLabel = new JLabel(sender);
+            senderLabel.setFont(MainTheme.font(Font.BOLD, 11));
+            senderLabel.setForeground(MainTheme.TEAL_DARK);
+            senderLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            senderLabel.setBorder(new EmptyBorder(0, 4, 2, 0));
+            stack.add(senderLabel);
+        }
         stack.add(bubble);
         stack.add(Box.createVerticalStrut(3));
 
@@ -145,6 +169,7 @@ public class MessageBubble extends JPanel {
                         ? Component.RIGHT_ALIGNMENT
                         : Component.LEFT_ALIGNMENT
         );
+        if (statusTooltip != null && !statusTooltip.isBlank()) metadata.setToolTipText(statusTooltip);
 
         stack.add(metadata);
         unit.add(stack, BorderLayout.CENTER);
@@ -228,6 +253,28 @@ public class MessageBubble extends JPanel {
         if (!mine) return time;
         String separator = time.isBlank() ? "" : "  ·  ";
         return time + separator + statusText(message.getStatus());
+    }
+
+    
+    static String groupStatusText(MessageDTO message) {
+        String time = message.getCreatedAt() <= 0 ? "" : TIME.format(
+                Instant.ofEpochMilli(message.getCreatedAt()).atZone(ZoneId.systemDefault()));
+        String separator = time.isBlank() ? "" : "  ·  ";
+        MessageStatus status = message.getStatus();
+        if (status == MessageStatus.FAILED) return time + separator + "Không gửi được · bấm để gửi lại";
+        if (status == MessageStatus.SENDING || status == null || message.getId() <= 0) {
+            return time + separator + "Đang gửi...";
+        }
+        int recipients = message.getRecipientCount();
+        if (recipients <= 0) return time + separator + "Đã gửi";
+        if (message.getReadCount() >= recipients) return time + separator + "Tất cả đã xem";
+        if (message.getReadCount() > 0) {
+            return time + separator + "Đã xem " + message.getReadCount() + "/" + recipients;
+        }
+        if (message.getDeliveredCount() > 0) {
+            return time + separator + "Đã nhận " + message.getDeliveredCount() + "/" + recipients;
+        }
+        return time + separator + "Đã gửi";
     }
 
     private String statusText(MessageStatus status) {

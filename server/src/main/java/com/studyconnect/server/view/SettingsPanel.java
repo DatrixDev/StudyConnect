@@ -41,6 +41,7 @@ public class SettingsPanel extends JPanel {
                 {"server.file.timeout.seconds", "Timeout truyền tệp (giây)"},
                 {"server.session.timeout.minutes", "Thời hạn phiên đăng nhập (phút, áp dụng ngay)"},
                 {"server.call.ring.timeout.seconds", "Thời gian đổ chuông tối đa (giây)"},
+                {"server.group.call.max.participants", "Số người tối đa mỗi cuộc gọi nhóm (3–8, khi khởi động lại)"},
         }, null));
         sections.add(section("Database MySQL (áp dụng ngay cho kết nối mới)", new String[][]{
                 {"db.url", "JDBC URL"},
@@ -52,7 +53,9 @@ public class SettingsPanel extends JPanel {
                 {"storage.upload.dir", "Thư mục tệp bài viết"},
                 {"storage.avatar.dir", "Thư mục ảnh đại diện"},
                 {"storage.max.image.mb", "Ảnh tối đa (MB)"},
-                {"storage.max.document.mb", "Tài liệu tối đa (MB)"},
+                {"storage.max.document.mb", "Tệp đính kèm bài viết tối đa (MB)"},
+                {"storage.library.dir", "Thư mục thư viện tài liệu (khi khởi động lại)"},
+                {"storage.max.library.mb", "Tệp thư viện tài liệu tối đa (MB, 1–200, khi khởi động lại)"},
         }, null));
         sections.add(section("Nhật ký", new String[][]{
                 {"log.memory.max.entries", "Số dòng giữ trong bộ nhớ"},

@@ -14,7 +14,8 @@ import java.io.IOException;
 
 public class ClientApplication {
 
-    private static final String DEFAULT_SERVER_HOST = "161.248.4.200";
+//    private static final String DEFAULT_SERVER_HOST = "161.248.4.200";
+    private static final String DEFAULT_SERVER_HOST = "localhost";
     private static final int DEFAULT_SERVER_PORT = 2006;
 
     public static void main(String[] args) {

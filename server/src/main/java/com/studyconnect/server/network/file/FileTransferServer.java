@@ -34,6 +34,7 @@ public class FileTransferServer {
     private final int port;
     private final int timeoutMillis;
     private final FileUploadHandler.Settings settings;
+    private final DocumentTransferHandler.Context documents;
     private final ExecutorService pool;
     private final Set<Socket> connections = ConcurrentHashMap.newKeySet();
     private final Set<Transfer> activeTransfers = ConcurrentHashMap.newKeySet();
@@ -48,7 +49,8 @@ public class FileTransferServer {
     }
 
     public FileTransferServer(int port, int maximumTransfers) {
-        this(null, port, maximumTransfers, 30, FileUploadHandler.Settings.defaults());
+        this(null, port, maximumTransfers, 30, FileUploadHandler.Settings.defaults(),
+                defaultDocuments(Paths.get("server-data", "uploads", "library"), 25L * 1024 * 1024));
     }
 
 
@@ -59,11 +61,30 @@ public class FileTransferServer {
                         Paths.get(config.getAvatarDirectory()),
                         config.getMaxImageMb() * 1024L * 1024L,
                         config.getMaxDocumentMb() * 1024L * 1024L
-                ));
+                ), defaultDocuments(Paths.get(config.getLibraryDirectory()), config.getMaxLibraryMb() * 1024L * 1024L));
+    }
+
+    
+    private static DocumentTransferHandler.Context defaultDocuments(java.nio.file.Path directory, long maxBytes) {
+        return new DocumentTransferHandler.Context(directory,
+                token -> new com.studyconnect.server.service.AuthService().requireActiveUser(token),
+                () -> new com.studyconnect.server.service.DocumentService(
+                        new com.studyconnect.server.model.dao.DocumentDAO(),
+                        new com.studyconnect.server.model.dao.StudyGroupDAO(
+                                new com.studyconnect.server.model.dao.GroupChatDAO()), maxBytes));
+    }
+
+    
+    public void setDocumentListener(java.util.function.Consumer<com.studyconnect.server.service.DocumentService.Change> listener) {
+        documents.setListener(listener);
+    }
+
+    public java.nio.file.Path getLibraryDirectory() {
+        return documents.directory();
     }
 
     private FileTransferServer(InetAddress bindAddress, int port, int maximumTransfers, int timeoutSeconds,
-                               FileUploadHandler.Settings settings) {
+                               FileUploadHandler.Settings settings, DocumentTransferHandler.Context documents) {
         if (port < 0 || port > 65535 || maximumTransfers < 1 || timeoutSeconds < 1) {
             throw new IllegalArgumentException("Cấu hình File Server không hợp lệ");
         }
@@ -71,6 +92,8 @@ public class FileTransferServer {
         this.port = port;
         this.timeoutMillis = (int) TimeUnit.SECONDS.toMillis(timeoutSeconds);
         this.settings = settings;
+        this.documents = documents;
+
         this.pool = new ThreadPoolExecutor(0, maximumTransfers, 60, TimeUnit.SECONDS,
                 new SynchronousQueue<>());
     }
@@ -111,7 +134,7 @@ public class FileTransferServer {
                         pool.execute(() -> {
                             activeTransfers.add(transfer);
                             try {
-                                new FileUploadHandler(socket, settings, transfer).run();
+                                new FileUploadHandler(socket, settings, transfer, documents).run();
                             } finally {
                                 connections.remove(socket);
                                 closeSocket(socket);

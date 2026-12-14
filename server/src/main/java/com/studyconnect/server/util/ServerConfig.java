@@ -79,8 +79,10 @@ public final class ServerConfig {
         requireRange(getFileTimeoutSeconds(), 5, 600, "Timeout truyền tệp");
         requireRange(getSessionTimeoutMinutes(), 1, 43_200, "Thời hạn phiên đăng nhập");
         requireRange(getCallRingTimeoutSeconds(), 10, 300, "Timeout đổ chuông");
+        requireRange(getGroupCallMaxParticipants(), 3, 8, "Số người tối đa trong cuộc gọi nhóm");
         requireRange(getMaxImageMb(), 1, 100, "Dung lượng ảnh tối đa");
         requireRange(getMaxDocumentMb(), 1, 200, "Dung lượng tài liệu tối đa");
+        requireRange(getMaxLibraryMb(), 1, 200, "Dung lượng tệp thư viện tài liệu tối đa");
         requireRange(getDbConnectTimeoutSeconds(), 1, 120, "Timeout kết nối database");
         requireRange(getDbQueryTimeoutSeconds(), 1, 600, "Timeout truy vấn database");
         requireRange(getLogMemoryEntries(), 100, 100_000, "Số dòng log trong bộ nhớ");
@@ -90,7 +92,7 @@ public final class ServerConfig {
             throw new IllegalArgumentException("URL database phải bắt đầu bằng jdbc:mysql://");
         }
         if (getDbUsername().isBlank()) throw new IllegalArgumentException("Tài khoản database không được để trống");
-        if (getUploadDirectory().isBlank() || getAvatarDirectory().isBlank()) {
+        if (getUploadDirectory().isBlank() || getAvatarDirectory().isBlank() || getLibraryDirectory().isBlank()) {
             throw new IllegalArgumentException("Thư mục lưu trữ không được để trống");
         }
         if (getBindHost().isBlank()) throw new IllegalArgumentException("Địa chỉ bind không được để trống");
@@ -107,10 +109,15 @@ public final class ServerConfig {
     public int getFileTimeoutSeconds() { return number("server.file.timeout.seconds"); }
     public int getSessionTimeoutMinutes() { return number("server.session.timeout.minutes"); }
     public int getCallRingTimeoutSeconds() { return number("server.call.ring.timeout.seconds"); }
+
+    public int getGroupCallMaxParticipants() { return number("server.group.call.max.participants"); }
     public String getUploadDirectory() { return text("storage.upload.dir"); }
     public String getAvatarDirectory() { return text("storage.avatar.dir"); }
     public int getMaxImageMb() { return number("storage.max.image.mb"); }
     public int getMaxDocumentMb() { return number("storage.max.document.mb"); }
+
+    public String getLibraryDirectory() { return text("storage.library.dir"); }
+    public int getMaxLibraryMb() { return number("storage.max.library.mb"); }
     public String getDbUrl() { return text("db.url"); }
     public String getDbUsername() { return text("db.username"); }
     public int getDbConnectTimeoutSeconds() { return number("db.connect.timeout.seconds"); }
@@ -185,10 +192,13 @@ public final class ServerConfig {
         properties.setProperty("server.session.timeout.minutes",
                 String.valueOf(Long.getLong("studyconnect.session.timeout.minutes", 720L)));
         properties.setProperty("server.call.ring.timeout.seconds", "45");
+        properties.setProperty("server.group.call.max.participants", "6");
         properties.setProperty("storage.upload.dir", Paths.get("server-data", "uploads", "posts").toString());
         properties.setProperty("storage.avatar.dir", Paths.get("server-data", "uploads", "avatars").toString());
         properties.setProperty("storage.max.image.mb", "10");
         properties.setProperty("storage.max.document.mb", "25");
+        properties.setProperty("storage.library.dir", Paths.get("server-data", "uploads", "library").toString());
+        properties.setProperty("storage.max.library.mb", "25");
         properties.setProperty("db.connect.timeout.seconds", "5");
         properties.setProperty("db.query.timeout.seconds", "15");
         properties.setProperty("log.memory.max.entries", "5000");

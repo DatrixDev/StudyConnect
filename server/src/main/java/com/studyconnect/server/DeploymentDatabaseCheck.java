@@ -3,7 +3,7 @@ package com.studyconnect.server;
 import com.studyconnect.server.model.database.DatabaseConnection;
 import java.sql.Connection;
 
-/** Deployment probe: reads connection state only; never applies SQL or migrations. */
+
 public final class DeploymentDatabaseCheck {
     public static void main(String[] args) {
         try (Connection connection = DatabaseConnection.getConnection()) {

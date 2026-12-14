@@ -1,6 +1,8 @@
 package com.studyconnect.client.network.tcp;
 
+import com.studyconnect.common.dto.ProtocolHelloDTO;
 import com.studyconnect.common.protocol.FrameData;
+import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -8,6 +10,7 @@ import com.studyconnect.common.protocol.ServerEvent;
 import com.studyconnect.common.protocol.ServerEventType;
 import com.studyconnect.common.protocol.ServerFrameType;
 import com.studyconnect.common.protocol.StatusCode;
+import com.studyconnect.common.util.JsonUtils;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -55,9 +58,18 @@ public class TCPClient implements AutoCloseable {
     private volatile boolean closed;
     private volatile Runnable disconnectListener;
 
+    private volatile ProtocolHelloDTO serverInfo = legacyServerInfo();
+    private final int protocolVersion;
+
     public TCPClient(String serverHost, int serverPort) {
+        this(serverHost, serverPort, ProtocolInfo.CURRENT);
+    }
+
+
+    public TCPClient(String serverHost, int serverPort, int protocolVersion) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
+        this.protocolVersion = Math.max(ProtocolInfo.VERSION_LEGACY, protocolVersion);
     }
     public String getServerHost() {
         return serverHost;
@@ -106,6 +118,43 @@ public class TCPClient implements AutoCloseable {
                         + ":"
                         + serverPort
         );
+        negotiateProtocol();
+    }
+
+
+    private void negotiateProtocol() throws IOException {
+        serverInfo = legacyServerInfo();
+        if (protocolVersion <= ProtocolInfo.VERSION_LEGACY) return;
+        ProtocolHelloDTO hello = new ProtocolHelloDTO(protocolVersion, "StudyConnect Client");
+        Response<String> response;
+        try {
+            response = sendRequest(new Request<>(ActionType.CLIENT_HELLO, JsonUtils.toJson(hello)));
+        } catch (IOException | RuntimeException exception) {
+
+            dropConnection();
+            throw exception instanceof IOException io ? io : new IOException(exception.getMessage(), exception);
+        }
+        if (!response.isSuccess()) return;
+        ProtocolHelloDTO server = null;
+        try {
+            String data = response.getData();
+            if (data != null && !data.isBlank()) server = JsonUtils.fromJson(data, ProtocolHelloDTO.class);
+        } catch (RuntimeException exception) {
+            System.err.println("Không đọc được thông tin phiên bản Server: " + exception.getMessage());
+        }
+        if (server != null && server.getProtocolVersion() >= ProtocolInfo.VERSION_LEGACY) serverInfo = server;
+    }
+
+    private static ProtocolHelloDTO legacyServerInfo() {
+        return new ProtocolHelloDTO(ProtocolInfo.VERSION_LEGACY, "StudyConnect Server");
+    }
+
+    public ProtocolHelloDTO getServerInfo() {
+        return serverInfo;
+    }
+
+    public boolean supportsFeature(String feature) {
+        return serverInfo.hasFeature(feature);
     }
 
     public Response<String> sendRequest(
@@ -329,10 +378,9 @@ public class TCPClient implements AutoCloseable {
         try {
             eventType = ServerEventType.valueOf(eventName);
         } catch (IllegalArgumentException exception) {
-            throw new IOException(
-                    "Loại event không hợp lệ: " + eventName,
-                    exception
-            );
+
+            System.err.println("Bỏ qua sự kiện chưa hỗ trợ: " + eventName);
+            return;
         }
 
         ServerEvent<String> event =

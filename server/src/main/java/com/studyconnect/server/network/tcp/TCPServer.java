@@ -55,18 +55,20 @@ public class TCPServer {
     }
 
     public TCPServer(int port, int udpPort, int maximumClients, ServerEventListener eventListener) {
-        this(null, port, udpPort, udpPort == 0 ? 0 : udpPort + 1, maximumClients, 120, 45, eventListener);
+        this(null, port, udpPort, udpPort == 0 ? 0 : udpPort + 1, maximumClients, 120, 45,
+                com.studyconnect.server.service.GroupCallService.DEFAULT_MAX_PARTICIPANTS, eventListener);
     }
 
 
     public TCPServer(ServerConfig config, ServerEventListener eventListener) {
         this(config.getBindHost(), config.getTcpPort(), config.getAudioUdpPort(), config.getVideoUdpPort(),
                 config.getMaxClients(), config.getTcpIdleTimeoutSeconds(), config.getCallRingTimeoutSeconds(),
-                eventListener);
+                config.getGroupCallMaxParticipants(), eventListener);
     }
 
     private TCPServer(String bindHost, int port, int audioPort, int videoPort, int maximumClients,
-                      int idleTimeoutSeconds, int ringTimeoutSeconds, ServerEventListener eventListener) {
+                      int idleTimeoutSeconds, int ringTimeoutSeconds, int groupCallMaxParticipants,
+                      ServerEventListener eventListener) {
         if (port < 0 || port > 65535 || maximumClients < 1 || idleTimeoutSeconds < 0) {
             throw new IllegalArgumentException("Cấu hình TCP Server không hợp lệ");
         }
@@ -82,7 +84,7 @@ public class TCPServer {
         this.videoRelayServer = new VideoRelayServer(videoPort, bindAddress);
         this.callService = new CallService(connectionManager, new CallHistoryDAO(), ringTimeoutSeconds);
         this.requestRouter = new RequestRouter(connectionManager, this::notifyPostCreated, audioRelayServer,
-                videoRelayServer, callService, new RequestStatistics());
+                videoRelayServer, callService, new RequestStatistics(), groupCallMaxParticipants, ringTimeoutSeconds);
     }
 
 
@@ -201,6 +203,7 @@ public class TCPServer {
         running = false;
         sessionCleaner.shutdownNow();
         callService.close();
+        requestRouter.getGroupCallService().close();
         audioRelayServer.close();
         videoRelayServer.close();
         closeServerSocket();

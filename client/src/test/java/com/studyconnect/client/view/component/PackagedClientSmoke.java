@@ -39,6 +39,7 @@ public final class PackagedClientSmoke {
                     paint(new MessageBubble(message, false), graphics);
                 }
                 verifyMessageComposer(graphics);
+                verifyGroupConversation(graphics);
             } finally {
                 graphics.dispose();
             }
@@ -82,6 +83,121 @@ public final class PackagedClientSmoke {
         if (!submitted.equals(java.util.List.of("Send by button", "Send by Enter"))) {
             throw new AssertionError("Button/Enter submission did not reach the send listener");
         }
+    }
+
+
+    private static void verifyGroupConversation(Graphics2D graphics) {
+        MessagesPanel panel = new MessagesPanel(1);
+        ConversationDTO direct = new ConversationDTO();
+        direct.setOtherUserId(2);
+        direct.setOtherUserName("Bình");
+        panel.setConversations(java.util.List.of(direct));
+        ConversationDTO group = new ConversationDTO();
+        group.setType(ConversationDTO.TYPE_GROUP);
+        group.setGroupId(7);
+        group.setGroupName("Nhóm ôn thi");
+        group.setMemberCount(3);
+        group.setMyRole(com.studyconnect.common.dto.GroupMemberDTO.OWNER);
+        panel.setGroupConversations(java.util.List.of(group));
+        if (!"U:2".equals(direct.conversationKey()) || !"G:7".equals(group.conversationKey())) {
+            throw new AssertionError("Conversation keys must separate direct and group chats");
+        }
+        panel.openConversation(group);
+        if (panel.getSelectedGroupId() != 7 || panel.getSelectedUserId() != 0) {
+            throw new AssertionError("Opening a group must not select a direct peer (no 1-1 call target)");
+        }
+        MessageDTO system = groupMessage(10, 1, "An đã tạo nhóm", MessageDTO.TYPE_SYSTEM);
+        MessageDTO fromBinh = groupMessage(11, 2, "Chào nhóm", MessageDTO.TYPE_TEXT);
+        fromBinh.setSenderName("Bình");
+        MessageDTO mine = groupMessage(12, 1, "Chào mọi người", MessageDTO.TYPE_TEXT);
+        panel.setMessages(java.util.List.of(system, fromBinh, mine), true);
+        panel.setGroupMembers(7, java.util.List.of(member(1, "OWNER", 0), member(2, "MEMBER", 0),
+                member(3, "MEMBER", 0)));
+        panel.applyGroupReceipt(new com.studyconnect.common.dto.GroupReceiptDTO(7, 2, 12, 12, 1));
+        if (mine.getReadCount() != 1 || mine.getRecipientCount() != 2 || mine.getStatus() != MessageStatus.SENT) {
+            throw new AssertionError("Group read receipts are not computed per member");
+        }
+        panel.applyGroupReceipt(new com.studyconnect.common.dto.GroupReceiptDTO(7, 3, 12, 12, 2));
+        if (mine.getStatus() != MessageStatus.READ) throw new AssertionError("All members read -> READ");
+        paint(panel, graphics);
+        paint(MessageBubble.forGroup(fromBinh, false, null), graphics);
+        paint(MessageBubble.forGroup(mine, true, "Đã xem: Bình, Chi"), graphics);
+        if (!panel.removeConversation("G:7") || panel.getSelectedKey() != null) {
+            throw new AssertionError("Removing the open group must close it");
+        }
+        if (!GraphicsEnvironment.isHeadless()) {
+            com.studyconnect.client.view.message.CreateGroupDialog create =
+                    com.studyconnect.client.view.message.CreateGroupDialog.forCreate(null, 1, 50, 100);
+            create.setSearchResults(java.util.List.of(new UserDTO(2, "binh", "Bình", null, null, true)));
+            create.dispose();
+            com.studyconnect.client.view.message.GroupInfoDialog info =
+                    new com.studyconnect.client.view.message.GroupInfoDialog(null, 1);
+            info.setDetail(new com.studyconnect.common.dto.GroupDetailDTO(group, java.util.List.of(
+                    member(1, "OWNER", 0), member(2, "MEMBER", 0)), 50, "Chính sách lịch sử"));
+            info.dispose();
+        }
+        verifyGroupCallFrame();
+    }
+
+
+    private static void verifyGroupCallFrame() {
+        com.studyconnect.common.dto.GroupCallParticipantDTO left =
+                new com.studyconnect.common.dto.GroupCallParticipantDTO(4, "Dũng", "LEFT");
+        left.setLeaveReason("MEDIA_TIMEOUT");
+        if (!"mất kết nối media".equals(com.studyconnect.client.view.call.GroupCallFrame.stateText(left))) {
+            throw new AssertionError("Group call participant state text");
+        }
+        if (GraphicsEnvironment.isHeadless()) return;
+        com.studyconnect.common.dto.GroupCallDTO call = new com.studyconnect.common.dto.GroupCallDTO();
+        call.setCallId("call-1");
+        call.setGroupId(7);
+        call.setGroupName("Nhóm ôn thi");
+        call.setType("VIDEO");
+        call.setStatus(com.studyconnect.common.dto.GroupCallDTO.ACTIVE);
+        call.setMaxParticipants(6);
+        java.util.List<com.studyconnect.common.dto.GroupCallParticipantDTO> participants = new java.util.ArrayList<>();
+        participants.add(new com.studyconnect.common.dto.GroupCallParticipantDTO(1, "An", "JOINED"));
+        participants.add(new com.studyconnect.common.dto.GroupCallParticipantDTO(2, "Bình", "JOINED"));
+        participants.add(new com.studyconnect.common.dto.GroupCallParticipantDTO(3, "Chi", "JOINED"));
+        participants.add(left);
+        call.setParticipants(participants);
+        com.studyconnect.client.view.call.GroupCallFrame frame =
+                new com.studyconnect.client.view.call.GroupCallFrame(call, 1, "An", true, () -> { });
+        try {
+            if (frame.tileCount() != 3 || frame.hasTileFor(4)) throw new AssertionError("Group call tiles");
+            frame.showRemoteFrame(2, new BufferedImage(32, 24, BufferedImage.TYPE_INT_RGB));
+            frame.setSpeakers(java.util.Set.of(2L), false);
+            participants.set(2, new com.studyconnect.common.dto.GroupCallParticipantDTO(3, "Chi", "LEFT"));
+            frame.updateCall(call);
+            if (frame.tileCount() != 2 || frame.hasTileFor(3)) throw new AssertionError("Left participant tile");
+            frame.setSize(900, 600);
+            frame.getContentPane().doLayout();
+            BufferedImage image = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = image.createGraphics();
+            frame.getContentPane().printAll(graphics);
+            graphics.dispose();
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    private static MessageDTO groupMessage(long id, long senderId, String content, String type) {
+        MessageDTO message = new MessageDTO(id, senderId, 0, content, 1_700_000_000_000L + id, false);
+        message.setClientMessageId("group-" + id);
+        message.setGroupId(7);
+        message.setMessageType(type);
+        message.setStatus(MessageStatus.SENT);
+        return message;
+    }
+
+    private static com.studyconnect.common.dto.GroupMemberDTO member(long id, String role, long visibleFrom) {
+        com.studyconnect.common.dto.GroupMemberDTO member = new com.studyconnect.common.dto.GroupMemberDTO();
+        member.setUserId(id);
+        member.setUsername("user" + id);
+        member.setFullName("Thành viên " + id);
+        member.setRole(role);
+        member.setVisibleFromMessageId(visibleFrom);
+        return member;
     }
 
     private static java.util.List<Component> descendants(Container root) {

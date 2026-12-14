@@ -45,6 +45,36 @@ class ServerMenuSmokeTest {
         });
     }
 
+
+    @Test
+    void groupFeaturesLiveInsideExistingMenus() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ServerFrame frame = new ServerFrame();
+            try {
+                assertTrue(tabTitles(frame.getUserPanel().getParent()).contains("Nhóm & vai trò"));
+                assertTrue(tabTitles(frame.getContentPanel()).containsAll(List.of("Bài viết", "Bình luận", "Lượt thích",
+                        "Nhóm học tập", "Thảo luận nhóm", "Tài liệu", "Báo cáo tài liệu")));
+                assertTrue(tabTitles(frame.getCommunicationPanel()).containsAll(List.of("Tin nhắn", "Nhóm chat",
+                        "Gọi thoại", "Gọi video", "Gọi nhóm")));
+                assertTrue(tabTitles(frame.getFilePanel()).containsAll(List.of("Danh sách tệp", "Thư viện tài liệu",
+                        "Phiên truyền tải")));
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    private static List<String> tabTitles(Container root) {
+        List<String> titles = new ArrayList<>();
+        if (root instanceof JTabbedPane tabs) {
+            for (int i = 0; i < tabs.getTabCount(); i++) titles.add(tabs.getTitleAt(i));
+        }
+        for (Component component : root.getComponents()) {
+            if (component instanceof Container child) titles.addAll(tabTitles(child));
+        }
+        return titles;
+    }
+
     private static void collectButtons(Container root, List<JButton> result) {
         for (Component component : root.getComponents()) {
             if (component instanceof JButton button) result.add(button);

@@ -75,6 +75,31 @@ public class MessageDTO implements Serializable {
     public long getReadAt() { return readAt; }
     public void setReadAt(long readAt) { this.readAt = readAt; }
 
+
+    public static final String TYPE_TEXT = "TEXT";
+    public static final String TYPE_SYSTEM = "SYSTEM";
+
+    private long groupId;
+    private String messageType;
+    private int recipientCount;
+    private int deliveredCount;
+    private int readCount;
+
+    public long getGroupId() { return groupId; }
+    public void setGroupId(long groupId) { this.groupId = groupId; }
+    public boolean isGroupMessage() { return groupId > 0; }
+    public String getMessageType() { return messageType == null ? TYPE_TEXT : messageType; }
+    public void setMessageType(String messageType) { this.messageType = messageType; }
+    public boolean isSystemMessage() { return TYPE_SYSTEM.equals(messageType); }
+
+    public int getRecipientCount() { return recipientCount; }
+    public void setRecipientCount(int recipientCount) { this.recipientCount = recipientCount; }
+    public int getDeliveredCount() { return deliveredCount; }
+    public void setDeliveredCount(int deliveredCount) { this.deliveredCount = deliveredCount; }
+    public int getReadCount() { return readCount; }
+    public void setReadCount(int readCount) { this.readCount = readCount; }
+
+
     public long getSentAt() { return createdAt; }
     public void setSentAt(long sentAt) { this.createdAt = sentAt; }
     public boolean isRead() { return status == MessageStatus.READ; }

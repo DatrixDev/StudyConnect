@@ -1,5 +1,6 @@
 package com.studyconnect.server.network.udp;
 
+import com.studyconnect.common.protocol.GroupMediaPacket;
 import com.studyconnect.common.protocol.MediaPacket;
 
 import java.io.IOException;
@@ -31,6 +32,8 @@ public class UDPServer implements AutoCloseable {
     private final Map<String, RelaySession> sessions = new ConcurrentHashMap<>();
 
     private volatile boolean running;
+    private volatile GroupMediaRouter groupRouter;
+    private volatile int groupChannel;
 
     protected UDPServer(int port, InetAddress bindAddress, int bufferSize, String threadName) {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("UDP port không hợp lệ");
@@ -48,6 +51,12 @@ public class UDPServer implements AutoCloseable {
     public void registerCall(String callId, Set<InetAddress> allowedHosts) {
         if (callId == null || callId.length() != MediaPacket.CALL_ID_LENGTH) return;
         sessions.putIfAbsent(callId, new RelaySession(Set.copyOf(allowedHosts == null ? Set.of() : allowedHosts)));
+    }
+
+    
+    public void setGroupRouter(GroupMediaRouter router, int channel) {
+        groupChannel = channel;
+        groupRouter = router;
     }
 
     public void removeCall(String callId) {
@@ -92,6 +101,20 @@ public class UDPServer implements AutoCloseable {
 
         byte[] data = packet.getData();
         int length = packet.getLength();
+
+        GroupMediaRouter router = groupRouter;
+        if (router != null && length > 0 && data[packet.getOffset()] == GroupMediaPacket.MAGIC) {
+            int sent = router.route(groupChannel, data, packet.getOffset(), length, packet.getAddress(),
+                    packet.getPort(), (bytes, offset, size, target) -> socket.send(new DatagramPacket(
+                            bytes, offset, size, target.getAddress(), target.getPort())));
+            if (sent < 0) {
+                droppedPackets.increment();
+            } else if (sent > 0) {
+                sentPackets.add(sent);
+                sentBytes.add((long) sent * length);
+            }
+            return;
+        }
 
         if (length <= MediaPacket.CALL_ID_LENGTH) {
             droppedPackets.increment();

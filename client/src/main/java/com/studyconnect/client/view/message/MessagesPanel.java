@@ -3,6 +3,8 @@ package com.studyconnect.client.view.message;
 import com.studyconnect.client.view.component.AvatarView;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.ConversationDTO;
+import com.studyconnect.common.dto.GroupMemberDTO;
+import com.studyconnect.common.dto.GroupReceiptDTO;
 import com.studyconnect.common.dto.MessageDTO;
 import com.studyconnect.common.dto.MessageStatus;
 import com.studyconnect.common.dto.UserDTO;
@@ -20,12 +22,14 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+
 
 public class MessagesPanel extends JPanel {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -46,20 +50,35 @@ public class MessagesPanel extends JPanel {
     private final JPanel avatarHost = new JPanel(new BorderLayout());
     private final JTextArea composer = new JTextArea(2, 20);
     private final JButton sendButton = createSendButton();
+    private final JButton loadOlderButton = MainTheme.textButton("Tải tin nhắn cũ hơn", false);
 
-    private final Map<Long, ConversationDTO> conversations = new LinkedHashMap<>();
+    private final Map<String, ConversationDTO> conversations = new LinkedHashMap<>();
     private final Map<String, MessageDTO> messages = new LinkedHashMap<>();
+
+    private final Map<Long, GroupMemberDTO> groupMembers = new LinkedHashMap<>();
+    private long groupMembersFor;
     private Consumer<ConversationDTO> selectionListener;
     private Consumer<String> sendListener;
     private IntConsumer unreadCountListener;
-    private long selectedUserId;
-
+    private Runnable loadOlderListener;
+    private Runnable createGroupListener;
+    private Runnable groupInfoListener;
+    private String selectedKey;
+    private boolean hasOlderMessages;
+    private boolean loadingOlder;
+    private boolean directConversationsLoaded;
 
     private JButton audioButton;
     private JButton videoButton;
-    private final JButton callHistoryButton = new JButton("Lịch sử cuộc gọi");
-    private Consumer<MessageDTO> retryListener;
+    private JButton groupInfoButton;
 
+    private final JButton joinCallButton = new JButton("Tham gia cuộc gọi");
+    private Consumer<ConversationDTO> joinGroupCallListener;
+    private boolean groupCallsAvailable;
+    private int groupCallLimit = 6;
+    private final JButton callHistoryButton = new JButton("Lịch sử cuộc gọi");
+    private final JButton createGroupButton = new JButton("Tạo nhóm");
+    private Consumer<MessageDTO> retryListener;
 
     private JButton emojiButton;
 
@@ -87,19 +106,115 @@ public class MessagesPanel extends JPanel {
         notifyUnreadChanged();
     }
 
+    public void setLoadOlderListener(Runnable listener) {
+        this.loadOlderListener = listener;
+    }
+
+    public void setCreateGroupListener(Runnable listener) {
+        this.createGroupListener = listener;
+    }
+
+    public void setGroupInfoListener(Runnable listener) {
+        this.groupInfoListener = listener;
+    }
+
+
+
+    public void setGroupCallsAvailable(boolean available, int limit) {
+        groupCallsAvailable = available;
+        if (limit > 0) groupCallLimit = limit;
+        ConversationDTO selected = getSelectedConversation();
+        if (selected != null) updateHeader(selected);
+    }
+
+    public void setJoinGroupCallListener(Consumer<ConversationDTO> listener) {
+        joinGroupCallListener = listener;
+    }
+
+
+    public void updateGroupCall(com.studyconnect.common.dto.GroupCallDTO call) {
+        if (call == null) return;
+        ConversationDTO conversation = conversations.get(ConversationDTO.groupKey(call.getGroupId()));
+        if (conversation == null) return;
+        if (call.isActive()) {
+            conversation.setActiveCallId(call.getCallId());
+            conversation.setActiveCallType(call.getType());
+            conversation.setActiveCallParticipants(call.joinedCount());
+        } else if (call.getCallId().equals(conversation.getActiveCallId())) {
+            conversation.setActiveCallId(null);
+            conversation.setActiveCallType(null);
+            conversation.setActiveCallParticipants(0);
+        }
+        if (conversation.conversationKey().equals(selectedKey)) updateHeader(conversation);
+    }
+
+    public void setGroupsAvailable(boolean available, String reason) {
+        createGroupButton.setVisible(true);
+        createGroupButton.setEnabled(available);
+        createGroupButton.setToolTipText(available
+                ? "Tạo nhóm chat với nhiều người"
+                : (reason == null || reason.isBlank() ? "Server chưa hỗ trợ chat nhóm" : reason));
+    }
+
+
     public void setConversations(List<ConversationDTO> values) {
-        conversations.clear();
+        conversations.entrySet().removeIf(entry -> !entry.getValue().isGroup());
         if (values != null) {
             values.stream()
-                    .filter(item -> item != null && item.getOtherUserId() > 0)
-                    .sorted(conversationComparator())
-                    .forEach(item -> conversations.put(item.getOtherUserId(), item));
+                    .filter(item -> item != null && !item.isGroup() && item.getOtherUserId() > 0)
+                    .forEach(item -> conversations.put(item.conversationKey(), item));
         }
+        directConversationsLoaded = true;
+        afterConversationsChanged();
+    }
+
+
+    public void setGroupConversations(List<ConversationDTO> values) {
+        conversations.entrySet().removeIf(entry -> entry.getValue().isGroup());
+        if (values != null) {
+            values.stream()
+                    .filter(item -> item != null && item.isGroup() && item.getGroupId() > 0)
+                    .forEach(item -> {
+                        item.setType(ConversationDTO.TYPE_GROUP);
+                        conversations.put(item.conversationKey(), item);
+                    });
+        }
+        afterConversationsChanged();
+    }
+
+
+    public void upsertConversation(ConversationDTO conversation) {
+        if (conversation == null) return;
+        if (conversation.isGroup()) conversation.setType(ConversationDTO.TYPE_GROUP);
+        conversations.put(conversation.conversationKey(), conversation);
+        afterConversationsChanged();
+    }
+
+
+    public boolean removeConversation(String key) {
+        if (key == null) return false;
+        conversations.remove(key);
+        boolean wasSelected = key.equals(selectedKey);
+        if (wasSelected) {
+            selectedKey = null;
+            messages.clear();
+            groupMembers.clear();
+            groupMembersFor = 0;
+            messageList.removeAll();
+            chatLayout.show(chatDeck, "empty");
+        }
+        afterConversationsChanged();
+        return wasSelected;
+    }
+
+    public ConversationDTO getConversation(String key) {
+        return key == null ? null : conversations.get(key);
+    }
+
+    private void afterConversationsChanged() {
         renderConversations();
-        if (selectedUserId > 0) {
-            ConversationDTO selected = conversations.get(selectedUserId);
-            if (selected != null) updateHeader(selected);
-        }
+        ConversationDTO selected = getSelectedConversation();
+        if (selected != null) updateHeader(selected);
         notifyUnreadChanged();
     }
 
@@ -113,26 +228,80 @@ public class MessagesPanel extends JPanel {
 
     public void openConversation(ConversationDTO conversation) {
         if (conversation == null) return;
-        selectedUserId = conversation.getOtherUserId();
-        conversation.setUnreadCount(0);
-        updateHeader(conversation);
+        String key = conversation.conversationKey();
+        ConversationDTO known = conversations.get(key);
+        if (known == null) {
+            conversations.put(key, conversation);
+            known = conversation;
+        }
+        boolean switching = !key.equals(selectedKey);
+        selectedKey = key;
+        known.setUnreadCount(0);
+        if (switching || !known.isGroup() || groupMembersFor != known.getGroupId()) {
+            groupMembers.clear();
+            groupMembersFor = 0;
+        }
+        updateHeader(known);
         chatLayout.show(chatDeck, "chat");
         messages.clear();
+        hasOlderMessages = false;
+        loadingOlder = false;
         messageList.removeAll();
         messageList.add(statusLabel("Đang tải tin nhắn..."));
+        refresh(messageList);
         renderConversations();
         notifyUnreadChanged();
     }
 
     public void setMessages(List<MessageDTO> values) {
+        setMessages(values, false);
+    }
+
+    public void setMessages(List<MessageDTO> values, boolean hasOlder) {
         messages.clear();
+        hasOlderMessages = hasOlder;
+        loadingOlder = false;
         if (values != null) {
             values.stream()
                     .filter(this::hasMessageIdentity)
-                    .sorted(messageComparator())
                     .forEach(item -> messages.put(messageKey(item), item));
         }
+        recomputeGroupStatuses();
         renderMessages(true, -1);
+    }
+
+
+    public void prependMessages(List<MessageDTO> older, boolean hasOlder) {
+        loadingOlder = false;
+        hasOlderMessages = hasOlder;
+        int oldHeight = messageList.getPreferredSize().height;
+        int oldValue = messageScroll.getVerticalScrollBar().getValue();
+        if (older != null) {
+            for (MessageDTO message : older) {
+                if (hasMessageIdentity(message)) messages.putIfAbsent(messageKey(message), message);
+            }
+        }
+        recomputeGroupStatuses();
+        renderMessages(false, -1);
+        SwingUtilities.invokeLater(() -> {
+            int delta = messageList.getPreferredSize().height - oldHeight;
+            messageScroll.getVerticalScrollBar().setValue(Math.max(0, oldValue + delta));
+        });
+    }
+
+    public void setLoadingOlder(boolean loading) {
+        loadingOlder = loading;
+        loadOlderButton.setEnabled(!loading);
+        loadOlderButton.setText(loading ? "Đang tải..." : "Tải tin nhắn cũ hơn");
+    }
+
+
+    public long getOldestMessageId() {
+        return messages.values().stream().mapToLong(MessageDTO::getId).filter(id -> id > 0).min().orElse(0L);
+    }
+
+    public long getNewestMessageId() {
+        return messages.values().stream().mapToLong(MessageDTO::getId).max().orElse(0L);
     }
 
     public boolean addMessage(MessageDTO message, boolean forceScroll) {
@@ -144,6 +313,7 @@ public class MessagesPanel extends JPanel {
         boolean nearBottom = isNearBottom();
         int oldValue = messageScroll.getVerticalScrollBar().getValue();
         messages.put(key, message);
+        recomputeGroupStatus(message);
         renderMessages(forceScroll || nearBottom, oldValue);
         return added;
     }
@@ -161,6 +331,7 @@ public class MessagesPanel extends JPanel {
                 && (clientMessageIds == null || clientMessageIds.isEmpty())) return;
         boolean changed = false;
         for (MessageDTO message : messages.values()) {
+            if (message.isGroupMessage()) continue;
             boolean matchesServerId = messageIds != null && messageIds.contains(message.getId());
             boolean matchesClientId = clientMessageIds != null
                     && clientMessageIds.contains(message.getClientMessageId());
@@ -179,7 +350,8 @@ public class MessagesPanel extends JPanel {
         MessageDTO current = messages.get(messageKey(message));
         if (current == null && message.getId() > 0) {
             current = messages.values().stream()
-                    .filter(item -> item.getId() == message.getId())
+                    .filter(item -> item.getId() == message.getId()
+                            && item.getGroupId() == message.getGroupId())
                     .findFirst().orElse(null);
         }
         if (current != null || belongsToSelectedConversation(message)) {
@@ -188,46 +360,73 @@ public class MessagesPanel extends JPanel {
         updateConversationForMessage(message, false);
     }
 
-    public void updateConversationForMessage(MessageDTO message, boolean incrementUnread) {
-        if (message == null) return;
+
+    public boolean updateConversationForMessage(MessageDTO message, boolean incrementUnread) {
+        if (message == null) return true;
+        String key;
+        if (message.isGroupMessage()) {
+            key = ConversationDTO.groupKey(message.getGroupId());
+            ConversationDTO conversation = conversations.get(key);
+            if (conversation == null) return false;
+            applyLastMessage(conversation, message, incrementUnread && !message.isSystemMessage()
+                    && message.getSenderId() != currentUserId, key);
+            return true;
+        }
         long otherId = message.getSenderId() == currentUserId
                 ? message.getReceiverId() : message.getSenderId();
-        ConversationDTO conversation = conversations.get(otherId);
+        key = ConversationDTO.directKey(otherId);
+        ConversationDTO conversation = conversations.get(key);
         if (conversation == null) {
             conversation = new ConversationDTO();
             conversation.setOtherUserId(otherId);
             conversation.setOtherUserName(message.getSenderName());
             conversation.setOtherUserAvatarUrl(message.getSenderAvatarUrl());
-            conversations.put(otherId, conversation);
+            conversations.put(key, conversation);
         }
-        conversation.setLastMessage(message);
-        if (incrementUnread && otherId != selectedUserId) {
+        applyLastMessage(conversation, message, incrementUnread, key);
+        return true;
+    }
+
+    private void applyLastMessage(ConversationDTO conversation, MessageDTO message, boolean incrementUnread,
+                                  String key) {
+        MessageDTO last = conversation.getLastMessage();
+        if (last == null || last.getSentAt() <= message.getSentAt() || sameMessage(last, message)) {
+            conversation.setLastMessage(message);
+        }
+        if (incrementUnread && !key.equals(selectedKey)) {
             conversation.setUnreadCount(conversation.getUnreadCount() + 1);
         }
         renderConversations();
         notifyUnreadChanged();
     }
 
+    private boolean sameMessage(MessageDTO first, MessageDTO second) {
+        if (first.getClientMessageId() != null && first.getClientMessageId().equals(second.getClientMessageId())) {
+            return true;
+        }
+        return first.getId() > 0 && first.getId() == second.getId();
+    }
+
     public void updateOnlineUsers(Set<Long> onlineUserIds) {
         Set<Long> safeIds = onlineUserIds == null ? Set.of() : onlineUserIds;
-        conversations.values().forEach(
+        conversations.values().stream().filter(conversation -> !conversation.isGroup()).forEach(
                 conversation -> conversation.setOnline(safeIds.contains(conversation.getOtherUserId())));
-        renderConversations();
-        ConversationDTO selected = conversations.get(selectedUserId);
-        if (selected != null) updateHeader(selected);
+        groupMembers.values().forEach(member -> member.setOnline(safeIds.contains(member.getUserId())));
+        afterConversationsChanged();
     }
 
     public void mergeOnlineUsers(List<UserDTO> onlineUsers) {
-        Set<Long> onlineIds = new java.util.HashSet<>();
+        Set<Long> onlineIds = new HashSet<>();
         if (onlineUsers != null) {
             for (UserDTO user : onlineUsers) {
                 if (user == null || user.getId() <= 0 || user.getId() == currentUserId) continue;
                 onlineIds.add(user.getId());
-                ConversationDTO conversation = conversations.get(user.getId());
+                String key = ConversationDTO.directKey(user.getId());
+                ConversationDTO conversation = conversations.get(key);
                 if (conversation == null) {
                     conversation = new ConversationDTO();
                     conversation.setOtherUserId(user.getId());
-                    conversations.put(user.getId(), conversation);
+                    conversations.put(key, conversation);
                 }
                 conversation.setOtherUsername(user.getUsername());
                 conversation.setOtherUserName(user.getFullName());
@@ -235,16 +434,123 @@ public class MessagesPanel extends JPanel {
                 conversation.setOnline(true);
             }
         }
-        conversations.values().forEach(item ->
-                item.setOnline(onlineIds.contains(item.getOtherUserId())));
-        renderConversations();
-        ConversationDTO selected = conversations.get(selectedUserId);
-        if (selected != null) updateHeader(selected);
+        conversations.values().stream().filter(item -> !item.isGroup())
+                .forEach(item -> item.setOnline(onlineIds.contains(item.getOtherUserId())));
+        groupMembers.values().forEach(member -> member.setOnline(onlineIds.contains(member.getUserId())));
+        afterConversationsChanged();
     }
 
+
     public long getSelectedUserId() {
-        return selectedUserId;
+        ConversationDTO selected = getSelectedConversation();
+        return selected == null || selected.isGroup() ? 0L : selected.getOtherUserId();
     }
+
+
+    public long getSelectedGroupId() {
+        ConversationDTO selected = getSelectedConversation();
+        return selected == null || !selected.isGroup() ? 0L : selected.getGroupId();
+    }
+
+    public String getSelectedKey() {
+        return selectedKey;
+    }
+
+    public ConversationDTO getSelectedConversation() {
+        return selectedKey == null ? null : conversations.get(selectedKey);
+    }
+
+    public List<ConversationDTO> getDirectConversations() {
+        return conversations.values().stream().filter(item -> !item.isGroup()).toList();
+    }
+
+    public boolean isDirectConversationsLoaded() {
+        return directConversationsLoaded;
+    }
+
+
+
+    public void setGroupMembers(long groupId, List<GroupMemberDTO> members) {
+        if (groupId <= 0 || groupId != getSelectedGroupId()) return;
+        groupMembers.clear();
+        groupMembersFor = groupId;
+        if (members != null) {
+            for (GroupMemberDTO member : members) {
+                if (member != null && member.getUserId() > 0) groupMembers.put(member.getUserId(), member);
+            }
+        }
+        ConversationDTO selected = getSelectedConversation();
+        if (selected != null) {
+            selected.setMemberCount(groupMembers.size());
+            updateHeader(selected);
+        }
+        recomputeGroupStatuses();
+        renderMessages(false, messageScroll.getVerticalScrollBar().getValue());
+    }
+
+    public List<GroupMemberDTO> getGroupMembers() {
+        return new ArrayList<>(groupMembers.values());
+    }
+
+
+    public void applyGroupReceipt(GroupReceiptDTO receipt) {
+        if (receipt == null || receipt.getGroupId() != groupMembersFor || receipt.getGroupId() <= 0) return;
+        GroupMemberDTO member = groupMembers.get(receipt.getUserId());
+        if (member == null) return;
+        member.setLastDeliveredMessageId(Math.max(member.getLastDeliveredMessageId(),
+                receipt.getLastDeliveredMessageId()));
+        member.setLastReadMessageId(Math.max(member.getLastReadMessageId(), receipt.getLastReadMessageId()));
+        if (recomputeGroupStatuses()) renderMessages(false, messageScroll.getVerticalScrollBar().getValue());
+    }
+
+    private boolean recomputeGroupStatuses() {
+        boolean changed = false;
+        for (MessageDTO message : messages.values()) {
+            changed |= recomputeGroupStatus(message);
+        }
+        return changed;
+    }
+
+    private boolean recomputeGroupStatus(MessageDTO message) {
+        if (message == null || !message.isGroupMessage() || message.isSystemMessage()
+                || message.getSenderId() != currentUserId || message.getId() <= 0
+                || groupMembersFor != message.getGroupId() || groupMembers.isEmpty()) {
+            return false;
+        }
+        int recipients = 0;
+        int delivered = 0;
+        int read = 0;
+        for (GroupMemberDTO member : groupMembers.values()) {
+            if (member.getUserId() == currentUserId || member.getVisibleFromMessageId() >= message.getId()) continue;
+            recipients++;
+            boolean hasRead = member.getLastReadMessageId() >= message.getId();
+            if (hasRead) read++;
+            if (hasRead || member.getLastDeliveredMessageId() >= message.getId()) delivered++;
+        }
+        MessageStatus status = recipients > 0 && read >= recipients ? MessageStatus.READ
+                : recipients > 0 && delivered >= recipients ? MessageStatus.DELIVERED : MessageStatus.SENT;
+        boolean changed = message.getRecipientCount() != recipients || message.getReadCount() != read
+                || message.getDeliveredCount() != delivered || message.getStatus() != status;
+        message.setRecipientCount(recipients);
+        message.setReadCount(read);
+        message.setDeliveredCount(delivered);
+        message.setStatus(status);
+        return changed;
+    }
+
+    private String readersTooltip(MessageDTO message) {
+        if (groupMembersFor != message.getGroupId() || groupMembers.isEmpty()) return null;
+        List<String> readers = new ArrayList<>();
+        for (GroupMemberDTO member : groupMembers.values()) {
+            if (member.getUserId() != currentUserId && member.getLastReadMessageId() >= message.getId()) {
+                readers.add(member.displayName());
+            }
+        }
+        if (readers.isEmpty()) return "Chưa có ai xem";
+        return "Đã xem: " + String.join(", ", readers);
+    }
+
+
 
     public void setSending(boolean sending) {
         sendButton.setEnabled(!sending);
@@ -265,6 +571,11 @@ public class MessagesPanel extends JPanel {
         );
     }
 
+    public void showInfo(String message) {
+        javax.swing.JOptionPane.showMessageDialog(this, message, "Tin nhắn",
+                javax.swing.JOptionPane.INFORMATION_MESSAGE);
+    }
+
     private JComponent createConversationColumn() {
         MainTheme.RoundedPanel column = new MainTheme.RoundedPanel(18);
         column.setLayout(new BorderLayout(0, 12));
@@ -279,10 +590,22 @@ public class MessagesPanel extends JPanel {
         callHistoryButton.setToolTipText("Xem các cuộc gọi thoại/video gần đây");
         callHistoryButton.setFocusable(false);
         callHistoryButton.setVisible(false);
-        JPanel titleRow = new JPanel(new BorderLayout(8, 0));
+        createGroupButton.setFont(MainTheme.font(Font.PLAIN, 12));
+        createGroupButton.setIcon(MainTheme.svgIcon(MainTheme.IconType.GROUP, 14, MainTheme.NAVY));
+        createGroupButton.setFocusable(false);
+        createGroupButton.setVisible(false);
+        createGroupButton.getAccessibleContext().setAccessibleName("Tạo nhóm chat");
+        createGroupButton.addActionListener(event -> {
+            if (createGroupListener != null) createGroupListener.run();
+        });
+        JPanel titleActions = new JPanel(new GridLayout(1, 2, 8, 0));
+        titleActions.setOpaque(false);
+        titleActions.add(createGroupButton);
+        titleActions.add(callHistoryButton);
+        JPanel titleRow = new JPanel(new BorderLayout(0, 10));
         titleRow.setOpaque(false);
-        titleRow.add(title, BorderLayout.WEST);
-        titleRow.add(callHistoryButton, BorderLayout.EAST);
+        titleRow.add(title, BorderLayout.NORTH);
+        titleRow.add(titleActions, BorderLayout.CENTER);
         heading.add(titleRow, BorderLayout.NORTH);
         heading.add(searchField, BorderLayout.CENTER);
         column.add(heading, BorderLayout.NORTH);
@@ -315,6 +638,15 @@ public class MessagesPanel extends JPanel {
         messageScroll.getViewport().setBackground(Color.WHITE);
         chatContent.add(messageScroll, BorderLayout.CENTER);
         chatContent.add(createComposer(), BorderLayout.SOUTH);
+
+        loadOlderButton.setFont(MainTheme.font(Font.PLAIN, 12));
+        loadOlderButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        loadOlderButton.addActionListener(event -> {
+            if (!loadingOlder && loadOlderListener != null) {
+                setLoadingOlder(true);
+                loadOlderListener.run();
+            }
+        });
 
         chatDeck.add(chatContent, "chat");
         chatLayout.show(chatDeck, "empty");
@@ -350,8 +682,27 @@ public class MessagesPanel extends JPanel {
 
         audioButton = createIconButton(MainTheme.IconType.PHONE, "Gọi thoại");
         videoButton = createIconButton(MainTheme.IconType.VIDEO, "Gọi video");
+        groupInfoButton = createIconButton(MainTheme.IconType.GROUP, "Thành viên & cài đặt nhóm");
+        groupInfoButton.getAccessibleContext().setAccessibleName("Thông tin nhóm");
+        groupInfoButton.setVisible(false);
+        groupInfoButton.addActionListener(event -> {
+            if (groupInfoListener != null) groupInfoListener.run();
+        });
+        joinCallButton.setFont(MainTheme.font(Font.BOLD, 12));
+        joinCallButton.setForeground(Color.WHITE);
+        joinCallButton.setBackground(MainTheme.SUCCESS);
+        joinCallButton.setFocusPainted(false);
+        joinCallButton.setVisible(false);
+        joinCallButton.addActionListener(event -> {
+            ConversationDTO selected = getSelectedConversation();
+            if (selected != null && selected.isGroup() && joinGroupCallListener != null) {
+                joinGroupCallListener.accept(selected);
+            }
+        });
+        actions.add(joinCallButton);
         actions.add(audioButton);
         actions.add(videoButton);
+        actions.add(groupInfoButton);
 
         header.add(actions, BorderLayout.EAST);
         return header;
@@ -456,7 +807,7 @@ public class MessagesPanel extends JPanel {
 
     private void submit() {
         String text = composer.getText().trim();
-        if (!text.isEmpty() && selectedUserId > 0 && sendListener != null) {
+        if (!text.isEmpty() && selectedKey != null && sendListener != null) {
             sendListener.accept(text);
         }
     }
@@ -473,7 +824,7 @@ public class MessagesPanel extends JPanel {
             if (!query.isEmpty() && !haystack.contains(query)) continue;
             ConversationListItem item = new ConversationListItem(
                     conversation, () -> selectConversation(conversation));
-            item.setSelected(conversation.getOtherUserId() == selectedUserId);
+            item.setSelected(conversation.conversationKey().equals(selectedKey));
             conversationList.add(item);
         }
         if (conversationList.getComponentCount() == 0) {
@@ -489,6 +840,15 @@ public class MessagesPanel extends JPanel {
 
     private void renderMessages(boolean scrollBottom, int oldValue) {
         messageList.removeAll();
+        if (hasOlderMessages) {
+            loadOlderButton.setEnabled(!loadingOlder);
+            loadOlderButton.setText(loadingOlder ? "Đang tải..." : "Tải tin nhắn cũ hơn");
+            JPanel olderRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 4));
+            olderRow.setOpaque(false);
+            olderRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+            olderRow.add(loadOlderButton);
+            messageList.add(olderRow);
+        }
         List<MessageDTO> values = new ArrayList<>(messages.values());
         values.sort(messageComparator());
         LocalDate previous = null;
@@ -505,8 +865,15 @@ public class MessagesPanel extends JPanel {
                 messageList.add(separator);
                 previous = date;
             }
-            MessageBubble bubble = new MessageBubble(message, message.getSenderId() == currentUserId);
-            if (message.getStatus() == MessageStatus.FAILED && retryListener != null) {
+            if (message.isSystemMessage()) {
+                messageList.add(systemMessageLabel(message));
+                continue;
+            }
+            boolean mine = message.getSenderId() == currentUserId;
+            MessageBubble bubble = message.isGroupMessage()
+                    ? MessageBubble.forGroup(message, mine, mine ? readersTooltip(message) : null)
+                    : new MessageBubble(message, mine);
+            if (mine && message.getStatus() == MessageStatus.FAILED && retryListener != null) {
                 bubble.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 bubble.addMouseListener(new java.awt.event.MouseAdapter() {
                     @Override
@@ -529,17 +896,58 @@ public class MessagesPanel extends JPanel {
         });
     }
 
+    private JComponent systemMessageLabel(MessageDTO message) {
+        JLabel label = new JLabel("<html><div style='text-align:center'>"
+                + escapeHtml(message.getContent()) + "</div></html>", SwingConstants.CENTER);
+        label.setFont(MainTheme.font(Font.ITALIC, 12));
+        label.setForeground(MainTheme.MUTED);
+        label.setBorder(new EmptyBorder(4, 30, 4, 30));
+        label.setAlignmentX(Component.CENTER_ALIGNMENT);
+        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, label.getPreferredSize().height + 10));
+        return label;
+    }
+
     private void updateHeader(ConversationDTO conversation) {
         chatName.setText(displayName(conversation));
-        chatStatus.setText(conversation.isOnline() ? "Đang trực tuyến" : "Ngoại tuyến");
-        chatStatus.setForeground(conversation.isOnline() ? MainTheme.SUCCESS : MainTheme.MUTED);
         avatarHost.removeAll();
         AvatarView avatar = new AvatarView(displayName(conversation), 46);
-        avatar.setOnline(conversation.isOnline());
-        String url = conversation.getOtherUserAvatarUrl();
-        if (url == null || url.isBlank()) avatar.setAvatarResource("/images/default-avatar.png");
-        else if (url.startsWith("/")) avatar.setAvatarResource(url);
-        else avatar.setAvatarUrl(url);
+        if (conversation.isGroup()) {
+            int count = groupMembersFor == conversation.getGroupId() && !groupMembers.isEmpty()
+                    ? groupMembers.size() : conversation.getMemberCount();
+            long online = groupMembers.values().stream()
+                    .filter(member -> member.getUserId() != currentUserId && member.isOnline()).count();
+            String role = GroupMemberDTO.OWNER.equals(conversation.getMyRole()) ? " · Bạn là chủ nhóm"
+                    : GroupMemberDTO.ADMIN.equals(conversation.getMyRole()) ? " · Bạn là quản trị viên" : "";
+            chatStatus.setText(count + " thành viên" + (online > 0 ? " · " + online + " đang trực tuyến" : "") + role);
+            chatStatus.setForeground(MainTheme.MUTED);
+            avatar.setOnline(false);
+            audioButton.setVisible(groupCallsAvailable);
+            videoButton.setVisible(groupCallsAvailable);
+            audioButton.setToolTipText("Gọi thoại nhóm (tối đa " + groupCallLimit + " người cùng lúc)");
+            videoButton.setToolTipText("Gọi video nhóm (tối đa " + groupCallLimit + " người cùng lúc)");
+            boolean ongoing = groupCallsAvailable && conversation.getActiveCallId() != null;
+            joinCallButton.setVisible(ongoing);
+            if (ongoing) {
+                joinCallButton.setText("Tham gia " + ("VIDEO".equalsIgnoreCase(conversation.getActiveCallType())
+                        ? "gọi video" : "gọi thoại") + " (" + conversation.getActiveCallParticipants()
+                        + "/" + groupCallLimit + ")");
+            }
+            groupInfoButton.setVisible(true);
+        } else {
+            chatStatus.setText(conversation.isOnline() ? "Đang trực tuyến" : "Ngoại tuyến");
+            chatStatus.setForeground(conversation.isOnline() ? MainTheme.SUCCESS : MainTheme.MUTED);
+            avatar.setOnline(conversation.isOnline());
+            String url = conversation.getOtherUserAvatarUrl();
+            if (url == null || url.isBlank()) avatar.setAvatarResource("/images/default-avatar.png");
+            else if (url.startsWith("/")) avatar.setAvatarResource(url);
+            else avatar.setAvatarUrl(url);
+            audioButton.setVisible(true);
+            videoButton.setVisible(true);
+            audioButton.setToolTipText("Gọi thoại");
+            videoButton.setToolTipText("Gọi video");
+            joinCallButton.setVisible(false);
+            groupInfoButton.setVisible(false);
+        }
         avatarHost.add(avatar, BorderLayout.CENTER);
         refresh(avatarHost);
     }
@@ -571,19 +979,22 @@ public class MessagesPanel extends JPanel {
     }
 
     private Comparator<ConversationDTO> conversationComparator() {
-        return Comparator.comparingLong((ConversationDTO item) ->
-                item.getLastMessage() == null ? 0L : item.getLastMessage().getSentAt()).reversed();
+        return Comparator.comparingLong((ConversationDTO item) -> item.getLastMessage() == null
+                ? item.getCreatedAt() : item.getLastMessage().getSentAt()).reversed();
     }
 
     private Comparator<MessageDTO> messageComparator() {
+
         return Comparator.comparingLong(MessageDTO::getSentAt)
                 .thenComparingLong(MessageDTO::getId);
     }
 
     private boolean belongsToSelectedConversation(MessageDTO message) {
+        if (selectedKey == null || message == null) return false;
+        if (message.isGroupMessage()) return selectedKey.equals(ConversationDTO.groupKey(message.getGroupId()));
         long otherId = message.getSenderId() == currentUserId
                 ? message.getReceiverId() : message.getSenderId();
-        return otherId == selectedUserId;
+        return selectedKey.equals(ConversationDTO.directKey(otherId));
     }
 
     private boolean hasMessageIdentity(MessageDTO message) {
@@ -615,6 +1026,10 @@ public class MessagesPanel extends JPanel {
     }
 
     private String displayName(ConversationDTO conversation) {
+        if (conversation.isGroup()) {
+            String name = conversation.getGroupName();
+            return name == null || name.isBlank() ? "Nhóm" : name;
+        }
         String name = conversation.getOtherUserName();
         if (name == null || name.isBlank()) name = conversation.getOtherUsername();
         return name == null || name.isBlank() ? "Người dùng" : name;
@@ -644,6 +1059,11 @@ public class MessagesPanel extends JPanel {
 
     private String safe(String value) {
         return value == null ? "" : value;
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     public void setAudioCallListener(Runnable listener) {

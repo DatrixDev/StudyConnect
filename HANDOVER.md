@@ -1,4 +1,153 @@
-# HANDOVER — StudyConnect (máy chính, cập nhật 12/12/2026)
+# HANDOVER — StudyConnect (máy chính, cập nhật 14/12/2026)
+
+## Bản tích hợp trên máy chính ngày 14/12/2026
+
+Đã hợp nhất mã G1–G4 từ `Đạt Lỏ/StudyConnect` vào repo chính trên nền `b5a7827`, không thay thế toàn bộ dự án. Backup: `.integration-backups/groups-integration-20261214-012707/main-before.zip`; inventory và kết quả kiểm chứng cùng thư mục. Xử lý 9 file xung đột sau đối chiếu, giữ CI/CD, profile đóng gói, startup tự động, cấu hình/secret, server-data và phần AI của máy chính. README gốc được giữ trống; hướng dẫn người dùng nằm tại [docs/GROUP_FEATURES_GUIDE.md](docs/GROUP_FEATURES_GUIDE.md), thiết lập VPS ưu tiên [docs/CICD_SETUP.md](docs/CICD_SETUP.md).
+
+Build thực tế sau tích hợp: **Common/Client/Server BUILD SUCCESS; Client 77 đạt; Server 99 đạt, 9 bỏ qua (108 test), không lỗi**. Log `.integration-backups/groups-integration-build.log`. Đóng gói Server với `deploy-dist` và bundle runtime thành công; chưa chuyển lên VPS.
+
+**V6–V9 vẫn chưa chạy; chưa được xác nhận tự áp dụng.** Chưa kiểm thử các chức năng mới trên MySQL thật, ba GUI Client hay thiết bị/LAN. Không coi unit test DAO trong bộ nhớ là nghiệm thu MySQL. Chưa commit/push/SSH/deploy; giữ nguyên bản bàn giao. Build dùng `.verification-build` để không thay các class của ứng dụng IDE đang mở; muốn dùng chức năng mới phải chạy cả Server và Client mới sau khi chuẩn bị schema đúng.
+
+Các mục G1–G5 phía dưới giữ lại lịch sử Claude trên máy bàn giao (nền `07d66ae`). Đường dẫn log `.integration-backups/g-logs/` trong các mục lịch sử tương ứng nằm dưới `Đạt Lỏ/StudyConnect`, không phải kết quả chạy mới ở repo chính.
+
+## Đợt G1–G5 (12–13/12/2026): chat nhóm, gọi nhóm, nhóm học tập, thư viện tài liệu
+
+**Trạng thái:** phần mã và test tự động của G1–G4 đã xong, build sạch thành công. **Bốn migration V6–V9 chưa chạy, cần chủ dự án xác nhận.** Chưa chạy MySQL thật. Chưa nghiệm thu nhiều GUI Client, thiết bị âm thanh/hình ảnh, LAN hay VPS. **Chưa commit/push.** Chi tiết từng milestone: [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) mục G1–G4.
+
+### Git và sao lưu
+
+- Nền: `origin/main` = `07d66ae` (merge PR #3). Trước khi đồng bộ, working tree cũ được sao lưu ở `.integration-backups/20261212-pre-sync-07d66ae/` (zip + diff + danh sách) và `stash@{0}` (giữ nguyên), rồi `git merge --ff-only`. Không reset hard, không checkout `66237a1`.
+- Thay đổi hiện nằm trong working tree: 34 file sửa, 81 mục mới (xem `git status`). Không thay `database.properties`, Docker Compose, secret, `server-data`, migration V1–V5 hay mã Nexora AI/n8n/RAG/FastAPI.
+- Log build/test của đợt này: `.integration-backups/g-logs/` (Git bỏ qua).
+
+### Tệp chính theo module
+
+- **common:** `protocol/ProtocolInfo`, `GroupMediaPacket`, `ActionType` (GROUP_*, GROUP_CALL_*, STUDY_GROUP_*, DOCUMENT_*), `ServerEventType`; DTO nhóm chat, gọi nhóm, nhóm học tập, tài liệu; `util/DocumentFormats`.
+- **server:**
+  - DAO `GroupChatDAO`, `GroupCallHistoryDAO`, `StudyGroupDAO`, `DocumentDAO`.
+  - Service `GroupChatService`, `GroupCallService`, `StudyGroupService`, `DocumentService`.
+  - Mạng: `udp/GroupMediaRouter`, `file/DocumentTransferHandler`; sửa `RequestRouter`, `ClientHandler`, `ClientConnectionManager`, `TCPServer`, `UDPServer`, `FileTransferServer`, `FileUploadHandler`.
+  - Giao diện: `GroupCallMonitorPanel`; sửa `ContentPanel`, `CommunicationPanel`, `FilePanel`, `ServerFrame`, `SettingsPanel`, `ServerController`.
+  - Cấu hình: `ServerConfig`. DB: migration V6–V9, `database.sql`.
+- **client:**
+  - Controller `GroupCallController`, `StudyGroupController`, `DocumentLibraryController`.
+  - Service `StudyGroupClientService`, `DocumentClientService`.
+  - Media `GroupAudio*`, `GroupVideo*`.
+  - Giao diện `view/message/*Group*`, `view/call/*Group*`, `view/study/*`, `view/document/*`.
+  - Sửa `AuthController`, `MessageController`, `MainFrame`, `MessagesPanel`, `TCPClient`, `FileTransferClient` và một số lớp chat/cuộc gọi.
+- **test mới:** Server `GroupChat*`, `GroupCall*`, `GroupMediaRouterTest`, `StudyGroup*`, `Document*`, `GroupFeaturesReadOnlyTest`, DAO trong bộ nhớ (`model/dao/InMemory*`). Client `TCPClientProtocolTest`, `GroupMediaClientTest`, `StudyGroupsPanelTest`, `DocumentTransferClientTest`, `DocumentLibraryPanelTest`, `DocumentLibraryControllerTest`.
+
+### Migration chờ xác nhận (chưa chạy trên DB nào)
+
+| File | Bảng mới | Phụ thuộc | Nếu chưa áp dụng |
+| --- | --- | --- | --- |
+| `V6__group_conversations.sql` | `chat_groups`, `chat_group_members`, `chat_group_messages` | `users` | Tạo/mở nhóm chat báo lỗi DB; chat 1–1 không ảnh hưởng |
+| `V7__group_calls.sql` | `group_calls`, `group_call_participants` | V6, `users` | Gọi nhóm vẫn chạy, chỉ lỗi ghi lịch sử (ghi vào log) |
+| `V8__study_groups.sql` | `study_groups`, `study_group_requests`, `study_group_posts` | V6 | Mục Nhóm học tập báo lỗi DB |
+| `V9__document_library.sql` | `documents`, `document_reports` | V6, V8, `users` | Mục Tài liệu báo lỗi DB |
+
+Mỗi file chỉ có `USE studyconnect;` và `CREATE TABLE IF NOT EXISTS`. Không có ALTER, DROP, TRUNCATE hay INSERT; không đụng bảng cũ, bảng AI hay V4. Khóa chính/ngoại dùng `BIGINT UNSIGNED` như bảng `users`. Có FK, index và unique chống trùng (tin nhắn theo người gửi + mã Client, yêu cầu đang chờ, báo cáo đang mở, tài liệu theo người tải lên + mã yêu cầu). **Cú pháp chưa được chạy trên MySQL thật** (máy này không có DB của dự án). V9 dùng cột sinh và CHECK, cần MySQL ≥ 8.0.16; Docker hiện dùng `mysql:8.4`.
+
+Cách áp dụng an toàn, **chỉ sau khi chủ dự án xác nhận** (ví dụ với container `studyConnect-mysql`; tên container, user và DB trên máy khác có thể khác):
+
+```bash
+# Mật khẩu chỉ nằm trong biến môi trường của phiên shell, không xuất hiện trên dòng lệnh
+read -rsp "Mật khẩu MySQL root: " MYSQL_PWD; echo; export MYSQL_PWD
+MYSQL="docker exec -i -e MYSQL_PWD studyConnect-mysql mysql -u root"
+
+# 1. Sao lưu, rồi kiểm tra kích thước và SHA-256 của bản dump
+docker exec -e MYSQL_PWD studyConnect-mysql mysqldump --single-transaction --routines --triggers -u root studyconnect > studyconnect-before-v6-v9.sql
+ls -l studyconnect-before-v6-v9.sql && sha256sum studyconnect-before-v6-v9.sql
+
+# 2. (Khuyến nghị) chạy thử trên DB nháp nạp từ bản dump, bỏ dòng USE để không chạm DB thật
+$MYSQL -e "CREATE DATABASE studyconnect_migtest CHARACTER SET utf8mb4"
+$MYSQL studyconnect_migtest < studyconnect-before-v6-v9.sql
+for v in V6__group_conversations V7__group_calls V8__study_groups V9__document_library; do
+  sed '/^USE /d' server/src/main/resources/db/migration/$v.sql | $MYSQL studyconnect_migtest || break
+done
+
+# 3. Áp dụng thật theo đúng thứ tự V6 → V7 → V8 → V9 (dừng ngay nếu một bước lỗi)
+for v in V6__group_conversations V7__group_calls V8__study_groups V9__document_library; do
+  $MYSQL < server/src/main/resources/db/migration/$v.sql || break
+done
+unset MYSQL_PWD
+```
+
+Trên Windows PowerShell 5.1, không pipe file SQL vào `docker exec` (5.1 đổi mã hóa). Dùng `cmd /c "docker exec -i -e MYSQL_PWD studyConnect-mysql mysql -u root < server\src\main\resources\db\migration\V6__group_conversations.sql"` sau khi đặt `$env:MYSQL_PWD`. DB nháp `studyconnect_migtest` do người chạy tự quyết định giữ hay bỏ, hướng dẫn này không xóa. Sau khi áp dụng, kiểm tra `SHOW TABLES` (thêm 10 bảng) rồi chạy test chỉ đọc: `mvn test '-Dstudyconnect.test.mysql.groups=true' '-Dtest=GroupFeaturesReadOnlyTest' '-Dsurefire.failIfNoSpecifiedTests=false'`.
+
+### Cấu hình mới (không bắt buộc, đã có mặc định)
+
+| Khóa trong `server-data/config/server.properties` | Mặc định | Ghi chú |
+| --- | --- | --- |
+| `server.group.call.max.participants` | 6 | 3–8; áp dụng khi khởi động lại Server; Client hiện giới hạn trong UI |
+| `storage.library.dir` | `server-data/uploads/library` | Thư mục tệp thư viện; nên nằm trong vùng được sao lưu cùng `server-data` |
+| `storage.max.library.mb` | 25 | 1–200; Server gửi cho Client khi bắt tay |
+
+Ba khóa đều có ô trong **Cài đặt Server**. Giới hạn nhóm chat: 3–50 người khi tạo, tối đa 50. Không có cổng mới.
+
+### Lệnh đã chạy và kết quả
+
+Mọi lệnh chạy bằng JDK 17, Maven 3.9.15, thư mục gốc qua junction ASCII (đường dẫn có dấu làm Maven lỗi), profile `isolated-build` (output ở `.verification-build`, không đụng `target/classes` của IDE).
+
+| Lệnh | Kết quả | Log |
+| --- | --- | --- |
+| `mvn -B -Pisolated-build clean package` (G1) | SUCCESS — Client 55, Server 67 (8 bỏ qua) | `g1-build.log` |
+| `mvn -B -Pisolated-build clean package` (G2) | SUCCESS — Client 60, Server 85 (8 bỏ qua) | `g2-build.log` |
+| `mvn -B -Pisolated-build clean package` (G3) | SUCCESS — Client 63, Server 94 (8 bỏ qua) | `g3-build.log` |
+| `mvn -B -Pisolated-build clean package` (G4) | SUCCESS — Client 77, Server 105 (8 bỏ qua) | `g4-build.log` |
+| `mvn -B -Pisolated-build -pl server -am test -Dtest=ServerMenuSmokeTest -Dstudyconnect.test.gui=true` | 2/2 đạt | `g4-gui-smoke.log` |
+| **`mvn -B -Pisolated-build clean package -Dstudyconnect.test.gui=true` (G5, cuối cùng)** | **SUCCESS — Client 77/77; Server 108, 99 đạt, 9 bỏ qua (MySQL/E2E); 0 lỗi** | `g5-regression.log` |
+
+Fat JAR Client trong `.verification-build/client/` có 101 class `webcam-capture` thật, không dùng stub. Test socket chạy TCP/UDP thật trên loopback với ≥3 Client v2 và một Client v1 cho chat nhóm, gọi nhóm, nhóm học tập và tài liệu. Test service dùng DAO trong bộ nhớ, **không phải MySQL**.
+
+### Chưa chạy (NOT RUN)
+
+- **MySQL thật:** DB cấu hình `localhost:3308` không chạy trên máy này. Máy có một MySQL khác ở cổng 3306 nhưng không phải DB của dự án, nên không dùng và không đổi cấu hình. Các test `-Dstudyconnect.test.mysql=true`, `-Dstudyconnect.test.e2e=true` và `GroupFeaturesReadOnlyTest` chưa chạy.
+- **GUI nhiều Client:** chưa mở 3 Client thật để thao tác, dù backend đã có test socket ≥3 Client.
+- **Thiết bị và mạng:** chưa thử camera/micro/loa thật cho gọi nhóm, LAN, Internet hay NAT. Chưa thử VPS.
+- **Nexora AI:** không sửa, không kiểm thử end-to-end.
+
+### Chạy để nghiệm thu
+
+1. Áp dụng V6–V9 như trên (sau xác nhận), khởi động MySQL, chạy Server như mục 6 bên dưới, rồi bấm **Khởi động**.
+2. Mở ≥3 Client từ JAR riêng: `./run-client.ps1` lần đầu, sau đó `./run-client.ps1 -SkipBuild -ServerHost <địa chỉ Server>` cho mỗi Client tiếp theo. Mỗi Client dùng một tài khoản khác nhau.
+3. Không `clean`/Rebuild khi Client hoặc Server đang chạy từ `target/classes`. Profile `isolated-build` an toàn khi build song song.
+
+### Checklist nghiệm thu G1–G4 (PENDING MANUAL QA)
+
+- [ ] Chat nhóm 3 Client: tạo nhóm, đổi tên, gửi/nhận, đã xem x/y, tải tin cũ hơn. Mất mạng rồi gửi lại không bị trùng. Kết nối lại thì nhận đủ tin.
+- [ ] Xóa thành viên: người bị xóa mất nhóm ngay, không nhận tin hay sự kiện; thêm lại chỉ thấy tin mới. Chủ nhóm rời thì quyền được chuyển.
+- [ ] Chat 1–1 và cuộc gọi 1–1 vẫn hoạt động; camera 1–1 giữ hướng như sau bản sửa M6.
+- [ ] Gọi nhóm ≥3 người: mời, nhận/từ chối, tham gia giữa chừng, mic/camera, video đúng người, không nghe tiếng mình, rời/kết thúc theo quyền. Người thứ 7 bị chặn (giới hạn 6). Khóa tài khoản hoặc xóa khỏi nhóm thì bị đưa ra.
+- [ ] Nhóm học tập: công khai/riêng tư, tham gia tự do/cần duyệt/chỉ mời, thảo luận, vai trò. Người ngoài không thấy nhóm riêng tư. "Mở trò chuyện nhóm" mở đúng hội thoại.
+- [ ] Tài liệu: tải lên công khai và tài liệu nhóm; người ngoài không thấy tài liệu nhóm. Tải về có tiến độ và Hủy; xem trước ảnh/txt/docx/pptx; pdf báo không hỗ trợ xem trước. Sửa/xóa theo quyền; báo cáo trùng bị chặn.
+- [ ] Quản trị: 9 menu giữ nguyên; các tab mới có dữ liệu thật, không lộ nội dung tin nhắn/bài thảo luận. Ẩn/hiện/xóa tài liệu, xử lý báo cáo, kết thúc cuộc gọi nhóm đều ghi Nhật ký ADMIN. Đóng Client thì giải phóng cuộc gọi, tệp tạm và listener.
+
+### Cập nhật VPS (hướng dẫn cho chủ dự án — phiên này không SSH, không deploy, không đổi DB trên VPS)
+
+Giả định: VPS Linux chạy Java 17, Maven, MySQL 8 trong Docker; Server là ứng dụng Swing, chạy bằng đúng cách VPS đang dùng (phiên đồ họa/VNC hoặc màn hình ảo). Đợt này không đổi cách khởi động.
+
+1. **Ghi lại trạng thái:** `git log -1`, `git status`. Nếu có thay đổi cục bộ, sao lưu trước; không `git reset --hard`, không `git clean`.
+2. **Sao lưu, không sửa gì:**
+   - DB bằng `mysqldump --single-transaction` (lệnh ở mục migration), kiểm tra SHA-256.
+   - Thư mục `server-data/` (cấu hình, uploads, logs), ví dụ `tar czf server-data-$(date +%F).tar.gz server-data`.
+   - Ghi lại nơi đặt cấu hình AI (`STUDYCONNECT_AI_INTERNAL_SECRET`, `NEXORA_RAG_URL`, `STUDYCONNECT_DB_PASSWORD` trong env/service), không sao chép secret vào Git. **Không chạy `docker compose down -v`**, không xóa volume.
+3. **Cập nhật mã** sau khi bản G1–G5 đã được merge vào `main`: `git fetch origin` rồi `git merge --ff-only origin/main`.
+4. **Dừng Server** (Dừng trong GUI rồi đóng), rồi build: `mvn -B clean package`. Unit test không cần DB. VPS yếu có thể đặt `MAVEN_OPTS=-Xmx512m`. Không build đè `target/classes` khi Server còn chạy; nếu cần build trước rồi mới dừng thì dùng `-Pisolated-build`.
+5. **Migration:** chỉ khi đã xác nhận, áp dụng V6 → V9 như mục trên. Nên chạy thử trên DB nháp trước.
+6. **Cấu hình:** giữ nguyên `server-data/config/server.properties`. Ba khóa mới có mặc định; nếu khai báo thì trên Linux dùng dấu `/` (ví dụ `storage.library.dir=server-data/uploads/library`). Kiểm tra dung lượng đĩa cho thư viện tài liệu.
+7. **Firewall:** không có cổng mới. Mở TCP 2006, 2007 và UDP 50000, 50001 như cũ; không mở MySQL ra Internet. Media nhóm kiểm tra IP nguồn UDP trùng IP của kết nối TCP cùng người dùng, nên Client phải ra Internet qua cùng một địa chỉ cho cả TCP và UDP (NAT thông thường đáp ứng được).
+8. **Băng thông gọi nhóm:** relay gửi mỗi luồng tới N−1 người, lưu lượng ra ≈ N × (N−1) × bitrate mỗi người. Xem B/s thật ở **Giám sát mạng → UDP**. VPS yếu nên đặt `server.group.call.max.participants` 3–4.
+9. **Khởi động lại Server**, bấm **Khởi động**, kiểm tra dải dịch vụ xanh, **Nhật ký** không có lỗi, và tab **Giao tiếp → Gọi nhóm** hiện trạng thái relay.
+10. **Client Windows:** phát hành fat JAR mới và chạy `java -jar client-1.0-SNAPSHOT-jar-with-dependencies.jar <địa chỉ VPS> 2006 2007`. Host và cổng là tham số, không hardcode.
+11. **Quay lui:** dừng Server, chạy bản build hoặc commit trước. Các bảng V6–V9 chỉ là bảng thêm; bản cũ không dùng tới nên không cần xóa. Chỉ khôi phục từ dump khi chủ dự án quyết định.
+
+**Tương thích giao thức:** Server mới + Client cũ thì chức năng cũ chạy bình thường, Client cũ không nhận sự kiện mới. Client mới + Server cũ thì Client tự tắt các mục G1–G4 và hiện lý do. Đủ chức năng khi cả Server và Client đều mới và DB đã có V6–V9. Định dạng gói UDP 1–1 không đổi; gói nhóm có byte đầu `0xA7`.
+
+### Gói source bàn giao
+
+Nếu cần đóng gói, chỉ lấy file Git theo dõi hoặc chưa theo dõi nhưng không bị `.gitignore` loại trừ: `git ls-files --cached --others --exclude-standard`. Như vậy tự loại `.git`, `target`, `.verification-build`, `.runtime`, `.integration-backups`, `server-data/uploads|config|logs`. Kiểm tra lại không có `.idea/`, log, dump `.sql` sao lưu hay file chứa mật khẩu trước khi gửi. Phiên này **không tạo gói và không commit/push**.
+
 
 ## Mốc mã nguồn để tiếp tục triển khai
 

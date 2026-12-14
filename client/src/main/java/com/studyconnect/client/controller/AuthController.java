@@ -13,6 +13,8 @@ import com.studyconnect.client.view.auth.RegisterFrame;
 import com.studyconnect.client.view.main.MainFrame;
 import com.studyconnect.client.view.component.CommentDialog;
 import com.studyconnect.client.view.message.MessagesPanel;
+import com.studyconnect.client.view.study.StudyGroupsPanel;
+import com.studyconnect.client.view.document.DocumentLibraryPanel;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
@@ -43,6 +45,10 @@ public class AuthController {
     private MainController mainController;
     private MessageController messageController;
     private CallController activeCallController;
+    private GroupCallController activeGroupCallController;
+    private StudyGroupController activeStudyGroupController;
+    private DocumentLibraryController activeDocumentController;
+    private DocumentLibraryController activeGroupDocumentController;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
 
@@ -424,21 +430,65 @@ public class AuthController {
         mainController.setLogoutHandler(this::logout);
 
         messageController.setCallController(callController);
+        GroupCallController groupCallController = new GroupCallController(mainFrame, callService, tcpClient,
+                currentUser.getId(), currentUser.getFullName() == null || currentUser.getFullName().isBlank()
+                        ? currentUser.getUsername() : currentUser.getFullName(), callController::isBusy);
+        messageController.setGroupCallController(groupCallController);
+        activeGroupCallController = groupCallController;
         mainFrame.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosed(java.awt.event.WindowEvent e) {
                 callController.close();
+                groupCallController.close();
+                StudyGroupController studyGroups = activeStudyGroupController;
+                if (studyGroups != null) studyGroups.close();
+                closeDocumentControllers();
             }
 
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {
                 callController.close();
+                groupCallController.close();
+                StudyGroupController studyGroups = activeStudyGroupController;
+                if (studyGroups != null) studyGroups.close();
+                closeDocumentControllers();
             }
         });
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
         mainFrame.setMessagesPanel(messagesPanel);
         mainFrame.setMessagesPageListener(messageController::loadConversations);
         messageController.loadConversations();
+
+
+        StudyGroupsPanel studyGroupsPanel = new StudyGroupsPanel(currentUser.getId());
+        MessageController chatController = messageController;
+        MainFrame frame = mainFrame;
+        StudyGroupController studyGroupController = new StudyGroupController(mainFrame, studyGroupsPanel,
+                new StudyGroupClientService(tcpClient, CurrentUser.getToken()), messageService, tcpClient,
+                currentUser.getId(), chatGroupId -> {
+                    frame.showMessagesPage();
+                    chatController.openGroupById(chatGroupId);
+                });
+        activeStudyGroupController = studyGroupController;
+        mainFrame.setStudyGroupsPanel(studyGroupsPanel);
+        mainFrame.setStudyGroupsPageListener(studyGroupController::onPageShown);
+
+
+        DocumentClientService documentService =
+                new DocumentClientService(tcpClient, fileTransferClient, CurrentUser.getToken());
+        DocumentLibraryPanel documentsPanel = new DocumentLibraryPanel(false);
+        activeDocumentController = new DocumentLibraryController(mainFrame, documentsPanel, documentService,
+                new StudyGroupClientService(tcpClient, CurrentUser.getToken()), tcpClient);
+        mainFrame.setDocumentsPanel(documentsPanel);
+        mainFrame.setDocumentsPageListener(activeDocumentController::onPageShown);
+        DocumentLibraryPanel groupDocumentsPanel = new DocumentLibraryPanel(true);
+        DocumentLibraryController groupDocumentController = new DocumentLibraryController(mainFrame,
+                groupDocumentsPanel, documentService, null, tcpClient);
+        activeGroupDocumentController = groupDocumentController;
+        studyGroupsPanel.getDocumentsTabHost().removeAll();
+        studyGroupsPanel.getDocumentsTabHost().add(groupDocumentsPanel, java.awt.BorderLayout.CENTER);
+        studyGroupsPanel.setDocumentsTabVisible(documentService.isAvailable());
+        studyGroupsPanel.setSelectionListener(groupDocumentController::setStudyGroup);
 
         mainFrame.setVisible(true);
         startSessionServices();
@@ -486,7 +536,17 @@ public class AuthController {
         mainFrame.setCommentListener(this::openComments);
     }
 
-    
+
+
+    private void closeDocumentControllers() {
+        DocumentLibraryController library = activeDocumentController;
+        DocumentLibraryController groupLibrary = activeGroupDocumentController;
+        activeDocumentController = null;
+        activeGroupDocumentController = null;
+        if (library != null) library.close();
+        if (groupLibrary != null) groupLibrary.close();
+    }
+
     private void startSessionServices() {
         tcpClient.addServerEventListener(ServerEventType.SESSION_REVOKED, event -> {
             String reason = event.getData() == null || event.getData().isBlank()
@@ -559,6 +619,15 @@ public class AuthController {
             connectionMonitor = null;
         }
         tcpClient.removeAllServerEventListeners();
+        if (activeGroupCallController != null) {
+            activeGroupCallController.close();
+            activeGroupCallController = null;
+        }
+        if (activeStudyGroupController != null) {
+            activeStudyGroupController.close();
+            activeStudyGroupController = null;
+        }
+        closeDocumentControllers();
         if (activeCallController != null) {
             activeCallController.close();
             activeCallController = null;

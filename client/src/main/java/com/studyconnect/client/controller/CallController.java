@@ -72,6 +72,11 @@ public class CallController implements AutoCloseable {
         connectionWatcher.start();
     }
 
+
+    public boolean isBusy() {
+        return activeCall != null || dialing;
+    }
+
     public void startAudioCall(long receiverId) {
         startCall(receiverId, "AUDIO");
     }

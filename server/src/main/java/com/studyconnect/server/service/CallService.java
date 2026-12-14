@@ -18,6 +18,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.LongPredicate;
 import java.util.function.ToLongFunction;
 
 public class CallService implements AutoCloseable {
@@ -49,6 +50,7 @@ public class CallService implements AutoCloseable {
 
     private volatile Consumer<CallDTO> autoEndListener;
     private volatile ToLongFunction<String> mediaActivity;
+    private volatile LongPredicate otherCallBusy = userId -> false;
 
     public CallService(ClientConnectionManager connectionManager) {
         this(connectionManager, null, 45);
@@ -75,6 +77,15 @@ public class CallService implements AutoCloseable {
 
     public void setMediaActivity(ToLongFunction<String> activity) {
         mediaActivity = activity;
+    }
+
+
+    public void setOtherCallBusy(LongPredicate busy) {
+        otherCallBusy = busy == null ? userId -> false : busy;
+    }
+
+    public boolean isBusy(long userId) {
+        return activeCallsByUser.containsKey(userId);
     }
 
     public synchronized CallDTO requestCall(long callerId, CallRequestDTO request) {
@@ -104,7 +115,8 @@ public class CallService implements AutoCloseable {
             );
         }
 
-        if (activeCallsByUser.containsKey(callerId) || activeCallsByUser.containsKey(calleeId)) {
+        if (activeCallsByUser.containsKey(callerId) || activeCallsByUser.containsKey(calleeId)
+                || otherCallBusy.test(callerId) || otherCallBusy.test(calleeId)) {
             throw new IllegalArgumentException(
                     "Người dùng đang có cuộc gọi khác"
             );

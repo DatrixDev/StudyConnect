@@ -36,6 +36,16 @@ public class ServerFrame extends JFrame {
                     follow.followingId(), ServerTheme.formatTime(follow.createdAt())},
             follow -> follow.followerName() + " " + follow.followingName(),
             "Tìm theo tên người dùng...");
+    private final DataTablePanel<com.studyconnect.server.model.dao.GroupChatDAO.AdminMembershipRow> membershipPanel =
+            new DataTablePanel<>(
+                    new String[]{"User ID", "Tài khoản", "Họ tên", "Nhóm", "Trạng thái nhóm", "Vai trò", "Thành viên",
+                            "Tham gia lúc", "Rời lúc"},
+                    row -> new Object[]{row.userId(), row.username(), row.fullName(), "#" + row.groupId() + " "
+                            + row.groupName(), "ACTIVE".equals(row.groupStatus()) ? "Hoạt động" : "Đã giải tán",
+                            roleText(row.role()), memberStatusText(row.status()), ServerTheme.formatTime(row.joinedAt()),
+                            ServerTheme.formatTime(row.leftAt())},
+                    row -> row.username() + " " + row.fullName() + " " + row.groupName(),
+                    "Tìm tài khoản hoặc nhóm...");
     private final NetworkMonitoringPanel networkPanel = new NetworkMonitoringPanel();
     private final ContentPanel contentPanel = new ContentPanel();
     private final CommunicationPanel communicationPanel = new CommunicationPanel();
@@ -100,6 +110,14 @@ public class ServerFrame extends JFrame {
         JTabbedPane userTabs = new JTabbedPane();
         userTabs.addTab("Tài khoản", userPanel);
         userTabs.addTab("Theo dõi", followPanel);
+        for (String role : new String[]{"OWNER", "ADMIN", "MEMBER"}) {
+            membershipPanel.addFilter("Mọi vai trò", roleText(role), row -> role.equals(row.role()));
+        }
+        for (String status : new String[]{"ACTIVE", "LEFT", "REMOVED"}) {
+            membershipPanel.addFilter("Mọi trạng thái", memberStatusText(status), row -> status.equals(row.status()));
+        }
+        membershipPanel.setEmptyText("Chưa có thành viên nhóm (hoặc chưa áp dụng migration V6).");
+        userTabs.addTab("Nhóm & vai trò", membershipPanel);
 
         pageDeck.add(dashboardPanel, DASHBOARD_PAGE);
         pageDeck.add(networkPanel, NETWORK_PAGE);
@@ -576,6 +594,28 @@ public class ServerFrame extends JFrame {
     public NetworkMonitoringPanel getNetworkPanel() { return networkPanel; }
     public UserManagementPanel getUserPanel() { return userPanel; }
     public DataTablePanel<AdminFollowDTO> getFollowPanel() { return followPanel; }
+    public DataTablePanel<com.studyconnect.server.model.dao.GroupChatDAO.AdminMembershipRow> getMembershipPanel() {
+        return membershipPanel;
+    }
+
+    private static String roleText(String role) {
+        if (role == null) return "--";
+        return switch (role) {
+            case "OWNER" -> "Chủ nhóm";
+            case "ADMIN" -> "Quản trị viên";
+            default -> "Thành viên";
+        };
+    }
+
+    private static String memberStatusText(String status) {
+        if (status == null) return "--";
+        return switch (status) {
+            case "ACTIVE" -> "Đang tham gia";
+            case "LEFT" -> "Đã rời";
+            case "REMOVED" -> "Bị xóa";
+            default -> status;
+        };
+    }
     public ContentPanel getContentPanel() { return contentPanel; }
     public CommunicationPanel getCommunicationPanel() { return communicationPanel; }
     public FilePanel getFilePanel() { return filePanel; }

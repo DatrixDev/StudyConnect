@@ -38,6 +38,8 @@ public class ClientHandler implements Runnable {
     private final LongAdder responses = new LongAdder();
 
     private volatile long lastActivityAt = connectedAt;
+
+    private volatile int protocolVersion = com.studyconnect.common.protocol.ProtocolInfo.VERSION_LEGACY;
     private volatile DataInputStream input;
     private volatile DataOutputStream output;
 
@@ -315,6 +317,14 @@ public class ClientHandler implements Runnable {
     }
 
     public String getConnectionId() { return connectionId; }
+    public int getProtocolVersion() { return protocolVersion; }
+    public void setProtocolVersion(int protocolVersion) {
+        this.protocolVersion = Math.max(com.studyconnect.common.protocol.ProtocolInfo.VERSION_LEGACY, protocolVersion);
+    }
+
+    public boolean supportsEvent(com.studyconnect.common.protocol.ServerEventType type) {
+        return type != null && protocolVersion >= type.getMinProtocolVersion();
+    }
     public long getReceivedBytes() { return receivedBytes.sum(); }
     public long getSentBytes() { return sentBytes.sum(); }
     public long getRequestCount() { return requests.sum(); }

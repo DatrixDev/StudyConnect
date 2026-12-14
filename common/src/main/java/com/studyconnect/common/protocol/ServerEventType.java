@@ -16,5 +16,29 @@ public enum ServerEventType {
     FOLLOW_UPDATED,
     SESSION_REVOKED,
 
-    CALL_UPDATED
+    CALL_UPDATED,
+
+
+    GROUP_MESSAGE_RECEIVED(ProtocolInfo.VERSION_GROUPS),
+    GROUP_RECEIPT_UPDATED(ProtocolInfo.VERSION_GROUPS),
+    GROUP_UPDATED(ProtocolInfo.VERSION_GROUPS),
+    GROUP_REMOVED(ProtocolInfo.VERSION_GROUPS),
+    GROUP_CALL_UPDATED(ProtocolInfo.VERSION_GROUPS),
+    STUDY_GROUP_UPDATED(ProtocolInfo.VERSION_GROUPS),
+    DOCUMENT_UPDATED(ProtocolInfo.VERSION_GROUPS);
+
+    private final int minProtocolVersion;
+
+    ServerEventType() {
+        this(ProtocolInfo.VERSION_LEGACY);
+    }
+
+    ServerEventType(int minProtocolVersion) {
+        this.minProtocolVersion = minProtocolVersion;
+    }
+
+    
+    public int getMinProtocolVersion() {
+        return minProtocolVersion;
+    }
 }

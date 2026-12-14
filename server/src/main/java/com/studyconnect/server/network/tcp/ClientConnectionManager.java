@@ -101,7 +101,7 @@ public class ClientConnectionManager {
         }
 
         for (ClientHandler handler : usersByConnection.keySet()) {
-            if (handler == excludedConnection
+            if (handler == excludedConnection || !handler.supportsEvent(event.getType())
                     || !handler.isOpen() || !hasValidSession(handler)) {
                 continue;
             }
@@ -122,6 +122,11 @@ public class ClientConnectionManager {
     }
 
     public boolean sendToUser(long userId, ServerEvent<String> event) {
+        return sendToUser(userId, event, null);
+    }
+
+
+    public boolean sendToUser(long userId, ServerEvent<String> event, ClientHandler excludedConnection) {
         if (userId <= 0 || event == null) {
             return false;
         }
@@ -131,7 +136,9 @@ public class ClientConnectionManager {
         }
         boolean delivered = false;
         for (ClientHandler handler : new ArrayList<>(userConnections)) {
+            if (handler == excludedConnection) continue;
             if (!Long.valueOf(userId).equals(usersByConnection.get(handler))) continue;
+            if (!handler.supportsEvent(event.getType())) continue;
             if (!handler.isOpen() || !hasValidSession(handler)) {
                 handler.close();
                 unregister(handler);
@@ -150,6 +157,26 @@ public class ClientConnectionManager {
             }
         }
         return delivered;
+    }
+
+
+    public Set<Long> sendToUsers(java.util.Collection<Long> userIds, ServerEvent<String> event) {
+        Set<Long> delivered = new HashSet<>();
+        if (userIds == null || event == null) return delivered;
+        for (Long userId : new java.util.LinkedHashSet<>(userIds)) {
+            if (userId != null && sendToUser(userId, event)) delivered.add(userId);
+        }
+        return delivered;
+    }
+
+
+    public boolean isUserReachable(long userId, ServerEventType type) {
+        Set<ClientHandler> userConnections = connectionsByUser.get(userId);
+        if (userConnections == null) return false;
+        for (ClientHandler handler : userConnections) {
+            if (handler.isOpen() && hasValidSession(handler) && handler.supportsEvent(type)) return true;
+        }
+        return false;
     }
 
     public int getConnectionCount() {

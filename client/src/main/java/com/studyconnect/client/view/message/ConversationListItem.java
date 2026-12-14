@@ -42,8 +42,13 @@ public class ConversationListItem extends JPanel {
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
         AvatarView avatar = new AvatarView(displayName(), 48);
-        avatar.setOnline(conversation.isOnline());
-        applyAvatar(avatar, conversation.getOtherUserAvatarUrl());
+        if (conversation.isGroup()) {
+
+            avatar.setOnline(false);
+        } else {
+            avatar.setOnline(conversation.isOnline());
+            applyAvatar(avatar, conversation.getOtherUserAvatarUrl());
+        }
         add(avatar, BorderLayout.WEST);
 
         JPanel center = new JPanel();
@@ -52,6 +57,11 @@ public class ConversationListItem extends JPanel {
         JLabel name = new JLabel(displayName());
         name.setFont(MainTheme.font(Font.BOLD, 14));
         name.setForeground(MainTheme.NAVY);
+        if (conversation.isGroup()) {
+            name.setIcon(MainTheme.svgIcon(MainTheme.IconType.GROUP, 14, MainTheme.MUTED));
+            name.setIconTextGap(5);
+            name.setToolTipText("Nhóm · " + conversation.getMemberCount() + " thành viên");
+        }
         name.setAlignmentX(Component.LEFT_ALIGNMENT);
         JLabel preview = new JLabel(preview());
         preview.setFont(MainTheme.font(Font.PLAIN, 12));
@@ -95,6 +105,10 @@ public class ConversationListItem extends JPanel {
         return conversation.getOtherUserId();
     }
 
+    public String getConversationKey() {
+        return conversation.conversationKey();
+    }
+
     public void setSelected(boolean selected) {
         this.selected = selected;
         updateBackground();
@@ -114,6 +128,10 @@ public class ConversationListItem extends JPanel {
     }
 
     private String displayName() {
+        if (conversation.isGroup()) {
+            String groupName = conversation.getGroupName();
+            return groupName == null || groupName.isBlank() ? "Nhóm" : groupName;
+        }
         String name = conversation.getOtherUserName();
         if (name == null || name.isBlank()) name = conversation.getOtherUsername();
         return name == null || name.isBlank() ? "Người dùng" : name;
@@ -123,6 +141,10 @@ public class ConversationListItem extends JPanel {
         MessageDTO message = conversation.getLastMessage();
         if (message == null || message.getContent() == null) return "";
         String text = message.getContent().replace('\n', ' ').trim();
+        if (conversation.isGroup() && !message.isSystemMessage()
+                && message.getSenderName() != null && !message.getSenderName().isBlank()) {
+            text = message.getSenderName().trim() + ": " + text;
+        }
         return text.length() > 38 ? text.substring(0, 38) + "…" : text;
     }
 

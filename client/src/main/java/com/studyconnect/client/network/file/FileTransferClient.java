@@ -1,5 +1,7 @@
 package com.studyconnect.client.network.file;
 
+import com.studyconnect.common.dto.DocumentCommandDTO;
+import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.util.JsonUtils;
@@ -9,7 +11,10 @@ import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Set;
 
@@ -18,6 +23,10 @@ public class FileTransferClient {
     private static final int READ_TIMEOUT_MILLIS = 30_000;
     private static final int REJECTION_READ_TIMEOUT_MILLIS = 3_000;
     private static final long MAX_DOWNLOAD_SIZE = 50L * 1024 * 1024;
+
+    private static final long MAX_DOCUMENT_SIZE = 200L * 1024 * 1024;
+
+    private static final long MAX_PREVIEW_SIZE = 10L * 1024 * 1024;
 
     
     public static final long MAX_AVATAR_SIZE = 5L * 1024 * 1024;
@@ -182,6 +191,18 @@ public class FileTransferClient {
             ProgressListener listener,
             String action
     ) throws IOException {
+        return sendFile(operation, file, mimeType, authToken, listener, action, null);
+    }
+
+    private String sendFile(
+            String operation,
+            File file,
+            String mimeType,
+            String authToken,
+            ProgressListener listener,
+            String action,
+            String extraHeader
+    ) throws IOException {
         long fileSize = file.length();
         if (fileSize <= 0) {
             throw new IllegalArgumentException("Tệp " + file.getName() + " không có dữ liệu");
@@ -203,6 +224,7 @@ public class FileTransferClient {
             try {
                 output.writeUTF(operation);
                 output.writeUTF(authToken);
+                if (extraHeader != null) output.writeUTF(extraHeader);
                 output.writeUTF(file.getName());
                 output.writeUTF(mimeType);
                 output.writeLong(fileSize);
@@ -302,6 +324,123 @@ public class FileTransferClient {
                 throw transferFailure(action, exception);
             }
             return fileOutput.toByteArray();
+        }
+    }
+
+
+
+
+    public record Preview(String mode, byte[] data) {
+    }
+
+
+    public DocumentDTO uploadDocument(File file, DocumentCommandDTO meta, String authToken, ProgressListener listener)
+            throws IOException {
+        if (file == null || !file.isFile()) throw new IllegalArgumentException("Hãy chọn một tệp");
+        if (meta == null || meta.getRequestId() == null) throw new IllegalArgumentException("Thiếu mã yêu cầu tải lên");
+        requireToken(authToken);
+        String mimeType = Files.probeContentType(file.toPath());
+        String json = sendFile("UPLOAD_DOCUMENT", file, mimeType == null ? "application/octet-stream" : mimeType,
+                authToken, listener, "tải tài liệu lên", JsonUtils.toJson(meta));
+        DocumentDTO document = JsonUtils.fromJson(json, DocumentDTO.class);
+        if (document == null || document.getId() <= 0) throw new IOException("Server không trả về thông tin tài liệu");
+        return document;
+    }
+
+
+    public void downloadDocument(long documentId, String authToken, Path target, ProgressListener listener)
+            throws IOException {
+        if (documentId <= 0) throw new IllegalArgumentException("Mã tài liệu không hợp lệ");
+        if (target == null) throw new IllegalArgumentException("Chưa chọn nơi lưu");
+        requireToken(authToken);
+        String action = "tải tài liệu";
+        Path directory = target.toAbsolutePath().getParent();
+        if (directory == null) throw new IOException("Thư mục lưu không hợp lệ");
+        try (
+                Socket socket = openSocket(action);
+                DataOutputStream output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                DataInputStream input = new DataInputStream(new BufferedInputStream(socket.getInputStream()))
+        ) {
+            boolean success;
+            String message;
+            long fileSize;
+            try {
+                output.writeUTF("DOWNLOAD_DOCUMENT");
+                output.writeUTF(authToken);
+                output.writeLong(documentId);
+                output.flush();
+                success = input.readBoolean();
+                message = input.readUTF();
+                if (!success) throw new IOException(blankToDefault(message, "Server từ chối " + action));
+                fileSize = input.readLong();
+            } catch (EOFException | SocketTimeoutException | ConnectException exception) {
+                throw transferFailure(action, exception);
+            }
+            if (fileSize <= 0 || fileSize > MAX_DOCUMENT_SIZE) {
+                throw new IOException("Kích thước tài liệu không hợp lệ: " + fileSize);
+            }
+
+            Path partial = Files.createTempFile(directory, ".studyconnect-", ".part");
+            boolean completed = false;
+            try (OutputStream file = new BufferedOutputStream(Files.newOutputStream(partial))) {
+                byte[] buffer = new byte[8192];
+                long received = 0;
+                int lastPercent = report(listener, 0, fileSize, -1);
+                while (received < fileSize) {
+                    int read;
+                    try {
+                        read = input.read(buffer, 0, (int) Math.min(buffer.length, fileSize - received));
+                    } catch (IOException exception) {
+                        throw transferFailure(action, exception);
+                    }
+                    if (read < 0) throw transferFailure(action, new EOFException("Kết nối kết thúc khi chưa tải đủ"));
+                    file.write(buffer, 0, read);
+                    received += read;
+                    lastPercent = report(listener, received, fileSize, lastPercent);
+                }
+                completed = true;
+            } finally {
+                if (!completed) Files.deleteIfExists(partial);
+            }
+            try {
+                try {
+                    Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException exception) {
+                    Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException exception) {
+                Files.deleteIfExists(partial);
+                throw new IOException("Không thể lưu vào " + target + ": " + exception.getMessage(), exception);
+            }
+        }
+    }
+
+
+    public Preview previewDocument(long documentId, String authToken) throws IOException {
+        if (documentId <= 0) throw new IllegalArgumentException("Mã tài liệu không hợp lệ");
+        requireToken(authToken);
+        String action = "xem trước tài liệu";
+        try (
+                Socket socket = openSocket(action);
+                DataOutputStream output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                DataInputStream input = new DataInputStream(new BufferedInputStream(socket.getInputStream()))
+        ) {
+            try {
+                output.writeUTF("PREVIEW_DOCUMENT");
+                output.writeUTF(authToken);
+                output.writeLong(documentId);
+                output.flush();
+                boolean success = input.readBoolean();
+                String mode = input.readUTF();
+                if (!success) throw new IOException(blankToDefault(mode, "Server từ chối " + action));
+                long size = input.readLong();
+                if (size < 0 || size > MAX_PREVIEW_SIZE) throw new IOException("Dữ liệu xem trước không hợp lệ");
+                byte[] data = new byte[(int) size];
+                input.readFully(data);
+                return new Preview(mode, data);
+            } catch (EOFException | SocketTimeoutException | ConnectException exception) {
+                throw transferFailure(action, exception);
+            }
         }
     }
 
