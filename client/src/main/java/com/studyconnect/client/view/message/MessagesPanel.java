@@ -716,7 +716,8 @@ public class MessagesPanel extends JPanel {
                 new EmptyBorder(8, 14, 8, 14)));
         composer.setLineWrap(true);
         composer.setWrapStyleWord(true);
-        composer.setFont(MainTheme.font(Font.PLAIN, 14));
+        // Match message rendering and allow fallback to the system's emoji fonts.
+        composer.setFont(new Font(Font.DIALOG, Font.PLAIN, 14));
         composer.setBorder(new EmptyBorder(6, 10, 6, 10));
         composer.setToolTipText("Nhập tin nhắn (Enter để gửi, Shift+Enter để xuống dòng)");
         JScrollPane composerScroll = new JScrollPane(composer);
@@ -740,7 +741,7 @@ public class MessagesPanel extends JPanel {
         for (String emoji : new String[]{"😀", "😂", "😊", "😍", "😢", "😮", "😡", "👍",
                 "👎", "👏", "🙏", "🎉", "❤", "🔥", "✅", "❓", "📚", "💡"}) {
             JButton item = new JButton(emoji);
-            item.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 18));
+            item.setFont(new Font(Font.DIALOG, Font.PLAIN, 18));
             item.setFocusable(false);
             item.addActionListener(event -> {
                 composer.replaceSelection(emoji);

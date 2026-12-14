@@ -208,7 +208,8 @@ public class MessageBubble extends JPanel {
         area.setWrapStyleWord(true);
         area.setOpaque(false);
         area.setBorder(null);
-        area.setFont(MainTheme.font(Font.PLAIN, 14));
+        // Logical fonts let Java fall back to installed emoji fonts for missing glyphs.
+        area.setFont(new Font(Font.DIALOG, Font.PLAIN, 14));
         area.setForeground(mine ? Color.WHITE : new Color(5, 5, 5));
         area.setCaretColor(area.getForeground());
         area.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
