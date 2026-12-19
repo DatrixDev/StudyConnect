@@ -3,6 +3,7 @@ package com.studyconnect.server.model.dao;
 import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.server.model.database.DatabaseConnection;
+import com.studyconnect.server.model.database.SchemaFeatures;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -42,7 +43,7 @@ public class DocumentDAO {
     private static final String COLUMNS_HEAD = """
             SELECT d.id, d.uploader_id, d.title, d.description, d.subject, d.file_kind, d.original_name,
                    d.extension, d.mime_type, d.size_bytes, d.visibility, d.study_group_id, d.status,
-                   d.download_count, d.created_at, d.updated_at, d.stored_name,
+                   d.download_count, %s AS view_count, d.created_at, d.updated_at, d.stored_name,
                    COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS uploader_name, u.avatar_url,
                    g.name AS group_name, s.chat_group_id,
             """;
@@ -52,26 +53,16 @@ public class DocumentDAO {
               LEFT JOIN study_groups s ON s.id = d.study_group_id
               LEFT JOIN chat_groups g ON g.id = s.chat_group_id
             """;
-    private static final long REPORT_SOURCE_RECHECK_MILLIS = 60_000L;
-    private static volatile boolean contentReports;
-    private static volatile long contentReportsRecheckAt;
-
     /**
-     * Từ V11 báo cáo tài liệu nằm trong content_reports (đã chép dữ liệu cũ);
-     * trước V11 vẫn đọc document_reports. Chưa có V11 thì kiểm tra lại sau mỗi phút.
+     * Từ V11 báo cáo tài liệu nằm trong content_reports (đã chép dữ liệu cũ); trước V11 vẫn đọc document_reports.
      */
     static boolean useContentReports() {
-        if (contentReports) return true;
-        long now = System.currentTimeMillis();
-        if (now < contentReportsRecheckAt) return false;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM content_reports LIMIT 1");
-             ResultSet ignored = statement.executeQuery()) {
-            contentReports = true;
-        } catch (SQLException exception) {
-            contentReportsRecheckAt = now + REPORT_SOURCE_RECHECK_MILLIS;
-        }
-        return contentReports;
+        return SchemaFeatures.contentReports();
+    }
+
+    /** Từ V12 có documents.view_count; trước V12 lượt xem luôn là 0. */
+    static String viewCountColumn() {
+        return SchemaFeatures.documentStats() ? "d.view_count" : "0";
     }
 
     private static String columns() {
@@ -80,10 +71,10 @@ public class DocumentDAO {
                 + " AND r.reporter_id = ? AND r.status IN ('PENDING', 'IN_REVIEW')) AS reported_by_me\n"
                 : "EXISTS (SELECT 1 FROM document_reports r WHERE r.document_id = d.id AND r.reporter_id = ?"
                 + " AND r.status = 'OPEN') AS reported_by_me\n";
-        return COLUMNS_HEAD + "       " + reportedByMe + COLUMNS_TAIL;
+        return COLUMNS_HEAD.formatted(viewCountColumn()) + "       " + reportedByMe + COLUMNS_TAIL;
     }
 
-    private static String openReportsColumn() {
+    static String openReportsColumn() {
         return useContentReports()
                 ? "(SELECT COUNT(*) FROM content_reports r WHERE r.target_type = 'DOCUMENT' AND r.target_id = d.id"
                 + " AND r.status IN ('PENDING', 'IN_REVIEW')) AS open_reports"
@@ -388,6 +379,41 @@ public class DocumentDAO {
         }
     }
 
+    /** Tài liệu chưa xóa của một người, nhiều lượt tải nhất trước (thống kê đóng góp). */
+    public List<DocumentDTO> findTopByUploader(long uploaderId, int limit) throws SQLException {
+        String sql = columns() + " WHERE d.uploader_id = ? AND d.status <> 'DELETED'"
+                + " ORDER BY d.download_count DESC, d.id DESC LIMIT ?";
+        List<DocumentDTO> rows = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, uploaderId);
+            statement.setLong(2, uploaderId);
+            statement.setInt(3, limit);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) rows.add(map(result));
+            }
+        }
+        return rows;
+    }
+
+    /** Tài liệu chưa xóa của chính người tải lên có cùng SHA-256 (khác yêu cầu tải lên này). */
+    public Optional<DocumentDTO> findOwnDuplicate(long uploaderId, String sha256, String requestId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT id FROM documents
+                      WHERE uploader_id = ? AND sha256 = ? AND status <> 'DELETED' AND client_request_id <> ?
+                      ORDER BY id LIMIT 1
+                     """)) {
+            statement.setLong(1, uploaderId);
+            statement.setString(2, sha256);
+            statement.setString(3, requestId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) return Optional.empty();
+                return findById(result.getLong(1), uploaderId);
+            }
+        }
+    }
+
     public long countDocuments() throws SQLException {
         return count("SELECT COUNT(*) FROM documents WHERE status = 'ACTIVE'");
     }
@@ -424,6 +450,7 @@ public class DocumentDAO {
         document.setStudyGroupId(result.getLong("study_group_id"));
         document.setStatus(result.getString("status"));
         document.setDownloadCount(result.getInt("download_count"));
+        document.setViewCount(result.getInt("view_count"));
         document.setCreatedAt(millis(result.getTimestamp("created_at")));
         document.setUpdatedAt(millis(result.getTimestamp("updated_at")));
         document.setUploaderName(result.getString("uploader_name"));

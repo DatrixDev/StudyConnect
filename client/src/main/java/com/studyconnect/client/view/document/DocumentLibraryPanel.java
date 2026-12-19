@@ -54,6 +54,7 @@ public class DocumentLibraryPanel extends JPanel {
             new String[]{"Tất cả tài liệu", "Công khai", "Nhóm học tập của tôi", "Tôi tải lên"});
     private final JButton uploadButton = MainTheme.textButton("Tải tài liệu lên", true);
     private final JLabel formatsLabel = new JLabel();
+    private JLabel titleLabel;
     private final Timer searchTimer;
 
     private final DefaultListModel<DocumentDTO> model = new DefaultListModel<>();
@@ -126,6 +127,15 @@ public class DocumentLibraryPanel extends JPanel {
         return groupMode;
     }
 
+    /** Đặt trong trang Tài liệu có tab: trang ngoài đã có tiêu đề và lề. */
+    public void useEmbeddedLayout(boolean embedded) {
+        if (groupMode) return;
+        if (titleLabel != null) titleLabel.setVisible(!embedded);
+        setOpaque(!embedded);
+        setBorder(embedded ? new EmptyBorder(10, 0, 0, 0) : new EmptyBorder(18, 22, 18, 22));
+        revalidate();
+    }
+
 
 
     private JComponent createHeader() {
@@ -140,6 +150,7 @@ public class DocumentLibraryPanel extends JPanel {
             title.setFont(MainTheme.font(Font.BOLD, 22));
             title.setForeground(MainTheme.TEXT);
             titleRow.add(title, BorderLayout.WEST);
+            titleLabel = title;
         }
         formatsLabel.setForeground(MainTheme.MUTED);
         formatsLabel.setFont(MainTheme.font(Font.PLAIN, 12));
@@ -493,6 +504,7 @@ public class DocumentLibraryPanel extends JPanel {
                 .append(" • ").append(formatTime(document.getCreatedAt()));
         text.append("\nChia sẻ: ").append(shareLabel(document)).append(" • ")
                 .append(document.getDownloadCount()).append(" lượt tải");
+        if (document.getViewCount() > 0) text.append(" • ").append(document.getViewCount()).append(" lượt xem");
         if (document.isHidden()) text.append("\nĐang bị quản trị viên ẩn — chỉ bạn còn thấy tài liệu này.");
         return text.toString();
     }

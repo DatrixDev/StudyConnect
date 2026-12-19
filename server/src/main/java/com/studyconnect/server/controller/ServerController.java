@@ -74,6 +74,17 @@ import com.studyconnect.server.view.FilePanel;
 import com.studyconnect.server.view.ServerFrame;
 import com.studyconnect.server.view.ServerTheme;
 import com.studyconnect.server.view.SettingsPanel;
+import com.studyconnect.server.view.DocumentAdminPanel;
+import com.studyconnect.server.view.DocumentStatsPanel;
+import com.studyconnect.server.model.dao.DocumentAdminDAO;
+import com.studyconnect.server.model.dao.DocumentStatsDAO;
+import com.studyconnect.server.model.dao.DocumentStatsStore;
+import com.studyconnect.server.service.DocumentStatsService;
+import com.studyconnect.server.service.StatsTimeline;
+import com.studyconnect.server.util.CsvWriter;
+import com.studyconnect.common.dto.StatsPointDTO;
+import java.awt.Component;
+import java.awt.GridLayout;
 
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
@@ -119,6 +130,8 @@ public class ServerController implements ServerEventListener {
     private final GroupChatDAO groupChatDAO = new GroupChatDAO();
     private final StudyGroupDAO studyGroupDAO = new StudyGroupDAO(groupChatDAO);
     private final DocumentDAO documentDAO = new DocumentDAO();
+    private final DocumentAdminDAO documentAdminDAO = new DocumentAdminDAO();
+    private int libraryGeneration;
     private final GroupCallHistoryDAO groupCallHistoryDAO = new GroupCallHistoryDAO();
     private final AuthService authService = new AuthService();
     private final PostService postService = new PostService();
@@ -357,9 +370,7 @@ public class ServerController implements ServerEventListener {
         view.getFilePanel().files().addAction("Làm mới", false, false, ignored -> refreshFiles());
         view.getFilePanel().files().addAction("Chi tiết", false, true, this::showFileDetail);
         view.getFilePanel().files().setDoubleClickAction(this::showFileDetail);
-        view.getFilePanel().library().addAction("Làm mới", false, false, ignored -> refreshFiles());
-        view.getFilePanel().library().addAction("Chi tiết", false, true, row -> showDocumentDetail(row.document()));
-        view.getFilePanel().library().setDoubleClickAction(row -> showDocumentDetail(row.document()));
+        initializeLibraryActions();
 
         view.getAiPanel().requests().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().documents().addAction("Làm mới", false, false, ignored -> refreshAi());
@@ -1004,6 +1015,7 @@ public class ServerController implements ServerEventListener {
 
 
     private void refreshFiles() {
+        refreshLibrary();
         load("files", view.getFilePanel().files(), () -> {
             Path uploadDirectory = Paths.get(ServerConfig.current().getUploadDirectory()).toAbsolutePath().normalize();
             List<FilePanel.FileRow> rows = new ArrayList<>();
@@ -1012,20 +1024,367 @@ public class ServerController implements ServerEventListener {
             }
             return rows;
         });
-        load("library-files", view.getFilePanel().library(), () -> {
-            Path libraryDirectory = Paths.get(ServerConfig.current().getLibraryDirectory()).toAbsolutePath().normalize();
-            List<FilePanel.LibraryRow> rows = new ArrayList<>();
-            for (DocumentDAO.AdminDocumentRow document : documentDAO.findForAdmin(LIST_LIMIT)) {
-                boolean onDisk;
-                try {
-                    onDisk = Files.isRegularFile(libraryDirectory.resolve(document.storedName()).normalize());
-                } catch (InvalidPathException exception) {
-                    onDisk = false;
-                }
-                rows.add(new FilePanel.LibraryRow(document, onDisk));
-            }
-            return rows;
+    }
+
+    // ===== Thư viện tài liệu: quản lý, thống kê, quota, trùng lặp (Giai đoạn 3) =====
+
+    /** Thống kê của Server đang chạy (dùng chung bộ nhớ đệm), hoặc bản ngoại tuyến khi Server dừng. */
+    private DocumentStatsService documentStats() {
+        TCPServer current = server;
+        if (current != null && current.isRunning()) {
+            DocumentService live = current.getRequestRouter().getDocumentService();
+            if (live != null && live.getStats() != null) return live.getStats();
+        }
+        return new DocumentStatsService(new DocumentStatsDAO(documentDAO),
+                DocumentStatsService.settingsFrom(ServerConfig.current()));
+    }
+
+    private void initializeLibraryActions() {
+        FilePanel files = view.getFilePanel();
+        DocumentAdminPanel library = files.library();
+        library.setQueryListener(this::queryLibrary);
+        library.addAction("Làm mới", false, false, ignored -> library.refresh());
+        library.addAction("Chi tiết", false, true, this::showLibraryDetail);
+        library.setDoubleClickAction(this::showLibraryDetail);
+        library.addAction("Ẩn tài liệu", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "HIDDEN"));
+        library.addAction("Hiện lại", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "ACTIVE"));
+        library.addAction("Xóa (mềm)", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "DELETED"));
+        library.addAction("Hạn chế tải lên", false, true, row -> restrictUploads(row.document().uploaderId(),
+                row.document().uploaderName()));
+        library.addAction("Xuất CSV", false, false, ignored -> exportLibraryCsv());
+
+        DocumentStatsPanel stats = files.libraryStats();
+        stats.setRefreshAction(this::refreshLibraryStats);
+        stats.setExportAction(points -> exportTimelineCsv(points));
+
+        DataTablePanel<DocumentAdminDAO.UserUsage> usage = files.usage();
+        usage.addAction("Làm mới", false, false, ignored -> refreshLibraryUsage());
+        usage.addAction("Xem tài liệu", false, true, row -> {
+            files.showLibraryTab();
+            library.setUploaderFilter(row.userId(), valueOr(row.name(), row.username()));
         });
+        usage.addAction("Đặt quota", true, true, this::editQuota);
+        usage.addAction("Về mặc định", false, true, this::resetQuota);
+        usage.addAction("Hạn chế tải lên", false, true, row -> restrictUploads(row.userId(),
+                valueOr(row.name(), row.username())));
+        usage.addAction("Xuất CSV", false, false, ignored -> exportTableCsv(usage, "studyconnect-dung-luong-tai-lieu.csv",
+                "usage"));
+        usage.setDoubleClickAction(this::editQuota);
+
+        DataTablePanel<DocumentAdminDAO.DuplicateGroup> duplicates = files.duplicates();
+        duplicates.addAction("Làm mới", false, false, ignored -> refreshLibraryDuplicates());
+        duplicates.addAction("Xem các bản", true, true, row -> {
+            files.showLibraryTab();
+            library.showHash(row.sha256());
+        });
+        duplicates.setDoubleClickAction(row -> {
+            files.showLibraryTab();
+            library.showHash(row.sha256());
+        });
+        duplicates.addAction("Xuất CSV", false, false, ignored -> exportTableCsv(duplicates,
+                "studyconnect-tai-lieu-trung.csv", "duplicates"));
+        files.addTabChangeListener(this::refreshSelectedLibraryTab);
+    }
+
+    private void refreshLibrary() {
+        ServerConfig config = ServerConfig.current();
+        view.getFilePanel().setDefaultQuota(config.getLibraryQuotaMb() * 1024L * 1024L, config.getLibraryDailyUploads());
+        view.getFilePanel().library().refresh();
+        refreshSelectedLibraryTab();
+    }
+
+    private void refreshSelectedLibraryTab() {
+        if (!ServerFrame.FILES_PAGE.equals(currentPage) || !canView(currentPage)) return;
+        Component selected = view.getFilePanel().selectedTab();
+        if (selected == view.getFilePanel().libraryStats()) refreshLibraryStats();
+        else if (selected == view.getFilePanel().usage()) refreshLibraryUsage();
+        else if (selected == view.getFilePanel().duplicates()) refreshLibraryDuplicates();
+    }
+
+    private void queryLibrary(DocumentAdminDAO.Filter filter) {
+        if (!canView(ServerFrame.FILES_PAGE)) return;
+        DocumentAdminPanel panel = view.getFilePanel().library();
+        int generation = ++libraryGeneration;
+        panel.setLoading();
+        new SwingWorker<DocumentAdminDAO.Page<DocumentAdminPanel.Row>, Void>() {
+            @Override
+            protected DocumentAdminDAO.Page<DocumentAdminPanel.Row> doInBackground() throws Exception {
+                DocumentAdminDAO.Page<DocumentAdminDAO.LibraryRow> page = documentAdminDAO.findDocuments(filter);
+                Path directory = Paths.get(ServerConfig.current().getLibraryDirectory()).toAbsolutePath().normalize();
+                List<DocumentAdminPanel.Row> rows = new ArrayList<>();
+                for (DocumentAdminDAO.LibraryRow row : page.items()) rows.add(new DocumentAdminPanel.Row(row,
+                        storedInLibrary(directory, row.storedName())));
+                return new DocumentAdminDAO.Page<>(rows, page.total());
+            }
+
+            @Override
+            protected void done() {
+                if (generation != libraryGeneration) return;
+                try {
+                    DocumentAdminDAO.Page<DocumentAdminPanel.Row> page = get();
+                    panel.setPage(page.items(), page.total(), filter.offset());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.showError("Không thể tải thư viện tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private static boolean storedInLibrary(Path directory, String storedName) {
+        try {
+            Path file = directory.resolve(storedName).normalize();
+            return file.startsWith(directory) && Files.isRegularFile(file);
+        } catch (InvalidPathException exception) {
+            return false;
+        }
+    }
+
+    private void showLibraryDetail(DocumentAdminPanel.Row row) {
+        DocumentAdminDAO.LibraryRow doc = row.document();
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                DocumentAdminDAO.AccessSummary access = documentAdminDAO.accessSummary(doc.id());
+                List<DocumentAdminDAO.LibraryRow> same = new ArrayList<>();
+                if (doc.duplicates() > 0) {
+                    for (DocumentAdminDAO.LibraryRow other : documentAdminDAO.findDocuments(new DocumentAdminDAO.Filter(
+                            doc.sha256(), null, null, null, false, false, 0, DocumentAdminDAO.Sort.OLDEST, 0, 50)).items()) {
+                        if (other.id() != doc.id() && !"DELETED".equals(other.status())) same.add(other);
+                    }
+                }
+                return DocumentAdminPanel.detail(doc, access, same);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    ServerTheme.showDetail(view, "Tài liệu #" + doc.id(), get());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.showError("Không thể tải chi tiết tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void refreshLibraryStats() {
+        if (!canView(ServerFrame.FILES_PAGE) || !loading.add("library-stats")) return;
+        DocumentStatsPanel panel = view.getFilePanel().libraryStats();
+        DocumentStatsPanel.Range range = panel.getRange();
+        panel.setLoading();
+        record Snapshot(DocumentAdminDAO.Overview overview, long openReports, long usable, long total, long downloads30,
+                        boolean detailed, List<StatsPointDTO> timeline, List<DocumentStatsPanel.TopUploader> uploaders,
+                        List<DocumentStatsPanel.TopDocument> documents) {
+        }
+        new SwingWorker<Snapshot, Void>() {
+            @Override
+            protected Snapshot doInBackground() throws Exception {
+                DocumentStatsService stats = documentStats();
+                List<StatsPointDTO> timeline = switch (range) {
+                    case DAYS -> stats.timeline(StatsTimeline.Granularity.DAY, 14, 0);
+                    case WEEKS -> stats.timeline(StatsTimeline.Granularity.WEEK, 12, 0);
+                    case MONTHS -> stats.timeline(StatsTimeline.Granularity.MONTH, 12, 0);
+                };
+                List<DocumentAdminDAO.UserUsage> usage = new ArrayList<>(documentAdminDAO.userUsage(LIST_LIMIT));
+                usage.sort(java.util.Comparator.comparingLong(DocumentAdminDAO.UserUsage::active).reversed());
+                List<DocumentStatsPanel.TopUploader> uploaders = new ArrayList<>();
+                for (DocumentAdminDAO.UserUsage row : usage.subList(0, Math.min(10, usage.size()))) {
+                    if (row.documents() == 0) continue;
+                    uploaders.add(new DocumentStatsPanel.TopUploader(row.userId(), valueOr(row.name(), row.username()),
+                            row.active(), row.usedBytes(), row.downloads()));
+                }
+                List<DocumentStatsPanel.TopDocument> documents = new ArrayList<>();
+                for (DocumentAdminDAO.LibraryRow row : documentAdminDAO.findDocuments(new DocumentAdminDAO.Filter(null,
+                        "ACTIVE", null, null, false, false, 0, DocumentAdminDAO.Sort.DOWNLOADS, 0, 10)).items()) {
+                    documents.add(new DocumentStatsPanel.TopDocument(row.id(), row.title(), row.uploaderName(),
+                            row.downloads(), row.views()));
+                }
+                return new Snapshot(documentAdminDAO.overview(), documentDAO.countOpenReports(), stats.usableSpace(),
+                        stats.totalSpace(), stats.getStore().countedSince(DocumentStatsStore.Kind.DOWNLOAD, 0,
+                        30L * 24 * 3600), stats.getStore().detailedStats(), timeline, uploaders, documents);
+            }
+
+            @Override
+            protected void done() {
+                loading.remove("library-stats");
+                try {
+                    Snapshot data = get();
+                    panel.setData(data.overview(), data.openReports(), data.usable(), data.total(), data.downloads30(),
+                            data.detailed(), data.timeline(), data.uploaders(), data.documents());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.showError("Không thể tải thống kê tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void refreshLibraryUsage() {
+        load("library-usage", view.getFilePanel().usage(), () -> documentAdminDAO.userUsage(LIST_LIMIT));
+    }
+
+    private void refreshLibraryDuplicates() {
+        load("library-duplicates", view.getFilePanel().duplicates(), () -> documentAdminDAO.duplicates(LIST_LIMIT));
+    }
+
+    private void editQuota(DocumentAdminDAO.UserUsage row) {
+        ServerConfig config = ServerConfig.current();
+        JTextField total = new JTextField(row.quotaMb() == null ? "" : String.valueOf(row.quotaMb()), 10);
+        JTextField daily = new JTextField(row.quotaDailyUploads() == null ? "" : String.valueOf(row.quotaDailyUploads()), 10);
+        JTextField note = new JTextField(row.quotaNote() == null ? "" : row.quotaNote(), 28);
+        JPanel form = new JPanel(new GridLayout(0, 1, 0, 4));
+        form.add(new JLabel("Người dùng: " + valueOr(row.name(), row.username()) + " (#" + row.userId() + "), đang dùng "
+                + ServerTheme.formatBytes(row.usedBytes())));
+        form.add(new JLabel("Dung lượng tối đa (MB, 1–" + DocumentStatsService.MAX_QUOTA_MB + "; để trống = mặc định "
+                + config.getLibraryQuotaMb() + " MB):"));
+        form.add(total);
+        form.add(new JLabel("Số tài liệu tải lên tối đa trong 24 giờ (1–" + DocumentStatsService.MAX_DAILY_UPLOADS
+                + "; để trống = mặc định " + config.getLibraryDailyUploads() + "):"));
+        form.add(daily);
+        form.add(new JLabel("Ghi chú (không bắt buộc):"));
+        form.add(note);
+        if (JOptionPane.showConfirmDialog(view, form, "Quota thư viện tài liệu", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        Integer totalMb;
+        Integer dailyUploads;
+        try {
+            totalMb = optionalInt(total.getText(), "Dung lượng tối đa");
+            dailyUploads = optionalInt(daily.getText(), "Số tài liệu mỗi 24 giờ");
+        } catch (IllegalArgumentException exception) {
+            view.showError(exception.getMessage());
+            return;
+        }
+        String detail = "Quota người dùng #" + row.userId() + ": " + (totalMb == null ? "mặc định" : totalMb + " MB")
+                + ", " + (dailyUploads == null ? "mặc định" : dailyUploads + " tài liệu/24 giờ");
+        runPrivileged("Không thể đặt quota", Permission.DOCUMENT_MANAGE, (access, actor) -> {
+            try {
+                documentStats().setQuota(row.userId(), totalMb, dailyUploads, note.getText(),
+                        actor.userId() == null ? 0L : actor.userId());
+            } catch (Exception exception) {
+                auditService.record(actor, "DOCUMENT_QUOTA_SET", "USER", row.userId(), AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "DOCUMENT_QUOTA_SET", "USER", row.userId(), detail);
+            adminLog(detail);
+        }, this::refreshLibraryUsage);
+    }
+
+    private void resetQuota(DocumentAdminDAO.UserUsage row) {
+        if (row.quotaMb() == null && row.quotaDailyUploads() == null) {
+            view.showInfo("Người dùng này đang dùng quota mặc định.");
+            return;
+        }
+        if (!view.confirm("Đưa quota của " + valueOr(row.name(), row.username()) + " về mặc định của Server?")) return;
+        runAudited("Không thể đặt lại quota", Permission.DOCUMENT_MANAGE, "DOCUMENT_QUOTA_RESET", "USER", row.userId(),
+                "Quota người dùng #" + row.userId() + " về mặc định",
+                () -> documentStats().setQuota(row.userId(), null, null, null, 0L), this::refreshLibraryUsage);
+    }
+
+    private static Integer optionalInt(String text, String label) {
+        String value = text == null ? "" : text.strip();
+        if (value.isEmpty()) return null;
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(label + " phải là số nguyên");
+        }
+    }
+
+    private void restrictUploads(long userId, String name) {
+        restrictUser(userId, name, 0L, Permission.DOCUMENT_UPLOAD, () -> {
+            if (ServerFrame.FILES_PAGE.equals(currentPage)) refreshSelectedLibraryTab();
+        });
+    }
+
+    private Path chooseCsv(String fileName) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File(fileName));
+        if (chooser.showSaveDialog(view) != JFileChooser.APPROVE_OPTION) return null;
+        Path target = chooser.getSelectedFile().toPath();
+        return target.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".csv") ? target
+                : target.resolveSibling(target.getFileName() + ".csv");
+    }
+
+    private <T> void exportTableCsv(DataTablePanel<T> table, String fileName, String kind) {
+        List<Object[]> rows = table.visibleRowValues();
+        if (rows.isEmpty()) {
+            view.showInfo("Không có dòng nào để xuất.");
+            return;
+        }
+        Path target = chooseCsv(fileName);
+        if (target == null) return;
+        List<String> header = table.columnNames();
+        exportCsv(target, kind, () -> {
+            CsvWriter.write(target, header, rows);
+            return rows.size();
+        });
+    }
+
+    private void exportTimelineCsv(List<StatsPointDTO> points) {
+        if (points == null || points.isEmpty()) {
+            view.showInfo("Chưa có số liệu để xuất.");
+            return;
+        }
+        Path target = chooseCsv("studyconnect-thong-ke-tai-lieu.csv");
+        if (target == null) return;
+        List<Object[]> rows = new ArrayList<>();
+        for (StatsPointDTO point : points) {
+            rows.add(new Object[]{point.getLabel(), ServerTheme.formatTime(point.getStartMillis()), point.getUploads(),
+                    point.getUploadBytes(), point.getDownloads(), point.getViews()});
+        }
+        exportCsv(target, "timeline", () -> {
+            CsvWriter.write(target, List.of("Mốc", "Bắt đầu", "Tài liệu tải lên", "Dung lượng tải lên (byte)",
+                    "Lượt tải được tính", "Lượt xem được tính"), rows);
+            return rows.size();
+        });
+    }
+
+    /** Xuất toàn bộ kết quả của bộ lọc hiện tại (mọi trang), tối đa 50.000 dòng. */
+    private void exportLibraryCsv() {
+        Path target = chooseCsv("studyconnect-thu-vien-tai-lieu.csv");
+        if (target == null) return;
+        DocumentAdminDAO.Filter filter = view.getFilePanel().library().currentFilter();
+        exportCsv(target, "library", () -> {
+            List<Object[]> rows = new ArrayList<>();
+            int pageSize = DocumentAdminDAO.MAX_PAGE_SIZE;
+            for (int offset = 0; offset < 50_000; offset += pageSize) {
+                List<DocumentAdminDAO.LibraryRow> page = documentAdminDAO.findDocuments(filter.page(offset, pageSize)).items();
+                for (DocumentAdminDAO.LibraryRow row : page) {
+                    rows.add(new Object[]{row.id(), row.title(), row.subject(), row.originalName(), row.fileKind(),
+                            row.sizeBytes(), row.sha256(), row.uploaderId(), row.uploaderName(), row.visibility(),
+                            row.groupName(), row.status(), row.downloads(), row.views(), row.openReports(),
+                            row.duplicates(), ServerTheme.formatTime(row.createdAt())});
+                }
+                if (page.size() < pageSize) break;
+            }
+            CsvWriter.write(target, List.of("ID", "Tiêu đề", "Môn học", "Tên tệp", "Loại", "Dung lượng (byte)",
+                    "SHA-256", "ID người tải lên", "Người tải lên", "Phạm vi", "Nhóm", "Trạng thái", "Lượt tải",
+                    "Lượt xem", "Báo cáo mở", "Bản trùng", "Tải lên lúc"), rows);
+            return rows.size();
+        });
+    }
+
+    private interface CsvJob {
+        int write() throws Exception;
+    }
+
+    /** Xuất CSV cần quyền DOCUMENT_MANAGE và được ghi vào nhật ký kiểm toán. */
+    private void exportCsv(Path target, String kind, CsvJob job) {
+        runPrivileged("Không thể xuất CSV", Permission.DOCUMENT_MANAGE, (access, actor) -> {
+            int count = job.write();
+            auditService.success(actor, "DOCUMENT_EXPORT_CSV", "DOCUMENT_STATS", kind,
+                    count + " dòng -> " + target.getFileName());
+            adminLog("Đã xuất " + count + " dòng (" + kind + ") ra " + target);
+            SwingUtilities.invokeLater(() -> view.showInfo("Đã xuất " + count + " dòng ra " + target));
+        }, null);
     }
 
 
@@ -1709,6 +2068,7 @@ public class ServerController implements ServerEventListener {
         }, () -> {
             refreshContent();
             if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
+            if (ServerFrame.FILES_PAGE.equals(currentPage)) refreshLibrary();
         });
     }
 
@@ -1879,6 +2239,10 @@ public class ServerController implements ServerEventListener {
     }
 
     private void restrictUser(long userId, String name, long reportId) {
+        restrictUser(userId, name, reportId, null, this::refreshModeration);
+    }
+
+    private void restrictUser(long userId, String name, long reportId, Permission preselected, Runnable afterwards) {
         if (userId <= 0) {
             view.showInfo("Báo cáo này không gắn với người dùng nào.");
             return;
@@ -1886,7 +2250,7 @@ public class ServerController implements ServerEventListener {
         AdminSession session = adminSession;
         UserAccess known = session == null ? null : session.lastKnownAccess();
         Object[] form = ModerationPanel.askRestriction(view, valueOr(name, "--") + " (#" + userId + ")",
-                known != null && known.has(Permission.USER_LOCK));
+                known != null && known.has(Permission.USER_LOCK), preselected);
         if (form == null) return;
         ModerationCommandDTO command = new ModerationCommandDTO();
         command.setUserId(userId);
@@ -1898,7 +2262,7 @@ public class ServerController implements ServerEventListener {
             long id = moderation().restrictUser(access, actor, command);
             adminLog("Hạn chế #" + id + ": người dùng #" + userId + " — " + RestrictionDTO.permissionLabel(
                     command.getPermission()) + (serverRunning() ? "" : " (Server đang dừng: áp dụng khi Server chạy)"));
-        }, this::refreshModeration);
+        }, afterwards);
     }
 
     private void restrictByAccount() {

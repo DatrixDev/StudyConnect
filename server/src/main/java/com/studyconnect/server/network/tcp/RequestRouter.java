@@ -17,6 +17,8 @@ import com.studyconnect.server.model.dao.CommentDAO;
 import com.studyconnect.server.model.dao.DocumentDAO;
 import com.studyconnect.server.model.dao.GroupCallHistoryDAO;
 import com.studyconnect.server.model.dao.ModerationDAO;
+import com.studyconnect.server.model.dao.DocumentStatsDAO;
+import com.studyconnect.server.util.ServerConfig;
 import com.studyconnect.server.model.dao.ModerationStore;
 import com.studyconnect.server.model.dao.NotificationDAO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
@@ -325,6 +327,12 @@ public class RequestRouter {
             this.documentService = null;
         }
 
+        if (defaultDatabaseFeatures && this.documentService != null) {
+            ServerConfig config = ServerConfig.current();
+            this.documentService.useStats(new DocumentStatsService(new DocumentStatsDAO(),
+                    DocumentStatsService.settingsFrom(config)));
+        }
+
         if (defaultDatabaseFeatures) {
             useModerationStore(new ModerationDAO());
             moderationService.startExpirySweeper();
@@ -573,7 +581,8 @@ public class RequestRouter {
                      STUDY_GROUP_CANCEL_REQUEST, STUDY_GROUP_INVITE, STUDY_GROUP_DECIDE_REQUEST,
                      STUDY_GROUP_LIST_REQUESTS, STUDY_GROUP_MY_REQUESTS, STUDY_GROUP_MEMBERS, STUDY_GROUP_POSTS,
                      STUDY_GROUP_POST_CREATE, STUDY_GROUP_POST_DELETE -> handleStudyGroup(request, sourceConnection);
-                case DOCUMENT_SEARCH, DOCUMENT_GET, DOCUMENT_UPDATE, DOCUMENT_DELETE, DOCUMENT_REPORT ->
+                case DOCUMENT_SEARCH, DOCUMENT_GET, DOCUMENT_UPDATE, DOCUMENT_DELETE, DOCUMENT_REPORT,
+                     DOCUMENT_MY_STATS, DOCUMENT_LEADERBOARD ->
                         handleDocument(request, sourceConnection);
                 case CONTENT_REPORT, MODERATION_REPORTS, MODERATION_REPORT_UPDATE, MODERATION_SET_CONTENT_STATUS,
                      MODERATION_WARN_USER, MODERATION_RESTRICT_USER, MODERATION_LIFT_RESTRICTION,
@@ -1747,6 +1756,9 @@ public class RequestRouter {
         if (negotiatedVersion >= ProtocolInfo.VERSION_RBAC) {
             features.add(ProtocolInfo.FEATURE_RBAC);
             features.add(ProtocolInfo.FEATURE_MODERATION);
+            if (documentService != null && documentService.getStats() != null) {
+                features.add(ProtocolInfo.FEATURE_DOCUMENT_STATS);
+            }
         }
         hello.setFeatures(features);
         if (documentService != null) {
@@ -2046,8 +2058,18 @@ public class RequestRouter {
                         JsonUtils.toJson(documentService.search(userId, command)));
             }
             case DOCUMENT_GET -> {
-                return Response.success(requestId, "Lấy thông tin tài liệu thành công",
-                        JsonUtils.toJson(documentService.get(userId, command.getDocumentId())));
+                DocumentDTO document = documentService.get(userId, command.getDocumentId());
+                documentService.recordView(userId, document);
+                return Response.success(requestId, "Lấy thông tin tài liệu thành công", JsonUtils.toJson(document));
+            }
+            case DOCUMENT_MY_STATS -> {
+                return Response.success(requestId, "Lấy thống kê đóng góp thành công",
+                        JsonUtils.toJson(requireDocumentStats().myStats(userId)));
+            }
+            case DOCUMENT_LEADERBOARD -> {
+                String period = command.getScope();
+                return Response.success(requestId, "Lấy bảng xếp hạng thành công",
+                        JsonUtils.toJson(requireDocumentStats().leaderboard(period)));
             }
             case DOCUMENT_UPDATE -> {
                 DocumentService.Updated updated = documentService.update(userId, command);
@@ -2074,6 +2096,12 @@ public class RequestRouter {
         }
     }
 
+
+    private DocumentStatsService requireDocumentStats() {
+        DocumentStatsService stats = documentService == null ? null : documentService.getStats();
+        if (stats == null) throw new IllegalStateException("Server chưa bật thống kê tài liệu");
+        return stats;
+    }
 
     public void publishDocumentChange(DocumentService.Change change) {
         if (change == null || change.event() == null) return;

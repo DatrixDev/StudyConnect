@@ -56,6 +56,9 @@ public class SettingsPanel extends JPanel {
                 {"storage.max.document.mb", "Tệp đính kèm bài viết tối đa (MB)"},
                 {"storage.library.dir", "Thư mục thư viện tài liệu (khi khởi động lại)"},
                 {"storage.max.library.mb", "Tệp thư viện tài liệu tối đa (MB, 1–200, khi khởi động lại)"},
+                {"storage.library.quota.mb", "Quota thư viện mặc định mỗi người (MB, khi khởi động lại)"},
+                {"storage.library.daily.uploads", "Tài liệu tải lên tối đa mỗi người/24 giờ (khi khởi động lại)"},
+                {"storage.library.min.free.mb", "Ngừng nhận tài liệu khi ổ còn dưới (MB, khi khởi động lại)"},
         }, null));
         sections.add(section("Nexora AI (áp dụng khi khởi động lại Server)", new String[][]{
                 {"ai.http.bind.host", "Địa chỉ HTTP nội bộ cho n8n (production: IP Tailscale của VPS)"},

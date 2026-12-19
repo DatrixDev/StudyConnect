@@ -94,7 +94,8 @@ public final class ActionPermissions {
         // Thư viện tài liệu. Tải lên/tải về qua File Server được kiểm tra riêng ở đó.
         rules.put(ActionType.DOCUMENT_UPDATE, perm(Permission.DOCUMENT_UPLOAD));
         rules.put(ActionType.DOCUMENT_REPORT, perm(Permission.CONTENT_REPORT));
-        put(rules, AUTHENTICATED, ActionType.DOCUMENT_SEARCH, ActionType.DOCUMENT_GET, ActionType.DOCUMENT_DELETE);
+        put(rules, AUTHENTICATED, ActionType.DOCUMENT_SEARCH, ActionType.DOCUMENT_GET, ActionType.DOCUMENT_DELETE,
+                ActionType.DOCUMENT_MY_STATS, ActionType.DOCUMENT_LEADERBOARD);
 
         // Nexora AI.
         rules.put(ActionType.AI_RAG_QUERY, perm(Permission.AI_CHAT));

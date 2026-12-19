@@ -97,8 +97,8 @@ class ServerMenuSmokeTest {
                         tabTitles(frame.getModerationPanel()));
                 assertTrue(tabTitles(frame.getCommunicationPanel()).containsAll(List.of("Tin nhắn", "Nhóm chat",
                         "Gọi thoại", "Gọi video", "Gọi nhóm")));
-                assertTrue(tabTitles(frame.getFilePanel()).containsAll(List.of("Danh sách tệp", "Thư viện tài liệu",
-                        "Phiên truyền tải")));
+                assertEquals(List.of("Danh sách tệp", "Thư viện tài liệu", "Thống kê tài liệu", "Dung lượng & quota",
+                        "Tài liệu trùng lặp", "Phiên truyền tải"), tabTitles(frame.getFilePanel()));
             } finally {
                 frame.dispose();
             }

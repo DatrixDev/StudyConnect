@@ -14,7 +14,10 @@ import com.studyconnect.client.view.main.MainFrame;
 import com.studyconnect.client.view.component.CommentDialog;
 import com.studyconnect.client.view.message.MessagesPanel;
 import com.studyconnect.client.view.study.StudyGroupsPanel;
+import com.studyconnect.client.view.document.ContributionPanel;
 import com.studyconnect.client.view.document.DocumentLibraryPanel;
+import com.studyconnect.client.view.document.DocumentsPage;
+import com.studyconnect.client.view.document.LeaderboardPanel;
 import com.studyconnect.client.view.component.ReportDialog;
 import com.studyconnect.client.view.moderation.ModeratorCenterPanel;
 import com.studyconnect.common.dto.*;
@@ -54,6 +57,7 @@ public class AuthController {
     private StudyGroupController activeStudyGroupController;
     private DocumentLibraryController activeDocumentController;
     private DocumentLibraryController activeGroupDocumentController;
+    private DocumentStatsController activeDocumentStatsController;
     private ModerationController activeModerationController;
     private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
@@ -491,8 +495,12 @@ public class AuthController {
         DocumentLibraryPanel documentsPanel = new DocumentLibraryPanel(false);
         activeDocumentController = new DocumentLibraryController(mainFrame, documentsPanel, documentService,
                 new StudyGroupClientService(tcpClient, CurrentUser.getToken()), tcpClient);
-        mainFrame.setDocumentsPanel(documentsPanel);
-        mainFrame.setDocumentsPageListener(activeDocumentController::onPageShown);
+        DocumentsPage documentsPage = new DocumentsPage(documentsPanel, new ContributionPanel(), new LeaderboardPanel());
+        DocumentLibraryController libraryController = activeDocumentController;
+        activeDocumentStatsController = new DocumentStatsController(documentsPage, documentService, tcpClient,
+                libraryController::onPageShown);
+        mainFrame.setDocumentsPanel(documentsPage);
+        mainFrame.setDocumentsPageListener(activeDocumentStatsController::onPageShown);
         DocumentLibraryPanel groupDocumentsPanel = new DocumentLibraryPanel(true);
         DocumentLibraryController groupDocumentController = new DocumentLibraryController(mainFrame,
                 groupDocumentsPanel, documentService, null, tcpClient);
@@ -585,10 +593,13 @@ public class AuthController {
     private void closeDocumentControllers() {
         DocumentLibraryController library = activeDocumentController;
         DocumentLibraryController groupLibrary = activeGroupDocumentController;
+        DocumentStatsController stats = activeDocumentStatsController;
         activeDocumentController = null;
         activeGroupDocumentController = null;
+        activeDocumentStatsController = null;
         if (library != null) library.close();
         if (groupLibrary != null) groupLibrary.close();
+        if (stats != null) stats.close();
     }
 
     private void startSessionServices() {

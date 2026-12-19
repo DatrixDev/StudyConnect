@@ -150,8 +150,15 @@ public class ModerationPanel extends JPanel {
 
     /** Biểu mẫu hạn chế quyền: trả về [quyền, số phút, lý do] hoặc null nếu hủy. */
     public static Object[] askRestriction(Component parent, String userLabel, boolean canRestrictIndefinitely) {
+        return askRestriction(parent, userLabel, canRestrictIndefinitely, null);
+    }
+
+    /** Như trên, chọn sẵn một quyền (ví dụ DOCUMENT_UPLOAD từ trang Quản lý tệp). */
+    public static Object[] askRestriction(Component parent, String userLabel, boolean canRestrictIndefinitely,
+                                          Permission preselected) {
         JComboBox<Permission> permission = new JComboBox<>(RestrictionDTO.restrictablePermissions()
                 .toArray(Permission[]::new));
+        if (preselected != null) permission.setSelectedItem(preselected);
         permission.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,

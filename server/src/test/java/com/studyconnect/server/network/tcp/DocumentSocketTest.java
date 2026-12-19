@@ -1,21 +1,25 @@
 package com.studyconnect.server.network.tcp;
 
+import com.studyconnect.common.dto.ContributionStatsDTO;
 import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.common.dto.DocumentEventDTO;
 import com.studyconnect.common.dto.GroupCommandDTO;
+import com.studyconnect.common.dto.LeaderboardDTO;
 import com.studyconnect.common.dto.ProtocolHelloDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.DocumentFormats;
 import com.studyconnect.common.util.JsonUtils;
+import com.studyconnect.server.model.dao.InMemoryDocumentStatsStore;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.tcp.TestPeers.Peer;
 import com.studyconnect.server.network.tcp.TestPeers.Reply;
 import com.studyconnect.server.network.udp.AudioRelayServer;
 import com.studyconnect.server.service.AuthService;
 import com.studyconnect.server.service.DocumentService;
+import com.studyconnect.server.service.DocumentStatsService;
 import com.studyconnect.server.service.DocumentTestFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,5 +172,50 @@ class DocumentSocketTest {
         DocumentDTO own = JsonUtils.fromJson(an.ok(ActionType.DOCUMENT_GET, DocumentCommandDTO.forDocument(id)), DocumentDTO.class);
         assertTrue(own.isHidden(), "Người tải lên thấy tài liệu của mình đang bị ẩn");
         assertEquals(0, f.documentDAO.countOpenReports());
+    }
+
+    @Test
+    void contributionStatsAndLeaderboardsOverTheWire() throws Exception {
+        Peer before = connect(f.an, true);
+        assertEquals(StatusCode.CONFLICT, before.request(ActionType.DOCUMENT_MY_STATS, null).status(),
+                "Server chưa bật thống kê: báo lỗi rõ ràng");
+        ProtocolHelloDTO oldHello = JsonUtils.fromJson(before.ok(ActionType.CLIENT_HELLO,
+                new ProtocolHelloDTO(ProtocolInfo.CURRENT, "test")), ProtocolHelloDTO.class);
+        assertFalse(oldHello.hasFeature(ProtocolInfo.FEATURE_DOCUMENT_STATS));
+
+        f.documents.useStats(new DocumentStatsService(new InMemoryDocumentStatsStore(f.documentDAO, f.users,
+                System::currentTimeMillis), new DocumentStatsService.Settings(10L * 1024 * 1024, 30, 0, null)));
+        Peer an = connect(f.an, true);
+        Peer binh = connect(f.binh, true);
+        ProtocolHelloDTO hello = JsonUtils.fromJson(an.ok(ActionType.CLIENT_HELLO,
+                new ProtocolHelloDTO(ProtocolInfo.CURRENT, "test")), ProtocolHelloDTO.class);
+        assertTrue(hello.hasFeature(ProtocolInfo.FEATURE_DOCUMENT_STATS));
+
+        DocumentDTO doc = f.uploadPublic(f.an, "Giáo trình mạng", "mang.pdf");
+        binh.ok(ActionType.DOCUMENT_GET, DocumentCommandDTO.forDocument(doc.getId()));
+        binh.ok(ActionType.DOCUMENT_GET, DocumentCommandDTO.forDocument(doc.getId()));
+        an.ok(ActionType.DOCUMENT_GET, DocumentCommandDTO.forDocument(doc.getId()));
+        assertEquals(1, f.documentDAO.views(doc.getId()), "Mở chi tiết tính 1 lượt xem/người/24 giờ, trừ người tải lên");
+
+        ContributionStatsDTO mine = JsonUtils.fromJson(an.ok(ActionType.DOCUMENT_MY_STATS, null),
+                ContributionStatsDTO.class);
+        assertEquals(1, mine.getActiveDocuments());
+        assertEquals(1, mine.getTotalViews());
+        assertEquals(1000, mine.getUsedBytes());
+        assertEquals(10L * 1024 * 1024, mine.getQuotaBytes());
+        assertEquals(12, mine.getTimeline().size());
+
+        DocumentCommandDTO month = new DocumentCommandDTO();
+        month.setScope(LeaderboardDTO.MONTH);
+        LeaderboardDTO board = JsonUtils.fromJson(binh.ok(ActionType.DOCUMENT_LEADERBOARD, month), LeaderboardDTO.class);
+        assertEquals(LeaderboardDTO.MONTH, board.getPeriod());
+        assertEquals(f.an, board.getTopUploaders().get(0).getUserId());
+        assertEquals(1, board.getTopUploaders().get(0).getRank());
+        DocumentCommandDTO invalid = new DocumentCommandDTO();
+        invalid.setScope("YEAR");
+        assertEquals(StatusCode.BAD_REQUEST, binh.request(ActionType.DOCUMENT_LEADERBOARD, invalid).status());
+        Peer legacy = connect(f.binh, false);
+        assertEquals(StatusCode.BAD_REQUEST, legacy.request(ActionType.DOCUMENT_MY_STATS, null).status(),
+                "Client chưa bắt tay giao thức mới không gọi được action mới");
     }
 }

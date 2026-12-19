@@ -32,6 +32,7 @@ public class DocumentDTO implements Serializable {
     private long chatGroupId;
     private String status;
     private int downloadCount;
+    private int viewCount;
     private long createdAt;
     private long updatedAt;
     private String previewMode;
@@ -75,6 +76,8 @@ public class DocumentDTO implements Serializable {
     public void setStatus(String status) { this.status = status; }
     public int getDownloadCount() { return downloadCount; }
     public void setDownloadCount(int downloadCount) { this.downloadCount = downloadCount; }
+    public int getViewCount() { return viewCount; }
+    public void setViewCount(int viewCount) { this.viewCount = viewCount; }
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
     public long getUpdatedAt() { return updatedAt; }

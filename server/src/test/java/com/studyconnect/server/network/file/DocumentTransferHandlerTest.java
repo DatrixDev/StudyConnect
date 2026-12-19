@@ -121,6 +121,23 @@ class DocumentTransferHandlerTest {
     }
 
     @Test
+    void sameFileFromTheSameUserIsRejectedAndLeavesNothingOnDisk() throws Exception {
+        DocumentDTO first = upload("tok-an", DocumentTestFixture.meta("Đề cương", "CTDL", DocumentDTO.PUBLIC, 0),
+                "de-cuong.pdf", PDF);
+        Reply again = run(DocumentTransferHandler.UPLOAD, uploadRequest("tok-an",
+                DocumentTestFixture.meta("Đề cương bản 2", "CTDL", DocumentDTO.PUBLIC, 0), "ban-2.pdf", PDF), true);
+        assertFalse(again.ok());
+        assertTrue(again.message().contains("Bạn đã chia sẻ tệp này"), again.message());
+        assertTrue(again.message().contains(first.getTitle()), "Chỉ ra tài liệu cũ để sửa");
+        assertEquals(1, storedFiles().size(), "Bản bị từ chối không để lại tệp trên đĩa");
+
+        DocumentDTO other = upload("tok-dung", DocumentTestFixture.meta("Đề cương (Dũng)", "CTDL", DocumentDTO.PUBLIC, 0),
+                "de-cuong.pdf", PDF);
+        assertNotEquals(first.getId(), other.getId(), "Người khác tải cùng tệp vẫn được");
+        assertEquals(2, storedFiles().size());
+    }
+
+    @Test
     void uploadsDownloadsAndRetriesWithoutDuplicates() throws Exception {
         DocumentCommandDTO meta = DocumentTestFixture.meta("Đề cương", "CTDL", DocumentDTO.PUBLIC, 0);
         DocumentDTO doc = upload("tok-an", meta, "../de-cuong.pdf", PDF);

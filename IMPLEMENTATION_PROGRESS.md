@@ -1,6 +1,86 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI) và Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền); chưa áp dụng V10/V11 lên database thật, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền) và Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện); chưa áp dụng V10/V11/V12 lên database thật, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 3 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V12 VÀ NGHIỆM THU
+
+Nhánh `feature/phase3-documents` tách từ commit Giai đoạn 2 (`f06abea`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n hoặc database thật.** Hướng dẫn sử dụng: `docs/DOCUMENT_STATS_GUIDE.md`.
+
+### Đã làm
+- **Migration V12** (`V12__document_stats.sql`, cũng thêm vào `database.sql`):
+  - bảng `document_downloads`, `document_views`, `document_quotas`;
+  - cột `documents.view_count`;
+  - chỉ mục SHA-256 và chỉ mục theo người tải lên.
+  - Chỉ thêm, không sửa dữ liệu cũ. Chạy lại an toàn.
+  - `SchemaStatus` yêu cầu V12. `SchemaFeatures` phát hiện bảng còn thiếu và tự bật chức năng trong vòng 60 giây sau khi áp dụng.
+- **Đếm lượt tải/xem chống gian lận:**
+  - không tính người tải lên;
+  - mỗi người 1 lần/tài liệu/24 giờ, tối đa 300 lượt được tính/người/24 giờ;
+  - chỉ tính tài liệu đang hiển thị;
+  - kiểm tra và cập nhật trong một giao dịch có khóa dòng.
+  - Lượt xem tính khi mở chi tiết hoặc xem trước.
+  - Lỗi ghi thống kê không làm hỏng lượt tải của người dùng.
+- **Quota và giới hạn tải lên:**
+  - quota dung lượng và số tài liệu/24 giờ, mặc định trong `server.properties` (3 khóa mới có ô trong Cài đặt), ghi đè cho từng người;
+  - giữ lại dung lượng trống tối thiểu của ổ;
+  - chặn hẳn bằng hạn chế quyền `DOCUMENT_UPLOAD` của Giai đoạn 2.
+- **Chống trùng:** cùng người tải lại cùng SHA-256 thì bị từ chối, kèm tên tài liệu cũ; tệp vừa nhận bị xóa. Gửi lại cùng yêu cầu vẫn trả tài liệu cũ. Người khác tải cùng tệp vẫn được, quản trị viên thấy trong mục trùng lặp.
+- **Bảng xếp hạng tuần/tháng/toàn thời gian** (3 bảng, tối đa 10 dòng, đồng hạng khi bằng điểm):
+  - chỉ tính tài liệu công khai đang hiển thị của tài khoản đang hoạt động;
+  - đếm theo người tải khác nhau;
+  - Server giữ kết quả 60 giây, tính lại ngay khi ẩn hoặc xóa tài liệu.
+- **Giao thức** (vẫn v3, thêm `FEATURE_DOCUMENT_STATS`): `DOCUMENT_MY_STATS`, `DOCUMENT_LEADERBOARD` (quyền `AUTHENTICATED`, chỉ xem số liệu của mình).
+- **Client:** trang "Tài liệu học tập" có 3 tab:
+  - Thư viện;
+  - **Đóng góp của tôi**: thẻ số liệu, thanh quota, biểu đồ 12 tháng, tài liệu được tải nhiều nhất, lịch sử đóng góp;
+  - **Bảng xếp hạng**: dòng của người dùng được tô nền.
+  - Hai tab mới chỉ hiện khi Server hỗ trợ. Database chưa có V12 thì Client hiện "--" kèm chú thích, không hiện số giả.
+- **GUI Server, trang Quản lý tệp:**
+  - **Thư viện tài liệu**: lọc, sắp xếp và phân trang ở database; tìm theo SHA-256; chi tiết có số người tải/xem và các bản trùng; Ẩn/Hiện lại/Xóa mềm qua dịch vụ kiểm duyệt; Hạn chế tải lên; Xuất CSV.
+  - **Thống kê tài liệu**: thẻ tổng quan gồm ổ còn trống, biểu đồ 14 ngày/12 tuần/12 tháng, top người tải lên và tài liệu.
+  - **Dung lượng & quota**: đặt quota, về mặc định, hạn chế, xem tài liệu của người, lọc ≥ 80% quota.
+  - **Tài liệu trùng lặp.**
+  - Thao tác quota và xuất CSV kiểm quyền `DOCUMENT_MANAGE` và ghi `audit_logs` (`DOCUMENT_QUOTA_SET/RESET`, `DOCUMENT_EXPORT_CSV`).
+  - CSV dùng UTF-8 BOM, chặn công thức Excel và ghi qua tệp tạm.
+- **Sửa lỗi phát hiện khi chạy test:** biểu đồ kế thừa `JComponent` trần không có `AccessibleContext` nên lỗi NullPointer khi đặt tên cho trình đọc màn hình. Đã sửa cả bản Client và Server.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **91/91** (thêm `DocumentStatsPanelsTest` 3).
+  - Server **194 test, 185 đạt, 9 bỏ qua, 0 lỗi**. Thêm: `DocumentStatsServiceTest` 7, `CsvWriterTest` 2, `DocumentStatsMySqlTest` 3, `DocumentSocketTest` +1. Sửa `ServerMenuSmokeTest` (6 tab Quản lý tệp), `DocumentTestFixture` (SHA-256 khác nhau cho mỗi lần tải lên).
+  - Sau lượt chạy đầy đủ, thêm `DocumentTransferHandlerTest` +1 (từ chối tải trùng qua File Server, không để lại tệp): chạy riêng **6/6**. Server hiện có 195 test.
+- MySQL 8.0.44 nháp (127.0.0.1:3399):
+  - chạy V12 hai lần;
+  - thử lệnh hoàn tác rồi áp dụng lại;
+  - cài mới từ `database.sql` hai lần vào database tạm (đã xóa sau đó): lên V12, không lỗi;
+  - `DocumentStatsMySqlTest` **3/3**; `ModerationMySqlTest` 3/3 và `RbacMySqlTest` 7/7 vẫn đạt.
+- Đã vẽ ra ảnh để kiểm tra bố cục và màu các màn hình: 4 tab mới của GUI Server, "Đóng góp của tôi" và "Bảng xếp hạng". Đã sửa thanh lọc bị tràn, biểu đồ bị ép chiều cao, chữ trên thẻ bị cắt và màu nút chọn kỳ.
+- **Chưa chạy, và lý do:**
+  - 9 test opt-in như các giai đoạn trước (cần database có dữ liệu thật hoặc Server E2E).
+  - Không chạy V12 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu.
+  - Chưa nghiệm thu GUI bằng tay nhiều máy.
+  - `DocumentStatsController` (Client) chỉ được kiểm qua biên dịch và test panel/socket, chưa có test riêng với Server giả.
+
+### Việc cần chủ dự án làm
+1. Sau V10 và V11, áp dụng V12 theo `docs/DATABASE_MIGRATION.md`.
+2. Nếu muốn, chỉnh `storage.library.quota.mb`, `storage.library.daily.uploads`, `storage.library.min.free.mb` trong Cài đặt Server.
+3. Nghiệm thu:
+   - hai tài khoản tải tài liệu của nhau, xem "Đóng góp của tôi" và "Bảng xếp hạng";
+   - tải lại cùng tệp, phải bị từ chối;
+   - ADMIN đặt quota và xuất CSV trên GUI Server.
+
+### Tệp thay đổi
+- `common`:
+  - thêm `StatsPointDTO`, `ContributionStatsDTO`, `LeaderboardDTO`;
+  - sửa `DocumentDTO` (`viewCount`), `ActionType`, `ProtocolInfo`.
+- `server`:
+  - thêm: `SchemaFeatures`, `DocumentStatsStore`, `DocumentStatsDAO`, `DocumentAdminDAO`, `DocumentStatsService`, `StatsTimeline`, `CsvWriter`, `BarChartPanel`, `DocumentAdminPanel`, `DocumentStatsPanel`, `V12__document_stats.sql`;
+  - sửa: `DocumentDAO`, `DocumentService`, `DocumentTransferHandler`, `RequestRouter`, `ActionPermissions`, `SchemaStatus`, `ServerConfig`, `ServerController`, `FilePanel`, `DataTablePanel`, `ModerationPanel`, `SettingsPanel`, `database.sql`;
+  - test: thêm `InMemoryDocumentStatsStore`, `DocumentStatsServiceTest`, `DocumentStatsMySqlTest`, `CsvWriterTest`; sửa `InMemoryDocumentDAO`, `DocumentTestFixture`, `DocumentSocketTest`, `DocumentTransferHandlerTest`, `ServerMenuSmokeTest`.
+- `client`:
+  - thêm `BarChart`, `ContributionPanel`, `LeaderboardPanel`, `DocumentsPage`, `DocumentStatsController`, test `DocumentStatsPanelsTest`;
+  - sửa `DocumentClientService`, `DocumentLibraryPanel`, `AuthController`.
+- `docs/`: thêm `DOCUMENT_STATS_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V12), `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 2 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V11 VÀ NGHIỆM THU
 

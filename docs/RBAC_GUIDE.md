@@ -56,7 +56,7 @@ GUI Server phân biệt hai người:
 | Quản lý nội dung | `CONTENT_MODERATE`, `REPORT_VIEW` |
 | Kiểm duyệt | `REPORT_VIEW`, `MODERATION_HISTORY_VIEW` |
 | Gọi thoại & video | `CALL_MANAGE` |
-| Quản lý tệp | `DOCUMENT_MANAGE` |
+| Quản lý tệp | `DOCUMENT_MANAGE` (đặt quota và xuất CSV cũng cần quyền này; ẩn/xóa tài liệu cần `CONTENT_MODERATE`; hạn chế tải lên cần `USER_RESTRICT`) |
 | Nexora AI | `AI_MONITOR` |
 | Vai trò & quyền | `ROLE_MANAGE`, `PERMISSION_MANAGE` |
 | Nhật ký kiểm toán | `AUDIT_LOG_VIEW`, `SECURITY_VIEW` |

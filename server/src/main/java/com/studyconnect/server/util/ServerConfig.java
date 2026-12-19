@@ -84,6 +84,9 @@ public final class ServerConfig {
         requireRange(getMaxImageMb(), 1, 100, "Dung lượng ảnh tối đa");
         requireRange(getMaxDocumentMb(), 1, 200, "Dung lượng tài liệu tối đa");
         requireRange(getMaxLibraryMb(), 1, 200, "Dung lượng tệp thư viện tài liệu tối đa");
+        requireRange(getLibraryQuotaMb(), 10, 102_400, "Quota thư viện mặc định của mỗi người");
+        requireRange(getLibraryDailyUploads(), 1, 1000, "Số tài liệu tải lên tối đa mỗi người trong 24 giờ");
+        requireRange(getLibraryMinFreeMb(), 0, 1_048_576, "Dung lượng trống tối thiểu của ổ thư viện");
         requireRange(getDbConnectTimeoutSeconds(), 1, 120, "Timeout kết nối database");
         requireRange(getDbQueryTimeoutSeconds(), 1, 600, "Timeout truy vấn database");
         requireRange(getLogMemoryEntries(), 100, 100_000, "Số dòng log trong bộ nhớ");
@@ -129,6 +132,9 @@ public final class ServerConfig {
 
     public String getLibraryDirectory() { return text("storage.library.dir"); }
     public int getMaxLibraryMb() { return number("storage.max.library.mb"); }
+    public int getLibraryQuotaMb() { return number("storage.library.quota.mb"); }
+    public int getLibraryDailyUploads() { return number("storage.library.daily.uploads"); }
+    public int getLibraryMinFreeMb() { return number("storage.library.min.free.mb"); }
     public String getDbUrl() { return text("db.url"); }
     public String getDbUsername() { return text("db.username"); }
     public int getDbConnectTimeoutSeconds() { return number("db.connect.timeout.seconds"); }
@@ -231,6 +237,9 @@ public final class ServerConfig {
         properties.setProperty("storage.max.document.mb", "25");
         properties.setProperty("storage.library.dir", Paths.get("server-data", "uploads", "library").toString());
         properties.setProperty("storage.max.library.mb", "25");
+        properties.setProperty("storage.library.quota.mb", "1024");
+        properties.setProperty("storage.library.daily.uploads", "30");
+        properties.setProperty("storage.library.min.free.mb", "1024");
         properties.setProperty("db.connect.timeout.seconds", "5");
         properties.setProperty("db.query.timeout.seconds", "15");
         properties.setProperty("log.memory.max.entries", "5000");

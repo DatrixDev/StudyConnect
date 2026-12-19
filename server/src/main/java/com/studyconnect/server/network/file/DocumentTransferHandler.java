@@ -300,7 +300,7 @@ public final class DocumentTransferHandler {
             source.transferTo(output);
         }
         output.flush();
-        service.recordDownload(documentId);
+        service.recordDownload(userId, readable.document());
     }
 
     private void preview(DataInputStream input, DataOutputStream output) throws IOException, SQLException {
@@ -344,6 +344,7 @@ public final class DocumentTransferHandler {
         output.writeLong(data.length);
         output.write(data);
         output.flush();
+        context.service().recordView(userId, readable.document());
     }
 
 

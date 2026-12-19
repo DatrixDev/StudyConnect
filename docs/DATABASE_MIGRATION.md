@@ -1,6 +1,6 @@
 # Migration database
 
-Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V11).
+Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V12).
 
 ## Trạng thái
 
@@ -10,12 +10,13 @@ Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Serv
 | V6–V9 | Chat nhóm, cuộc gọi nhóm, nhóm học tập, thư viện tài liệu | đã áp dụng 14/12/2026 |
 | **V10** | RBAC, nhật ký kiểm toán, sự kiện bảo mật, sổ `schema_migrations` | **chưa áp dụng** |
 | **V11** | Báo cáo vi phạm chung, lịch sử kiểm duyệt, hạn chế quyền có thời hạn | **chưa áp dụng** (cần V10 trước) |
+| **V12** | Thống kê lượt tải/xem, quota tải lên, phát hiện tài liệu trùng | **chưa áp dụng** (chạy sau V11) |
 
 Từ V10 trở đi, mỗi migration ghi một dòng vào `schema_migrations`. Lúc khởi động, Server đọc phiên bản cao nhất và ghi vào Nhật ký hệ thống:
 
-- `Database ở migration V11.` nghĩa là database đã đủ cho mã hiện tại.
-- `Database đang ở migration V10, mã hiện tại cần V11. Chưa bật: V11: ...` nghĩa là Server vẫn chạy, chức năng của V11 ở chế độ tương thích.
-- `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho cả V10 và V11.
+- `Database ở migration V12.` nghĩa là database đã đủ cho mã hiện tại.
+- `Database đang ở migration V10, mã hiện tại cần V12. Chưa bật: V11: ...; V12: ...` nghĩa là Server vẫn chạy, chức năng của các migration còn thiếu chạy ở chế độ tương thích.
+- `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho V10, V11 và V12.
 
 ## V10 — RBAC, audit, security events
 
@@ -143,6 +144,72 @@ DELETE FROM schema_migrations WHERE version = 11;
 
 Mất: báo cáo gửi sau V11 (bài viết, bình luận, tài khoản và tài liệu mới), lịch sử kiểm duyệt, mọi hạn chế quyền (người bị hạn chế có lại quyền ngay). Báo cáo tài liệu cũ vẫn nằm trong `document_reports`.
 
+## V12 — Thống kê tài liệu, quota, tài liệu trùng
+
+Tệp: `V12__document_stats.sql`. Chạy **sau V11**. Hướng dẫn sử dụng: `docs/DOCUMENT_STATS_GUIDE.md`.
+
+**Tạo mới:**
+- `document_downloads`: mỗi lượt tải một dòng, cột `counted` = 1 nếu được tính. Được tính khi người tải không phải người tải lên và chưa được tính trong 24 giờ.
+- `document_views`: lượt xem được tính.
+- `document_quotas`: quota riêng của từng người. Không có dòng nghĩa là dùng mặc định trong `server.properties`.
+
+**Thêm vào bảng cũ** (chỉ thêm khi chưa có, kiểm tra qua `information_schema`):
+- cột `documents.view_count` (mặc định 0);
+- chỉ mục `idx_documents_sha256 (sha256, status)`;
+- chỉ mục `idx_documents_uploader_stats (uploader_id, status, created_at)`.
+
+**Dữ liệu:** không sửa, không xóa dòng nào. `download_count` giữ nguyên số cũ. Bảng xếp hạng "Toàn thời gian" dùng số này; bảng tuần/tháng chỉ tính lượt tải sau V12.
+
+**Thời điểm:** lượt tải/xem do MySQL ghi (`DEFAULT CURRENT_TIMESTAMP`) và so sánh bằng `NOW() - INTERVAL`. Biểu đồ chia ngày theo múi giờ của Server Java. Vì vậy kết quả không phụ thuộc `serverTimezone` của JDBC.
+
+**Tương thích:**
+- Server bản cũ trên database đã có V12: không đọc bảng và cột mới, vẫn chạy như trước.
+- Server mới trên database chưa có V12: xem mục "Chế độ tương thích" trong `docs/DOCUMENT_STATS_GUIDE.md`. Server tự phát hiện khi V12 được áp dụng, trong vòng 60 giây.
+
+**Phiên bản MySQL:** quota riêng dùng cú pháp `INSERT ... VALUES (...) AS alias`, cần MySQL 8.0.19 trở lên. VPS chạy 8.4.
+
+### Áp dụng (chỉ khi chủ dự án xác nhận)
+
+Giống V11:
+1. Sao lưu kèm SHA-256, đặt tên `studyconnect-before-v12.sql`.
+2. Chạy thử trên database nháp hai lần.
+3. Áp dụng:
+
+```bash
+docker exec -i <container> mysql -uroot -p studyconnect < V12__document_stats.sql
+```
+
+Bảng `documents` lớn thì `ALTER TABLE` thêm cột và chỉ mục có thể mất vài giây. MySQL 8 thực hiện việc này trực tuyến (INSTANT/INPLACE), không khóa đọc.
+
+Kiểm tra:
+
+```sql
+SELECT version, description FROM schema_migrations WHERE version = 12;            -- 1 dòng
+SHOW COLUMNS FROM documents LIKE 'view_count';                                    -- 1 dòng, mặc định 0
+SELECT DISTINCT index_name FROM information_schema.statistics
+ WHERE table_schema = DATABASE() AND table_name = 'documents'
+   AND index_name IN ('idx_documents_sha256', 'idx_documents_uploader_stats');    -- 2 dòng
+SELECT COUNT(*) FROM document_downloads;                                          -- 0 ngay sau khi áp dụng
+```
+
+Khởi động lại Server (hoặc chờ 60 giây). Nhật ký hệ thống phải có `Database ở migration V12.`
+
+### Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu lại)
+
+```sql
+DROP TABLE IF EXISTS document_downloads, document_views, document_quotas;
+ALTER TABLE documents DROP INDEX idx_documents_uploader_stats, DROP INDEX idx_documents_sha256,
+                      DROP COLUMN view_count;
+DELETE FROM schema_migrations WHERE version = 12;
+```
+
+Hoàn tác sẽ mất:
+- lịch sử từng lượt tải/xem;
+- số lượt xem;
+- quota riêng (mọi người quay về quota mặc định).
+
+`download_count` vẫn giữ số đã tăng. Nếu đã có khóa ngoại khác dùng chỉ mục `idx_documents_uploader_stats`, MySQL sẽ báo lỗi khi xóa chỉ mục. Khi đó chỉ xóa bảng và cột.
+
 ## Kiểm thử trên MySQL thật
 
 `RbacMySqlTest` **ghi dữ liệu**: tạo tài khoản thử tên `rbt_*`, rồi xóa chúng khi kết thúc. Các dòng nó ghi vào `audit_logs` và `security_events` thì không xóa được, vì có trigger chặn. Vì vậy test chỉ chạy khi URL trỏ vào `localhost` hoặc `127.0.0.1`; **không trỏ vào database production**.
@@ -170,3 +237,12 @@ Tài khoản thử dùng `PasswordUtils.hash` và mật khẩu viết sẵn tron
 - chống trùng báo cáo đang mở, tìm kiếm, nhận/trả/đóng/mở lại, đóng hàng loạt theo nội dung;
 - giới hạn tần suất và hạn chế quyền theo giờ của Server Java (chạy với `serverTimezone=UTC` trên máy +07 vẫn đúng);
 - `PermissionService` chặn đúng quyền bị hạn chế, hạn chế quá hạn hết tác dụng ngay, gỡ/hết hạn.
+
+`DocumentStatsMySqlTest` (cùng tham số, `-Dtest=DocumentStatsMySqlTest`) cần database đã có V12. Test tạo tài khoản `dst_*` cùng tài liệu của chúng, rồi xóa chúng cùng lượt tải/xem và quota khi kết thúc. Test kiểm tra:
+- sổ migration ở V12, cột `view_count` và hai chỉ mục mới;
+- lượt tải/xem chỉ tính một lần mỗi 24 giờ, không tính người tải lên, giới hạn lượt được tính mỗi ngày;
+- tổng hợp theo người dùng, biểu đồ theo ngày (lượt tải lùi 25 giờ nằm ở ngày hôm trước);
+- bảng xếp hạng tuần và toàn thời gian, tài liệu bị ẩn bị loại;
+- quota riêng (thêm, ghi đè, xóa);
+- phát hiện bản trùng của chính người tải lên;
+- truy vấn quản trị: lọc trùng, tìm theo SHA-256, phân trang ở database, nhóm trùng, dung lượng từng người, tổng quan.

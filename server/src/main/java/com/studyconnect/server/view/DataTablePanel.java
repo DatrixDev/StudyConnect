@@ -160,6 +160,23 @@ public class DataTablePanel<T> extends JPanel {
         return new ArrayList<>(visible);
     }
 
+    /** Tên cột, dùng khi xuất CSV. */
+    public List<String> columnNames() {
+        List<String> names = new ArrayList<>();
+        for (int column = 0; column < model.getColumnCount(); column++) names.add(model.getColumnName(column));
+        return names;
+    }
+
+    /** Các dòng đang hiển thị theo đúng thứ tự sắp xếp trên bảng (đã áp dụng tìm kiếm và bộ lọc). */
+    public List<Object[]> visibleRowValues() {
+        List<Object[]> rows = new ArrayList<>();
+        for (int row = 0; row < table.getRowCount(); row++) {
+            int modelRow = table.convertRowIndexToModel(row);
+            if (modelRow >= 0 && modelRow < visible.size()) rows.add(rowMapper.apply(visible.get(modelRow)));
+        }
+        return rows;
+    }
+
     public T getSelected() {
         int row = table.getSelectedRow();
         if (row < 0) return null;

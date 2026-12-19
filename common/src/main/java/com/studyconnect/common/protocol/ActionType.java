@@ -107,6 +107,9 @@ public enum ActionType {
     DOCUMENT_UPDATE,
     DOCUMENT_DELETE,
     DOCUMENT_REPORT,
+    // v3 + FEATURE_DOCUMENT_STATS (Giai đoạn 3): thống kê đóng góp của chính mình và bảng xếp hạng công khai.
+    DOCUMENT_MY_STATS,
+    DOCUMENT_LEADERBOARD,
     /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
     GET_MY_PERMISSIONS,
 
