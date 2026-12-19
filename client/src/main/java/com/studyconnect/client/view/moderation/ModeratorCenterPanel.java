@@ -2,6 +2,7 @@ package com.studyconnect.client.view.moderation;
 
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.client.view.component.MainTheme;
+import com.studyconnect.common.dto.AiReviewDTO;
 import com.studyconnect.common.dto.ModerationActionDTO;
 import com.studyconnect.common.dto.ModerationCommandDTO;
 import com.studyconnect.common.dto.ModerationPageDTO;
@@ -33,6 +34,14 @@ public class ModeratorCenterPanel extends JPanel {
         void warnOwner(ReportDTO report);
         void restrictOwner(ReportDTO report);
         void liftRestriction(RestrictionDTO restriction);
+
+        /** Giai đoạn 6: tải đề xuất của Nexora cho báo cáo (khi Server bật AI_MODERATION). */
+        default void loadAiReviews(ReportDTO report) {
+        }
+
+        /** Giai đoạn 6: yêu cầu Nexora phân tích báo cáo; kết quả về qua sự kiện MODERATION_AI_UPDATED. */
+        default void analyzeReport(ReportDTO report) {
+        }
     }
 
     private static final String[] STATUS_CODES = {null, ReportDTO.PENDING, ReportDTO.IN_REVIEW, ReportDTO.RESOLVED,
@@ -63,6 +72,11 @@ public class ModeratorCenterPanel extends JPanel {
     private final JButton reopenButton = MainTheme.textButton("Mở lại", false);
     private final JButton warnButton = MainTheme.textButton("Cảnh báo chủ sở hữu", false);
     private final JButton restrictButton = MainTheme.textButton("Hạn chế quyền", false);
+    private final NexoraReviewCard aiCard = new NexoraReviewCard();
+    private boolean aiAvailable;
+    private long aiReportId;
+    private String aiReportStatus;
+    private List<AiReviewDTO> aiReviews = List.of();
 
     private final JCheckBox activeOnly = new JCheckBox("Chỉ đang hiệu lực", true);
     private final PagedList<RestrictionDTO> restrictions;
@@ -224,7 +238,19 @@ public class ModeratorCenterPanel extends JPanel {
             ReportDTO report = reports.list.getSelectedValue();
             if (report != null && actions != null) actions.restrictOwner(report);
         });
-        return tab(filters, reports.component, detailCard("Chi tiết báo cáo", reportDetail, buttons));
+        aiCard.analyzeButton().addActionListener(event -> {
+            ReportDTO report = reports.list.getSelectedValue();
+            if (report == null || actions == null) return;
+            aiCard.analyzeButton().setEnabled(false);
+            aiCard.showMessage("Đang gửi", "Đang gửi yêu cầu tới Nexora...");
+            actions.analyzeReport(report);
+        });
+        aiCard.setVisible(false);
+        JPanel south = new JPanel(new BorderLayout(0, 10));
+        south.setOpaque(false);
+        south.add(aiCard, BorderLayout.NORTH);
+        south.add(buttons, BorderLayout.CENTER);
+        return tab(filters, reports.component, detailCard("Chi tiết báo cáo", reportDetail, south));
     }
 
     private JComponent createRestrictionsTab() {
@@ -343,6 +369,7 @@ public class ModeratorCenterPanel extends JPanel {
     private void showReport(ReportDTO report) {
         boolean handle = CurrentUser.has(Permission.REPORT_HANDLE);
         boolean moderate = handle && CurrentUser.has(Permission.CONTENT_MODERATE);
+        showAi(report);
         if (report == null) {
             reportDetail.setText("Chọn một báo cáo để xem chi tiết và xử lý.");
             for (JButton button : reportButtons()) button.setEnabled(false);
@@ -367,6 +394,77 @@ public class ModeratorCenterPanel extends JPanel {
         warnButton.setEnabled(CurrentUser.has(Permission.USER_WARN) && hasOwner);
         restrictButton.setEnabled(CurrentUser.has(Permission.USER_RESTRICT) && hasOwner);
     }
+
+    // ===== Nexora gợi ý =====
+
+    /** Server có bật AI_MODERATION không (Controller đặt theo tính năng Server báo khi kết nối). */
+    public void setAiAvailable(boolean available) {
+        aiAvailable = available;
+        aiReportId = 0;
+        showAi(reports.list.getSelectedValue());
+    }
+
+    private void showAi(ReportDTO report) {
+        boolean visible = aiAvailable && report != null && CurrentUser.has(Permission.REPORT_VIEW);
+        aiCard.setVisible(visible);
+        if (!visible) {
+            aiReportId = 0;
+            aiReviews = List.of();
+            return;
+        }
+        // Tải lại khi đổi báo cáo hoặc báo cáo đổi trạng thái (để thấy quyết định cuối cùng).
+        boolean changed = report.getId() != aiReportId || !java.util.Objects.equals(report.getStatus(), aiReportStatus);
+        aiReportId = report.getId();
+        aiReportStatus = report.getStatus();
+        if (changed) {
+            aiReviews = List.of();
+            aiCard.showMessage("Đang tải", "Đang tải đề xuất của Nexora...");
+            aiCard.analyzeButton().setEnabled(false);
+            if (actions != null) actions.loadAiReviews(report);
+        } else {
+            updateAnalyzeButton(report);
+        }
+    }
+
+    private void updateAnalyzeButton(ReportDTO report) {
+        boolean handle = CurrentUser.has(Permission.REPORT_HANDLE);
+        boolean pending = aiCard.pending(aiReviews);
+        aiCard.analyzeButton().setEnabled(NexoraReviewCard.canAnalyze(report, handle, pending));
+        aiCard.analyzeButton().setText(aiReviews.isEmpty() ? "Phân tích bằng Nexora" : "Phân tích lại");
+        aiCard.analyzeButton().setToolTipText(!handle ? "Cần quyền xử lý báo cáo"
+                : report != null && !report.isOpen() ? "Báo cáo đã đóng" : pending ? "Nexora đang phân tích" : null);
+    }
+
+    /** Đề xuất của một báo cáo (mới nhất trước); bỏ qua nếu người dùng đã chọn báo cáo khác. */
+    public void showAiReviews(long reportId, List<AiReviewDTO> reviews) {
+        if (reportId != aiReportId) return;
+        aiReviews = reviews == null ? List.of() : List.copyOf(reviews);
+        aiCard.showReviews(aiReviews);
+        updateAnalyzeButton(reports.list.getSelectedValue());
+    }
+
+    /** Một đề xuất vừa đổi trạng thái (yêu cầu mới hoặc sự kiện MODERATION_AI_UPDATED). */
+    public void showAiReview(AiReviewDTO review) {
+        if (review == null || review.getReportId() != aiReportId) return;
+        java.util.List<AiReviewDTO> merged = new java.util.ArrayList<>();
+        merged.add(review);
+        for (AiReviewDTO existing : aiReviews) if (existing.getId() != review.getId()) merged.add(existing);
+        merged.sort((a, b) -> Long.compare(b.getCreatedAt(), a.getCreatedAt()) != 0
+                ? Long.compare(b.getCreatedAt(), a.getCreatedAt()) : Long.compare(b.getId(), a.getId()));
+        showAiReviews(review.getReportId(), merged);
+    }
+
+    public void showAiError(long reportId, String message) {
+        if (reportId != aiReportId) return;
+        aiCard.showMessage("Lỗi", message);
+        updateAnalyzeButton(reports.list.getSelectedValue());
+    }
+
+    boolean aiCardVisible() { return aiCard.isVisible(); }
+    /** Dùng trong test (kể cả test của Controller): nội dung thẻ Nexora gợi ý. */
+    public String aiCardText() { return aiCard.bodyText(); }
+    String aiCardStatus() { return aiCard.statusText(); }
+    JButton aiAnalyzeButton() { return aiCard.analyzeButton(); }
 
     private JButton[] reportButtons() {
         return new JButton[]{claimButton, releaseButton, hideButton, deleteButton, resolveButton, dismissButton,
@@ -645,7 +743,8 @@ public class ModeratorCenterPanel extends JPanel {
         return java.util.Arrays.stream(reportButtons()).filter(JButton::isEnabled).map(JButton::getText).toList();
     }
 
-    void selectReportForTest(ReportDTO report) {
+    /** Dùng trong test (kể cả test của Controller): chọn một báo cáo như khi người dùng bấm vào danh sách. */
+    public void selectReportForTest(ReportDTO report) {
         reports.model.clear();
         reports.model.addElement(report);
         reports.list.setSelectedIndex(0);

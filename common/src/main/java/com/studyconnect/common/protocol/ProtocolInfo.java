@@ -27,6 +27,11 @@ public final class ProtocolInfo {
      * Bật khi database có V14; từng chức năng tạo bằng AI có dùng được hay không thì hỏi LEARNING_STATUS.
      */
     public static final String FEATURE_AI_LEARNING = "AI_LEARNING";
+    /**
+     * Giai đoạn 6: Nexora gợi ý cho kiểm duyệt viên (phân tích báo cáo vi phạm, chỉ để tham khảo). Bật khi database có
+     * V15 và Server đã cấu hình workflow kiểm duyệt.
+     */
+    public static final String FEATURE_AI_MODERATION = "AI_MODERATION";
 
     private ProtocolInfo() {
     }

@@ -20,7 +20,11 @@ const INCLUDES = {
   'learn/collect-notes.js': ['learn/summary-prompts.js'],
   'learn/build-final.js': ['learn/summary-prompts.js'],
   'learn/format-summary.js': ['learn/summary-prompts.js'],
-  'learn/pick-sections.js': ['learn/generate-prompts.js']
+  'learn/pick-sections.js': ['learn/generate-prompts.js'],
+  'insight/validate-moderation.js': ['insight/common.js'],
+  'insight/validate-security.js': ['insight/common.js'],
+  'insight/collect-excerpt.js': ['insight/common.js'],
+  'insight/format-moderation.js': ['insight/common.js']
 };
 
 /** Mã Code node: thêm cấu hình chung cho node kiểm tra đầu vào, mã dùng chung, và hàm fail() khi script dùng tới. */
@@ -379,13 +383,63 @@ export function recommendWorkflow() {
   return workflow('StudyConnect - 06 - Recommend Document (v3)', nodes, links, 'studyconnect-v3', 55);
 }
 
+// ------------------------------------------------------------------ hỗ trợ quản trị (Giai đoạn 6)
+
+export function moderationWorkflow() {
+  const nodes = [
+    [webhook('studyconnect/ai/v3/insight/moderation'), 0, 300],
+    [codeNode(V, 'insight/validate-moderation.js'), 220, 300],
+    [ifNode('Valid?', '$json.ok'), 440, 300],
+    [ifNode('Read Excerpt?', "$json.route === 'excerpt'"), 660, 200],
+    [http('Scroll Document', 'POST', `{{ ${cfg(V, 'qdrantUrl')} }}/collections/{{ ${cfg(V, 'collection')} }}/points/scroll`,
+      { body: `{ filter: $('${V}').first().json.qdrantFilter, limit: 16, with_payload: true, with_vector: false }`,
+        timeout: 15000 }), 880, 100],
+    [codeNode('Collect Excerpt', 'insight/collect-excerpt.js'), 1100, 100],
+    [codeNode('Build Prompt', 'insight/moderation-prompt.js'), 1320, 300],
+    [http('Assess Report', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`,
+      { body: ollamaChat(0.1, 'format: $json.format, '), timeout: 280000 }), 1540, 300],
+    [codeNode('Format Assessment', 'insight/format-moderation.js'), 1760, 300],
+    [codeNode('Early Reply', 'insight/early-reply.js'), 660, 600],
+    [respond(), 1980, 400]
+  ];
+  const links = [
+    ['Webhook', V], [V, 'Valid?'], ['Valid?', 'Read Excerpt?', 0], ['Valid?', 'Early Reply', 1],
+    ['Read Excerpt?', 'Scroll Document', 0], ['Read Excerpt?', 'Build Prompt', 1],
+    ['Scroll Document', 'Collect Excerpt'], ['Collect Excerpt', 'Build Prompt'],
+    ['Build Prompt', 'Assess Report'], ['Assess Report', 'Format Assessment'], ['Format Assessment', 'Respond'],
+    ['Early Reply', 'Respond']
+  ];
+  return workflow('StudyConnect - 07 - Content Moderation (v3)', nodes, links, 'studyconnect-v3', 290);
+}
+
+export function securityWorkflow() {
+  const nodes = [
+    [webhook('studyconnect/ai/v3/insight/security'), 0, 300],
+    [codeNode(V, 'insight/validate-security.js'), 220, 300],
+    [ifNode('Valid?', '$json.ok'), 440, 300],
+    [codeNode('Build Prompt', 'insight/security-prompt.js'), 660, 200],
+    [http('Write Report', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`, { body: ollamaChat(0.2), timeout: 280000 }), 880, 200],
+    [codeNode('Format Report', 'insight/format-security.js'), 1100, 200],
+    [codeNode('Early Reply', 'insight/early-reply.js'), 660, 500],
+    [respond(), 1320, 300]
+  ];
+  const links = [
+    ['Webhook', V], [V, 'Valid?'], ['Valid?', 'Build Prompt', 0], ['Valid?', 'Early Reply', 1],
+    ['Build Prompt', 'Write Report'], ['Write Report', 'Format Report'], ['Format Report', 'Respond'],
+    ['Early Reply', 'Respond']
+  ];
+  return workflow('StudyConnect - 08 - Security Analysis (v3)', nodes, links, 'studyconnect-v3', 290);
+}
+
 export const OUTPUTS = {
   'studyconnect-v3-chat.json': chatWorkflow,
   'studyconnect-v3-document-ingestion.json': ingestWorkflow,
   'studyconnect-v3-summarize-document.json': summaryWorkflow,
   'studyconnect-v3-generate-quiz.json': quizWorkflow,
   'studyconnect-v3-generate-flashcard.json': flashcardWorkflow,
-  'studyconnect-v3-recommend-document.json': recommendWorkflow
+  'studyconnect-v3-recommend-document.json': recommendWorkflow,
+  'studyconnect-v3-content-moderation.json': moderationWorkflow,
+  'studyconnect-v3-security-analysis.json': securityWorkflow
 };
 
 const serialize = value => JSON.stringify(value, null, 2) + '\n';

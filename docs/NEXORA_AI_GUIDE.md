@@ -106,10 +106,11 @@ Hai thao tác này cần quyền `AI_MONITOR`, chạy trong phiên quản trị 
 
 | Tab | Nội dung (số liệu thật, không có số giả) |
 |---|---|
-| Tổng quan | Thống kê yêu cầu AI theo action |
+| Tổng quan | Model, trạng thái từng dịch vụ, hàng đợi, hạn mức; số yêu cầu 24 giờ/7 ngày và theo loại (từ `ai_jobs`, giữ qua khởi động lại); tài liệu đã lập chỉ mục, trang OCR; số nội dung học tập đã tạo; URL các workflow (từ Giai đoạn 6, xem [AI_ADMIN_GUIDE.md](AI_ADMIN_GUIDE.md#dashboard-nexora-ai-24)) |
 | Hàng đợi & chỉ mục | URL workflow (ẩn query string), đang chạy/đang chờ, độ trễ, trạng thái ngắt mạch, model, Vision/OCR/LibreOffice, tổng hợp chỉ mục; bảng lỗi gần đây |
 | Yêu cầu AI | Các yêu cầu TCP gần đây |
 | Lịch sử xử lý | `ai_jobs`: loại, trạng thái, người dùng, đối tượng, số lần gọi, thời gian xử lý, lỗi; lọc theo loại/trạng thái |
+| Theo người dùng | Lượt dùng AI của từng người trong 30 ngày (`ai_usage`) |
 | Dịch vụ | n8n, Ollama, Qdrant, extractor (kiểm tra mỗi `ai.health.interval.seconds` giây), HTTP nội bộ, TCP, File Server |
 
 Thông tin "Chưa kiểm tra"/"Chưa cấu hình" được hiện đúng như vậy khi chưa có dữ liệu.

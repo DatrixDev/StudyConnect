@@ -30,6 +30,9 @@ public final class SchemaFeatures {
             + " (SELECT COUNT(*) FROM flashcard_progress WHERE 1 = 0), (SELECT COUNT(*) FROM flashcard_reviews WHERE 1 = 0),"
             + " (SELECT COUNT(*) FROM learning_preferences WHERE 1 = 0)";
 
+    private static final String AI_INSIGHT = "SELECT (SELECT COUNT(*) FROM ai_moderation_reviews WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM ai_security_reports WHERE 1 = 0)";
+
     private static final Map<String, Boolean> present = new ConcurrentHashMap<>();
     private static final Map<String, Long> recheckAt = new ConcurrentHashMap<>();
 
@@ -59,6 +62,11 @@ public final class SchemaFeatures {
     /** V14: tóm tắt, trắc nghiệm, thẻ ghi nhớ, tùy chọn gợi ý. */
     public static boolean aiLearning() {
         return has(AI_LEARNING);
+    }
+
+    /** V15: đề xuất kiểm duyệt của Nexora, báo cáo phân tích bảo mật. */
+    public static boolean aiInsight() {
+        return has(AI_INSIGHT);
     }
 
     public static boolean has(String probeSql) {

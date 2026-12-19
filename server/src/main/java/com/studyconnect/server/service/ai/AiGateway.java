@@ -40,7 +40,7 @@ public final class AiGateway {
     public enum Lane { INTERACTIVE, LEARNING, BACKGROUND }
 
     /** Workflow được gọi; mỗi loại có circuit breaker riêng. */
-    public enum Target { CHAT, INGEST, LEARNING, RECOMMEND }
+    public enum Target { CHAT, INGEST, LEARNING, RECOMMEND, INSIGHT }
 
     public static final int DEFAULT_LEARNING_THREADS = 1;
     public static final int DEFAULT_LEARNING_QUEUE = 16;

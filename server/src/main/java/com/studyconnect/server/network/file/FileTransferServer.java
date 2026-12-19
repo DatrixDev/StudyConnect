@@ -77,6 +77,8 @@ public class FileTransferServer {
     }
 
     
+    private volatile java.util.function.Consumer<TransferSnapshot> failureListener;
+
     public void setDocumentListener(java.util.function.Consumer<com.studyconnect.server.service.DocumentService.Change> listener) {
         documents.setListener(listener);
     }
@@ -190,6 +192,22 @@ public class FileTransferServer {
             finishedTransfers.addFirst(transfer);
             while (finishedTransfers.size() > FINISHED_HISTORY_LIMIT) finishedTransfers.removeLast();
         }
+        java.util.function.Consumer<TransferSnapshot> listener = failureListener;
+        if (listener != null && Transfer.FAILED.equals(transfer.status)) {
+            try {
+                listener.accept(transfer.snapshot());
+            } catch (RuntimeException exception) {
+                System.err.println("[ERROR] Không ghi được sự kiện truyền tệp thất bại: " + exception.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Nhận mọi phiên truyền tệp thất bại (tải lên bị từ chối, sai phiên đăng nhập, vượt giới hạn phiên...) để ghi sự kiện
+     * bảo mật. Gọi trên luồng xử lý phiên đó; không được chặn lâu.
+     */
+    public void setFailureListener(java.util.function.Consumer<TransferSnapshot> listener) {
+        this.failureListener = listener;
     }
 
 

@@ -11,14 +11,16 @@ import java.sql.SQLException;
  */
 public final class SchemaStatus {
     /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ các chức năng. */
-    public static final int REQUIRED_VERSION = 14;
+    public static final int REQUIRED_VERSION = 15;
 
     /** Chức năng mỗi migration bật thêm; thiếu migration nào thì chức năng đó chạy chế độ tương thích. */
     private static final java.util.Map<Integer, String> FEATURES = java.util.Map.of(
             10, "phân quyền RBAC và nhật ký kiểm toán",
             11, "báo cáo vi phạm, kiểm duyệt và hạn chế quyền",
             12, "thống kê tài liệu, quota tải lên và bảng xếp hạng",
-            13, "lịch sử hội thoại Nexora AI, hàng đợi AI và lập chỉ mục tài liệu");
+            13, "lịch sử hội thoại Nexora AI, hàng đợi AI và lập chỉ mục tài liệu",
+            14, "học tập với Nexora (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu)",
+            15, "Nexora gợi ý kiểm duyệt và phân tích bảo mật");
 
     public record Result(int version, boolean ledgerMissing) {
         public boolean upToDate() {

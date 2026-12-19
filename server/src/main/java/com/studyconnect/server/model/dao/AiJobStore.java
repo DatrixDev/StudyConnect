@@ -14,6 +14,9 @@ public interface AiJobStore {
     String KIND_QUIZ = "QUIZ";
     String KIND_FLASHCARD = "FLASHCARD";
     String KIND_RECOMMEND = "RECOMMEND";
+    /** Giai đoạn 6: gợi ý kiểm duyệt và báo cáo phân tích bảo mật (do quản trị viên yêu cầu). */
+    String KIND_MODERATION = "MODERATION";
+    String KIND_SECURITY = "SECURITY";
 
     String OUTCOME_SUCCEEDED = "SUCCEEDED";
     String OUTCOME_FAILED = "FAILED";

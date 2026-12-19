@@ -1,6 +1,7 @@
 package com.studyconnect.client.service;
 
 import com.studyconnect.client.network.tcp.TCPClient;
+import com.studyconnect.common.dto.AiReviewDTO;
 import com.studyconnect.common.dto.ModerationCommandDTO;
 import com.studyconnect.common.dto.ModerationPageDTO;
 import com.studyconnect.common.protocol.ActionType;
@@ -10,6 +11,8 @@ import com.studyconnect.common.protocol.Response;
 import com.studyconnect.common.util.JsonUtils;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Supplier;
 
 /** Báo cáo vi phạm và Moderator Center (protocol v3, tính năng MODERATION). Server kiểm tra mọi quyền. */
@@ -26,6 +29,42 @@ public class ModerationClientService {
 
     public boolean isAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_MODERATION);
+    }
+
+    /** Server bật Nexora gợi ý kiểm duyệt (đã có V15 và workflow). */
+    public boolean aiAvailable() {
+        return tcpClient.supportsFeature(ProtocolInfo.FEATURE_AI_MODERATION);
+    }
+
+    public Response<AiReviewDTO> analyze(long reportId) throws IOException {
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setReportId(reportId);
+        Response<String> raw = send(ActionType.MODERATION_AI_ANALYZE, command);
+        return convert(raw, raw != null && raw.isSuccess() && hasData(raw)
+                ? JsonUtils.fromJson(raw.getData(), AiReviewDTO.class) : null);
+    }
+
+    public Response<List<AiReviewDTO>> reviews(long reportId) throws IOException {
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setReportId(reportId);
+        Response<String> raw = send(ActionType.MODERATION_AI_REVIEWS, command);
+        List<AiReviewDTO> data = null;
+        if (raw != null && raw.isSuccess() && hasData(raw)) {
+            AiReviewDTO[] rows = JsonUtils.fromJson(raw.getData(), AiReviewDTO[].class);
+            data = rows == null ? List.of() : Arrays.asList(rows);
+        }
+        return convert(raw, data);
+    }
+
+    private static boolean hasData(Response<String> raw) {
+        return raw.getData() != null && !raw.getData().isBlank() && !"null".equals(raw.getData());
+    }
+
+    private static <T> Response<T> convert(Response<String> raw, T data) {
+        if (raw == null) return new Response<>(null, null, "Server không trả về phản hồi", null);
+        Response<T> response = new Response<>(raw.getRequestId(), raw.getStatusCode(), raw.getMessage(), data);
+        response.setTimestamp(raw.getTimestamp());
+        return response;
     }
 
     public Response<String> report(String targetType, long targetId, String reason, String detail) throws IOException {

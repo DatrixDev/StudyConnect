@@ -1,6 +1,100 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3) và Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập); chưa áp dụng V10–V14 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n); chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 6 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V15, IMPORT WORKFLOW 07/08 VÀ NGHIỆM THU
+
+Nhánh `feature/phase6-ai-moderation` tách từ commit Giai đoạn 5 (`0ecd6fc`). Commit cục bộ, **chưa push, chưa động tới VPS,
+n8n, Ollama, Qdrant hoặc database thật.** Hướng dẫn: `docs/AI_ADMIN_GUIDE.md`, `n8n/README.md` (mục "Workflow hỗ trợ quản trị v3").
+
+### Đã làm
+- **Migration V15** (`V15__ai_insight.sql`, cũng thêm vào `database.sql`): `ai_moderation_reviews` (đề xuất kiểm duyệt) và
+  `ai_security_reports` (báo cáo bảo mật). Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V15 (bổ sung luôn mô tả V14
+  còn thiếu từ GĐ5); `SchemaFeatures.aiInsight()` tự bật trong 60 giây.
+- **Nexora gợi ý kiểm duyệt (§22)** – `service/insight/InsightService`:
+  - Cần `REPORT_HANDLE` (xem: `REPORT_VIEW`); báo cáo phải đang mở; một phân tích đang chạy mỗi báo cáo; 30 yêu cầu/giờ mỗi người;
+    không tính vào hạn mức hỏi đáp cá nhân. Ghi `audit_logs` (`MODERATION_AI_ANALYZE`) và `ai_jobs` (loại `MODERATION`).
+  - Bằng chứng do Server đếm: báo cáo cùng nội dung, người báo cáo, tuổi/trạng thái tài khoản, tần suất đăng, nội dung trùng 7 ngày,
+    lịch sử cảnh báo/hạn chế/ẩn-xóa, số lần bị báo cáo 90 ngày, số liên kết, tài liệu chưa lập chỉ mục. Không đọc email.
+  - `SecretRedactor` che mật khẩu, token, grant AI, JWT, chuỗi kết nối có mật khẩu, khóa riêng, chuỗi hex/base64 dài trước khi gửi.
+  - `InsightValidator` kiểm tra lại nhãn, mức độ, độ tin cậy, đề xuất; "không vi phạm" luôn đi với "không cần xử lý". Phạm vi đã đọc
+    (toàn bộ / trích đoạn / chỉ mô tả) do Server xác định lại.
+  - **AI không xử lý gì**: dịch vụ không có quyền gọi ModerationService; kiểm duyệt viên vẫn tự bấm nút. Quyết định cuối cùng được
+    đối chiếu từ `moderation_actions` (thao tác mạnh nhất sau lúc yêu cầu) để tính tỉ lệ trùng đề xuất.
+- **Phân tích bảo mật (§23)** – `SecuritySignals`: 12 luật cố định trên `security_events` (dò mật khẩu theo IP, thử nhiều tài khoản,
+  một tài khoản bị thử từ nhiều IP, thành công sau nhiều lần sai, tài khoản quản trị đăng nhập từ IP mới, bị tạm chặn, thử tài
+  khoản bị khóa, dò quyền, đăng nhập quản trị bị từ chối, tải tệp bị từ chối, kết nối File Server bất thường, cấp quyền quản trị).
+  Mức rủi ro theo luật; AI chỉ viết báo cáo (Markdown: tóm tắt, phát hiện, giải thích, đề xuất khắc phục, báo cáo sự cố), không
+  quyết định chặn/cho phép. Báo cáo lưu kèm đúng dữ liệu đã gửi, xem/xuất Markdown (ghi audit `SECURITY_REPORT_EXPORT`).
+  - Server ghi thêm sự kiện: `LOGIN_SUCCEEDED` (INFO), `UPLOAD_REJECTED`, `FILE_CONNECTION_REJECTED/ABORTED` (File Server báo lỗi
+    qua `setFailureListener`); `SecurityEventThrottle` gộp sự kiện lặp trong 1 phút để không bị ghi ồ ạt khi bị dội.
+- **Dashboard AI (§24)** – GUI Server → Quản lý Nexora AI → Tổng quan: model, trạng thái n8n/Ollama/Qdrant/extractor, hàng đợi,
+  hạn mức, số yêu cầu 24 giờ/7 ngày (thành công/lỗi/hủy/thời gian trung bình) và theo loại từ `ai_jobs`, tài liệu đã lập chỉ
+  mục/đang xử lý/lỗi, trang OCR, số tóm tắt/đề/thẻ đã tạo, URL workflow. Tab mới **Theo người dùng** (`ai_usage` 30 ngày). Token/chi
+  phí ghi "Không hỗ trợ" (Ollama qua n8n không trả về), không ước lượng. Sửa `AiJobDAO.summarySince` dùng `DatabaseTime`.
+- **Giao thức v3** (`FEATURE_AI_MODERATION`): `MODERATION_AI_ANALYZE`, `MODERATION_AI_REVIEWS`; sự kiện `MODERATION_AI_UPDATED` chỉ
+  gửi cho người yêu cầu. Client cũ nhận lời nhắc cập nhật.
+- **Client – Moderator Center**: thẻ **Nexora gợi ý** trong chi tiết báo cáo (chỉ hiện khi Server bật): nhận định, mức độ, độ tin
+  cậy, đề xuất, lý do, dấu hiệu Server đếm, phạm vi đã đọc, quyết định cuối cùng; nút Phân tích bằng Nexora / Phân tích lại theo
+  quyền và trạng thái; luôn ghi "AI chỉ gợi ý, có thể sai".
+- **GUI Server**: Kiểm duyệt → nút **Nexora gợi ý** và tab **Đề xuất của Nexora** (lọc theo trạng thái, trùng/khác quyết định, tỉ
+  lệ trùng); Nhật ký kiểm toán → tab **Phân tích bảo mật** (khoảng 1 giờ–7 ngày, phát hiện, báo cáo AI, xem/xuất Markdown).
+- **n8n – đủ 8 workflow (§25–26)**: thêm `07 - Content Moderation (v3)` (đọc thêm trích đoạn Qdrant đúng tài liệu nếu đã lập chỉ
+  mục, `format` JSON schema, chống prompt injection bằng thẻ dữ liệu) và `08 - Security Analysis (v3)`. Sinh từ `n8n/code/insight`
+  bằng `build-workflows.mjs`, không chứa credential, không tự kích hoạt, timeout 290 giây. Thêm `n8n/.env.example`; README giải
+  thích số workflow (8 tệp, không dùng sub-workflow) và hướng dẫn import từng bước.
+- `.gitignore` chặn `.env`/`*.env` (vẫn cho phép `*.env.example`).
+- **Lỗi tìm được khi kiểm thử và đã sửa:** `InsightValidator` ném `NullPointerException` khi model không trả trường `coverage`
+  (`Set.of(...).contains(null)`), làm đề xuất bị đánh dấu thất bại. Phát hiện nhờ test qua socket.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **129/129**. Server **296 test, 287 đạt, 9 bỏ qua (các test chỉ-đọc trên database thật, opt-in như trước), 0 lỗi**.
+  - Lần chạy đầu có 1 lỗi: `ServerMenuSmokeTest` ghi cứng danh sách tab trang Kiểm duyệt, chưa có tab mới "Đề xuất của Nexora".
+    Đã cập nhật test, kiểm thêm tab "Phân tích bảo mật" và "Theo người dùng", rồi chạy lại toàn bộ.
+  - Mới (Server): `SecretRedactorTest` 3, `InsightValidatorTest` 6, `SecuritySignalsTest` 5, `SecurityEventThrottleTest` 2,
+    `InsightServiceTest` 10, `ModerationAiSocketTest` 3 (TCP thật), `InsightMySqlTest` 4 (MySQL nháp có V15).
+  - Mới (Client): `ModeratorCenterPanelTest` +3 (thẻ Nexora, quyền nút phân tích), `ModerationControllerTest` 3 (Server giả: tải đề
+    xuất, yêu cầu phân tích, sự kiện cập nhật, lỗi Server, Server cũ không nhận lệnh AI, không gửi thao tác xử lý).
+- `node --test n8n/tests/*.test.mjs` (chat, ingest, learn, insight): **45/45**. Mới `insight.test.mjs` 9: kiểm tra đầu vào, bỏ khóa
+  thống kê lạ, thẻ dữ liệu giả trong nội dung bị gỡ, trích đoạn Qdrant theo thứ tự và giới hạn, phạm vi đọc, chuẩn hóa nhãn, JSON
+  hỏng → 502, model chưa cài → 422, cấu hình webhook/timeout/không credential.
+- `node n8n/tools/validate-workflows.mjs`: 10 tệp `ok` (8 v3 + 2 v2; v2 vẫn cảnh báo tham chiếu credential id như trước).
+  `build-workflows.mjs --check`: không lệch.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): chạy V15 hai lần (chạy lại an toàn). Dữ liệu thử của `InsightMySqlTest` đã được xóa sau khi chạy.
+- Quét bí mật trên toàn bộ thay đổi: không có token, mật khẩu, khóa, IP/cổng viết cứng trong mã chính; không có `.env` thật.
+- Ảnh kiểm tra bố cục (render offscreen 1:1): thẻ Nexora gợi ý trong Moderator Center, tab Đề xuất của Nexora, tab Phân tích bảo mật.
+- **Chưa chạy, và lý do:**
+  - Workflow 07/08 trong n8n thật với Ollama/Qdrant: máy này không truy cập được máy AI.
+  - Chất lượng nhận định và báo cáo của Qwen 3.5 9B: cần chạy trên máy AI với báo cáo thật, rồi xem tỉ lệ trùng trong tab
+    Đề xuất của Nexora.
+  - Không chạy V15 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay trên nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V15 sau V10–V14 (`docs/DATABASE_MIGRATION.md`).
+2. n8n: sao lưu workflow đang chạy, import `studyconnect-v3-content-moderation.json` và `studyconnect-v3-security-analysis.json`,
+   gán Header Auth cho node Webhook (và `api-key` cho `Scroll Document` nếu Qdrant có khóa), kích hoạt (`n8n/README.md`).
+3. VPS: đặt `NEXORA_MODERATION_URL`, `NEXORA_SECURITY_URL` (qua Tailscale). Nếu đổi `ai.insight.timeout.seconds`, chỉnh cả timeout
+   workflow trong n8n.
+4. Còn từ các giai đoạn trước: V10–V14, workflow GĐ4/GĐ5, đổi secret nội bộ AI, `ai.http.bind.host` = IP Tailscale, extractor có
+   Tesseract/LibreOffice, `STUDYCONNECT_NUM_CTX`/`STUDYCONNECT_OLLAMA_THINK=false`.
+5. Nghiệm thu theo mục "Triển khai" và "Kiểm thử" trong `docs/AI_ADMIN_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`: thêm `AiReviewDTO`; sửa `ActionType`, `ProtocolInfo`, `ServerEventType`.
+- `server`:
+  - thêm `service/insight/*` (`InsightService`, `InsightSettings`, `InsightValidator`, `SecretRedactor`, `SecuritySignals`),
+    `InsightStore`, `InsightDAO`, `security/SecurityEventThrottle`, `V15__ai_insight.sql`;
+  - sửa `RequestRouter`, `ActionPermissions`, `AiGateway` (đích `INSIGHT`), `AuthService`, `FileTransferServer`, `ServerController`,
+    `ModerationPanel`, `AuditPanel`, `AiMonitorPanel`, `DataTablePanel`, `AiJobStore/DAO`, `SchemaFeatures`, `SchemaStatus`,
+    `ServerConfig`, `database.sql`;
+  - test: thêm `InMemoryInsightStore` và các test ở trên; sửa `ServerMenuSmokeTest`.
+- `client`: thêm `view/moderation/NexoraReviewCard`, test `ModerationControllerTest`; sửa `ModeratorCenterPanel`,
+  `ModerationController`, `ModerationClientService`, `ModeratorCenterPanelTest`.
+- `n8n`: thêm `code/insight/*`, `tests/insight.test.mjs`, `.env.example`, 2 tệp `workflows/studyconnect-v3-{content-moderation,security-analysis}.json`;
+  sửa `tools/build-workflows.mjs`, `README.md`.
+- Khác: `.gitignore`, `.github/workflows/ai-ci.yml` (chạy thêm `insight.test.mjs`); `docs/`: thêm `AI_ADMIN_GUIDE.md`, cập nhật
+  `DATABASE_MIGRATION.md` (V15), `NEXORA_AI_GUIDE.md`, `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 5 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V14, IMPORT WORKFLOW VÀ NGHIỆM THU
 

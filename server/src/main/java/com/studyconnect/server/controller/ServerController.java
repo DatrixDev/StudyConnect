@@ -142,6 +142,8 @@ public class ServerController implements ServerEventListener {
     private final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
     private final PermissionService permissionService = PermissionService.getDefault();
     private final AuditService auditService = AuditService.getDefault();
+    private final com.studyconnect.server.security.SecurityEventThrottle transferEventThrottle =
+            new com.studyconnect.server.security.SecurityEventThrottle(60_000);
     private final ModerationDAO moderationDAO = new ModerationDAO();
     private final RoleManagementService roleService =
             new RoleManagementService(rbacDAO, userDAO, permissionService, auditService);
@@ -380,6 +382,7 @@ public class ServerController implements ServerEventListener {
         view.getAiPanel().jobs().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().jobs().addAction("Lập chỉ mục lại tài liệu", false, true, this::reindexFromJob);
         view.getAiPanel().errors().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().usage().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().errors().addAction("Nạp tài liệu chưa có chỉ mục", true, false, ignored -> backfillIndex());
 
         DataTablePanel<ServerLog.Entry> logs = view.getLogPanel().entries();
@@ -412,6 +415,17 @@ public class ServerController implements ServerEventListener {
                 row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
         auditPanel.securityEvents().setDoubleClickAction(
                 row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
+        auditPanel.findings().addAction("Phân tích lại", false, false, ignored -> refreshSecurityAnalysis());
+        auditPanel.findings().addAction("Chi tiết", false, true,
+                row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
+        auditPanel.findings().setDoubleClickAction(
+                row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
+        auditPanel.findings().addAction("Tạo báo cáo bằng Nexora", true, false, ignored -> requestSecurityReport());
+        auditPanel.windowSelector().addActionListener(event -> refreshSecurityAnalysis());
+        auditPanel.securityReports().addAction("Làm mới", false, false, ignored -> refreshSecurityAnalysis());
+        auditPanel.securityReports().addAction("Xem báo cáo", false, true, this::showSecurityReport);
+        auditPanel.securityReports().setDoubleClickAction(this::showSecurityReport);
+        auditPanel.securityReports().addAction("Xuất Markdown", false, true, this::exportSecurityReport);
 
         SettingsPanel settings = view.getSettingsPanel();
         settings.addSaveListener(event -> saveSettings());
@@ -505,6 +519,14 @@ public class ServerController implements ServerEventListener {
                 fileServer.setDocumentListener(change -> {
                     if (tcpServer.isRunning()) tcpServer.getRequestRouter().publishDocumentChange(change);
                 });
+                fileServer.setFailureListener(ServerController.this::recordTransferFailure);
+                var insight = tcpServer.getRequestRouter().getInsightService();
+                if (insight != null) {
+                    insight.setChangeListener(() -> SwingUtilities.invokeLater(() -> {
+                        if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
+                        if (ServerFrame.AUDIT_PAGE.equals(currentPage)) refreshSecurityAnalysis();
+                    }));
+                }
                 server = tcpServer;
                 fileTransferServer = fileServer;
                 startedAt = System.currentTimeMillis();
@@ -1466,6 +1488,9 @@ public class ServerController implements ServerEventListener {
         load("ai-jobs", view.getAiPanel().jobs(), () -> SchemaFeatures.nexoraAi()
                 ? new com.studyconnect.server.model.dao.AiJobDAO().recent(LIST_LIMIT) : List.of());
         load("ai-documents", view.getAiPanel().documents(), () -> aiMonitorDAO.findAiDocuments(LIST_LIMIT));
+        load("ai-usage", view.getAiPanel().usage(), () -> SchemaFeatures.nexoraAi()
+                ? new com.studyconnect.server.model.dao.AiJobDAO().usageByUser(java.time.LocalDate.now().minusDays(29), 500)
+                : List.of());
         load("ai-services", view.getAiPanel().services(), this::aiServices);
         List<ServerLog.Entry> aiLogs = new ArrayList<>();
         for (ServerLog.Entry entry : ServerLog.getInstance().snapshot()) {
@@ -1475,6 +1500,151 @@ public class ServerController implements ServerEventListener {
         view.getAiPanel().logs().setItems(aiLogs);
     }
 
+    /** Phiên truyền tệp thất bại thành sự kiện bảo mật; gộp các lần lặp lại từ cùng IP trong 1 phút. */
+    private void recordTransferFailure(FileTransferServer.TransferSnapshot transfer) {
+        boolean upload = transfer.upload();
+        // Không gửi thao tác nào: kết nối bị đóng ngay (quét cổng) hoặc bị từ chối vì đã đủ phiên truyền tệp.
+        boolean noOperation = "--".equals(transfer.operation());
+        if (!upload && !noOperation) return;
+        boolean poolFull = noOperation && transfer.error() != null && transfer.error().startsWith("Từ chối");
+        String type = upload ? "UPLOAD_REJECTED" : poolFull ? "FILE_CONNECTION_REJECTED" : "FILE_CONNECTION_ABORTED";
+        String key = type + "|" + transfer.remoteHost() + "|" + transfer.userId();
+        var decision = transferEventThrottle.check(key);
+        if (!decision.record()) return;
+        String detail = (upload ? transfer.operation() + ": " : "") + valueOr(transfer.error(), "Không rõ lý do")
+                + (transfer.fileName() == null ? "" : " • tệp " + shortName(transfer.fileName()))
+                + (transfer.totalBytes() > 0 ? " • " + transfer.totalBytes() + " byte" : "");
+        auditService.securityEvent(type, poolFull ? AuditService.SEVERITY_MEDIUM : AuditService.SEVERITY_LOW,
+                transfer.userId(), null, transfer.remoteHost(),
+                com.studyconnect.server.security.SecurityEventThrottle.withSuppressed(detail, decision.suppressed()));
+    }
+
+    private static String shortName(String name) {
+        return name.length() <= 80 ? name : name.substring(0, 77) + "...";
+    }
+
+    /**
+     * Tổng quan Nexora AI (§24): chỉ số liệu đo được. Yêu cầu đọc từ ai_jobs (bền qua khởi động lại), hàng đợi và
+     * trạng thái dịch vụ của lần chạy hiện tại, chỉ mục từ ai_document_index, nội dung học tập từ bảng V14.
+     */
+    private Map<String, String> aiOverviewValues(TCPServer current, FileTransferServer fileServer) {
+        Map<String, String> values = new LinkedHashMap<>();
+        com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                : current.getRequestRouter().getAiChatService();
+        if (chat != null) {
+            var settings = chat.settings();
+            var health = chat.health();
+            var capabilities = health == null ? null : health.capabilities();
+            String model = capabilities != null && capabilities.model() != null ? capabilities.model() : settings.chatModel();
+            values.put("Model đang dùng", model == null || model.isBlank() ? "Chưa cấu hình NEXORA_CHAT_MODEL"
+                    : model + (capabilities == null || capabilities.modelInstalled() == null ? ""
+                    : capabilities.modelInstalled() ? " (đã cài trong Ollama)" : " (chưa có trong Ollama)"));
+            if (health != null) {
+                health.statuses().values().forEach(status -> values.put("Dịch vụ " + status.service().label(),
+                        !status.configured() ? "Chưa cấu hình địa chỉ kiểm tra"
+                                : status.up() == null ? "Chưa kiểm tra"
+                                : status.up() ? "Hoạt động (" + status.latencyMs() + " ms, kiểm tra lúc "
+                                + ServerTheme.formatTime(status.checkedAt()) + ")" : "Không hoạt động"
+                                + (status.detail() == null ? "" : " — " + status.detail())));
+            }
+            var snapshot = chat.gateway().snapshot();
+            values.put("Hàng đợi hiện tại: đang xử lý / chờ", snapshot.running() + " / "
+                    + (snapshot.queuedInteractive() + snapshot.queuedLearning() + snapshot.queuedBackground()));
+            values.put("Hạn mức mỗi người dùng", settings.dailyRequestsPerUser() + " yêu cầu/ngày (hỏi đáp và học tập),"
+                    + " tối đa " + settings.maxPendingPerUser() + " yêu cầu chờ cùng lúc");
+        } else {
+            values.put("Nexora AI", current == null ? "TCP Server đang dừng"
+                    : "Chưa bật (database chưa chạy V13 hoặc không kết nối được)");
+        }
+        try {
+            if (SchemaFeatures.nexoraAi()) {
+                var store = new com.studyconnect.server.model.dao.AiJobDAO();
+                long now = System.currentTimeMillis();
+                values.put("Yêu cầu 24 giờ qua", jobTotals(store.summarySince(now - 86_400_000L)));
+                values.put("Yêu cầu 7 ngày qua", jobTotals(store.summarySince(now - 7 * 86_400_000L)));
+                values.put("Theo loại (7 ngày)", jobKinds(store.summarySince(now - 7 * 86_400_000L)));
+                var index = store.indexSummary();
+                values.put("Tài liệu đã lập chỉ mục / đang xử lý / lỗi", index.indexed() + " / "
+                        + (index.pending() + index.indexing()) + " / " + index.failed());
+                values.put("Trang đã OCR (theo kết quả workflow)", String.valueOf(index.ocrPages()));
+            } else {
+                values.put("Số liệu yêu cầu AI", "Chưa có (database chưa áp dụng V13)");
+            }
+            if (SchemaFeatures.aiLearning()) {
+                var totals = new com.studyconnect.server.model.dao.InsightDAO().learningTotals();
+                values.put("Đã tạo: tóm tắt / đề trắc nghiệm (câu) / bộ thẻ (thẻ)", totals.summaries() + " / "
+                        + totals.quizzes() + " (" + totals.quizQuestions() + ") / " + totals.decks() + " ("
+                        + totals.cards() + ")");
+                values.put("Bài trắc nghiệm đã nộp / lượt ôn thẻ", totals.quizAttempts() + " / " + totals.cardReviews());
+            }
+        } catch (SQLException exception) {
+            values.put("Số liệu database", "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
+        }
+        var insight = current == null ? null : current.getRequestRouter().getInsightService();
+        if (insight != null) {
+            values.put("Gợi ý kiểm duyệt (NEXORA_MODERATION_URL)", insight.settings().moderationConfigured()
+                    ? stripQuery(insight.settings().moderationUrl()) : "Chưa cấu hình");
+            values.put("Phân tích bảo mật (NEXORA_SECURITY_URL)", insight.settings().securityConfigured()
+                    ? stripQuery(insight.settings().securityUrl()) : "Chưa cấu hình (chỉ có phát hiện theo luật)");
+        }
+        values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại " + aiHttpAddress()
+                : "Không chạy (" + valueOr(aiHttpError, "chưa khởi động") + ")");
+        values.put("Khóa nội bộ STUDYCONNECT_AI_INTERNAL_SECRET",
+                isConfigured("STUDYCONNECT_AI_INTERNAL_SECRET") ? "Đã cấu hình" : "Chưa cấu hình");
+        values.put("Địa chỉ Nexora RAG cũ (n8n)", ragAddress());
+        RequestStatistics.ActionSummary summary = null;
+        if (current != null) {
+            for (RequestStatistics.ActionSummary item : current.getRequestRouter().getStatistics().summaries()) {
+                if (item.action() == ActionType.AI_RAG_QUERY) summary = item;
+            }
+        }
+        if (summary != null) {
+            values.put("Yêu cầu RAG cũ (lần chạy hiện tại)", summary.total() + " (lỗi: " + summary.failed() + ", TB "
+                    + summary.averageMillis() + " ms)");
+        }
+        long aiUploads = 0;
+        if (fileServer != null) {
+            for (FileTransferServer.TransferSnapshot transfer : fileServer.getTransfers()) {
+                if ("UPLOAD_AI_ATTACHMENT".equals(transfer.operation())) aiUploads++;
+            }
+        }
+        values.put("Tệp gửi AI qua File Server (lần chạy hiện tại)", fileServer == null ? "File Server đang dừng"
+                : String.valueOf(aiUploads));
+        values.put("Token sử dụng / chi phí", "Không hỗ trợ (Server không nhận số liệu này từ n8n)");
+        return values;
+    }
+
+    private static String jobTotals(List<com.studyconnect.server.model.dao.AiJobStore.JobSummary> rows) {
+        int completed = 0;
+        int failed = 0;
+        int cancelled = 0;
+        int waiting = 0;
+        long weighted = 0;
+        for (var row : rows) {
+            completed += row.completed();
+            failed += row.failed();
+            cancelled += row.cancelled();
+            waiting += row.queued() + row.running();
+            weighted += row.averageLatencyMs() * row.completed();
+        }
+        int total = completed + failed + cancelled + waiting;
+        if (total == 0) return "Chưa có yêu cầu";
+        return total + " (thành công " + completed + ", lỗi " + failed + ", hủy " + cancelled + ", chưa xong " + waiting
+                + ")" + (completed == 0 ? "" : " • xử lý TB " + (weighted / completed) + " ms");
+    }
+
+    private static String jobKinds(List<com.studyconnect.server.model.dao.AiJobStore.JobSummary> rows) {
+        if (rows.isEmpty()) return "Chưa có yêu cầu";
+        StringBuilder text = new StringBuilder();
+        for (var row : rows) {
+            int total = row.completed() + row.failed() + row.cancelled() + row.queued() + row.running();
+            if (text.length() > 0) text.append(" • ");
+            text.append(com.studyconnect.server.view.AiMonitorPanel.kindLabel(row.kind())).append(' ').append(total);
+            if (row.failed() > 0) text.append(" (lỗi ").append(row.failed()).append(')');
+        }
+        return text.toString();
+    }
+
     private void refreshAiOverview() {
         if (!loading.add("ai-overview")) return;
         TCPServer current = server;
@@ -1482,43 +1652,7 @@ public class ServerController implements ServerEventListener {
         new SwingWorker<Map<String, String>, Void>() {
             @Override
             protected Map<String, String> doInBackground() {
-                Map<String, String> values = new LinkedHashMap<>();
-                values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại " + aiHttpAddress()
-                        : "Không chạy (" + valueOr(aiHttpError, "chưa khởi động") + ")");
-                values.put("Địa chỉ Nexora RAG (n8n)", ragAddress());
-                values.put("Khóa nội bộ STUDYCONNECT_AI_INTERNAL_SECRET",
-                        isConfigured("STUDYCONNECT_AI_INTERNAL_SECRET") ? "Đã cấu hình" : "Chưa cấu hình");
-                values.put("Header xác thực NEXORA_RAG_AUTH_VALUE",
-                        isConfigured("NEXORA_RAG_AUTH_VALUE") ? "Đã cấu hình" : "Không dùng");
-                RequestStatistics.ActionSummary summary = null;
-                if (current != null) {
-                    for (RequestStatistics.ActionSummary item : current.getRequestRouter().getStatistics().summaries()) {
-                        if (item.action() == ActionType.AI_RAG_QUERY) summary = item;
-                    }
-                }
-                if (summary == null) {
-                    values.put("Yêu cầu AI", current == null ? "Server chưa chạy" : "Chưa có dữ liệu");
-                } else {
-                    values.put("Yêu cầu AI", summary.total() + " (lỗi: " + summary.failed() + ")");
-                    values.put("Thời gian xử lý trung bình / lâu nhất",
-                            summary.averageMillis() + " ms / " + summary.maxMillis() + " ms");
-                }
-                long aiUploads = 0;
-                if (fileServer != null) {
-                    for (FileTransferServer.TransferSnapshot transfer : fileServer.getTransfers()) {
-                        if ("UPLOAD_AI_ATTACHMENT".equals(transfer.operation())) aiUploads++;
-                    }
-                }
-                values.put("Lượt tải tài liệu AI (File Server)", fileServer == null ? "File Server đang dừng"
-                        : String.valueOf(aiUploads));
-                try {
-                    values.put("Tài liệu PDF trong bài viết", String.valueOf(aiMonitorDAO.countPostPdfDocuments()));
-                } catch (SQLException exception) {
-                    values.put("Tài liệu PDF trong bài viết",
-                            "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
-                }
-                values.put("Token sử dụng / chi phí", "Không hỗ trợ (Server không nhận số liệu này từ n8n)");
-                return values;
+                return aiOverviewValues(current, fileServer);
             }
 
             @Override
@@ -2293,6 +2427,14 @@ public class ServerController implements ServerEventListener {
                 report.getTargetOwnerName(), report.getId()));
         reports.addAction("Hạn chế chủ sở hữu", false, true, report -> restrictUser(report.getTargetOwnerId(),
                 report.getTargetOwnerName(), report.getId()));
+        reports.addAction("Nexora gợi ý", false, true, this::analyzeReportWithNexora);
+
+        DataTablePanel<com.studyconnect.common.dto.AiReviewDTO> aiReviews = panel.aiReviews();
+        aiReviews.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        aiReviews.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Đề xuất của Nexora",
+                ModerationPanel.aiReviewDetail(row)));
+        aiReviews.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Đề xuất của Nexora",
+                ModerationPanel.aiReviewDetail(row)));
 
         DataTablePanel<RestrictionDTO> restrictions = panel.restrictions();
         restrictions.addAction("Làm mới", false, false, ignored -> refreshModeration());
@@ -2311,10 +2453,52 @@ public class ServerController implements ServerEventListener {
                 ModerationPanel.actionDetail(row)));
     }
 
+    /** Nexora phân tích báo cáo (chỉ gợi ý). Kết quả hiện ở tab "Đề xuất của Nexora" khi workflow trả lời. */
+    private void analyzeReportWithNexora(ReportDTO report) {
+        var insight = insightService();
+        if (insight == null) {
+            view.showError("Nexora gợi ý kiểm duyệt chưa bật (TCP Server đang dừng hoặc database chưa có V15).");
+            return;
+        }
+        String unavailable = insight.moderationUnavailableReason();
+        if (unavailable != null) {
+            view.showError(unavailable);
+            return;
+        }
+        runPrivileged("Không thể yêu cầu Nexora phân tích", Permission.REPORT_HANDLE, (access, actor) -> {
+            insight.analyzeReport(access, actor, report.getId());
+            adminLog("Yêu cầu Nexora gợi ý cho báo cáo #" + report.getId());
+            SwingUtilities.invokeLater(() -> view.showInfo("Nexora đang phân tích báo cáo #" + report.getId()
+                    + ". Kết quả sẽ hiện ở tab \"Đề xuất của Nexora\"; AI chỉ gợi ý, bạn vẫn là người quyết định."));
+        }, this::refreshModeration);
+    }
+
+    /** null khi TCP Server dừng, chưa dựng Nexora hoặc database chưa có V15. */
+    private com.studyconnect.server.service.insight.InsightService insightService() {
+        TCPServer current = server;
+        if (current == null || !current.getRequestRouter().insightReady()) return null;
+        return current.getRequestRouter().getInsightService();
+    }
+
     private void refreshModeration() {
         AdminSession session = adminSession;
         UserAccess access = session == null ? null : session.lastKnownAccess();
         ModerationPanel panel = view.getModerationPanel();
+        var insight = insightService();
+        if (access != null && access.has(Permission.REPORT_VIEW) && insight != null) {
+            load("moderation-ai", panel.aiReviews(), () -> {
+                adminConsole.require(session, Permission.REPORT_VIEW);
+                List<com.studyconnect.common.dto.AiReviewDTO> rows = insight.recentReviews(LIST_LIMIT);
+                SwingUtilities.invokeLater(() -> panel.setAiSummary(ModerationPanel.agreementText(rows)));
+                return rows;
+            });
+        } else {
+            panel.aiReviews().setItems(List.of());
+            panel.setAiSummary(null);
+            panel.aiReviews().showError(access == null || !access.has(Permission.REPORT_VIEW)
+                    ? "Cần quyền REPORT_VIEW để xem đề xuất của Nexora."
+                    : "Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+        }
         if (access != null && access.has(Permission.REPORT_VIEW)) {
             load("moderation-reports", panel.reports(), () -> {
                 adminConsole.require(session, Permission.REPORT_VIEW);
@@ -2533,6 +2717,85 @@ public class ServerController implements ServerEventListener {
             panel.securityEvents().setItems(List.of());
             panel.securityEvents().showError("Cần quyền SECURITY_VIEW để xem sự kiện bảo mật.");
         }
+        refreshSecurityAnalysis();
+    }
+
+    /** Phát hiện theo luật (luôn chạy được khi có V10) và danh sách báo cáo Nexora (cần V15). */
+    private void refreshSecurityAnalysis() {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        AuditPanel panel = view.getAuditPanel();
+        if (access == null || !access.has(Permission.SECURITY_VIEW)) {
+            for (DataTablePanel<?> table : List.of(panel.findings(), panel.securityReports())) {
+                table.setItems(List.of());
+                table.showError("Cần quyền SECURITY_VIEW để xem phân tích bảo mật.");
+            }
+            panel.setAnalysisSummary(null);
+            return;
+        }
+        var insight = insightService();
+        int hours = panel.windowHours();
+        com.studyconnect.server.service.insight.SecuritySignals rules = insight == null
+                ? new com.studyconnect.server.service.insight.SecuritySignals(
+                        new com.studyconnect.server.model.dao.InsightDAO())
+                : null;
+        load("security-findings", panel.findings(), () -> {
+            adminConsole.require(session, Permission.SECURITY_VIEW);
+            var analysis = insight != null ? insight.analyzeSecurity(hours) : rules.analyze(hours);
+            String unavailable = insight == null
+                    ? "Chưa tạo được báo cáo Nexora: TCP Server đang dừng hoặc database chưa áp dụng V15."
+                    : insight.securityUnavailableReason();
+            SwingUtilities.invokeLater(() -> panel.setAnalysisSummary(AuditPanel.analysisSummary(analysis, unavailable)));
+            return analysis.findings();
+        });
+        if (insight == null) {
+            panel.securityReports().setItems(List.of());
+            panel.securityReports().showError("Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+        } else {
+            load("security-reports", panel.securityReports(), () -> {
+                adminConsole.require(session, Permission.SECURITY_VIEW);
+                return insight.securityReports(200);
+            });
+        }
+    }
+
+    private void requestSecurityReport() {
+        var insight = insightService();
+        if (insight == null) {
+            view.showError("Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+            return;
+        }
+        String unavailable = insight.securityUnavailableReason();
+        if (unavailable != null) {
+            view.showError(unavailable);
+            return;
+        }
+        int hours = view.getAuditPanel().windowHours();
+        runPrivileged("Không thể tạo báo cáo bảo mật", Permission.SECURITY_VIEW, (access, actor) -> {
+            var report = insight.requestSecurityReport(actor, hours);
+            adminLog("Yêu cầu Nexora phân tích bảo mật " + hours + " giờ (báo cáo #" + report.id() + ")");
+        }, this::refreshSecurityAnalysis);
+    }
+
+    private void showSecurityReport(com.studyconnect.server.model.dao.InsightStore.SecurityReport report) {
+        ServerTheme.showDetail(view, "Báo cáo bảo mật #" + report.id(),
+                com.studyconnect.server.service.insight.InsightService.markdown(report));
+    }
+
+    private void exportSecurityReport(com.studyconnect.server.model.dao.InsightStore.SecurityReport report) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("studyconnect-bao-cao-bao-mat-" + report.id() + ".md"));
+        if (chooser.showSaveDialog(view) != JFileChooser.APPROVE_OPTION) return;
+        Path chosen = chooser.getSelectedFile().toPath();
+        Path target = chosen.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".md") ? chosen
+                : chosen.resolveSibling(chosen.getFileName() + ".md");
+        runPrivileged("Không thể xuất báo cáo", Permission.SECURITY_VIEW, (access, actor) -> {
+            Files.writeString(target, com.studyconnect.server.service.insight.InsightService.markdown(report),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            auditService.success(actor, "SECURITY_REPORT_EXPORT", "SECURITY_REPORT", report.id(),
+                    "Xuất Markdown -> " + target.getFileName());
+            SwingUtilities.invokeLater(() -> view.showInfo("Đã xuất báo cáo ra " + target));
+        }, null);
     }
 
     private void manageUserRoles(long userId, String username) {

@@ -1,6 +1,7 @@
 package com.studyconnect.server.model.dao;
 
 import com.studyconnect.server.model.database.DatabaseConnection;
+import com.studyconnect.server.model.database.DatabaseTime;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -168,10 +169,11 @@ public class AiJobDAO implements AiJobStore {
         String sql = "SELECT kind, SUM(status = 'QUEUED'), SUM(status = 'RUNNING'), SUM(status = 'COMPLETED'),"
                 + " SUM(status = 'FAILED'), SUM(status = 'CANCELLED'),"
                 + " COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN latency_ms END), 0)"
-                + " FROM ai_jobs WHERE created_at >= ? GROUP BY kind ORDER BY kind";
+                + " FROM ai_jobs WHERE created_at >= " + DatabaseTime.MOMENT + " GROUP BY kind ORDER BY kind";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setTimestamp(1, new Timestamp(sinceMillis));
+            // Mốc theo đồng hồ MySQL: không lệch khi múi giờ trong db.url khác múi giờ phiên MySQL.
+            statement.setLong(1, DatabaseTime.agoMicros(sinceMillis));
             List<JobSummary> result = new ArrayList<>();
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {

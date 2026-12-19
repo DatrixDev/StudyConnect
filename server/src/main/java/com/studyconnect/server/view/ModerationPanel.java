@@ -1,5 +1,6 @@
 package com.studyconnect.server.view;
 
+import com.studyconnect.common.dto.AiReviewDTO;
 import com.studyconnect.common.dto.ModerationActionDTO;
 import com.studyconnect.common.dto.ReportDTO;
 import com.studyconnect.common.dto.RestrictionDTO;
@@ -41,7 +42,21 @@ public class ModerationPanel extends JPanel {
             row -> value(row.getActorName()) + " " + ModerationActionDTO.actionLabel(row.getAction()) + " "
                     + value(row.getTargetUserName()) + " " + value(row.getReason()),
             "Tìm người thực hiện, hành động, người dùng...");
+    private final DataTablePanel<AiReviewDTO> aiReviews = new DataTablePanel<>(
+            new String[]{"Yêu cầu lúc", "Báo cáo", "Đối tượng", "Trạng thái", "Nhận định", "Mức độ", "Tin cậy",
+                    "Đề xuất", "Quyết định của người kiểm duyệt", "Trùng đề xuất", "Người yêu cầu"},
+            row -> new Object[]{ServerTheme.formatTime(row.getCreatedAt()), "#" + row.getReportId(),
+                    ReportDTO.targetLabel(row.getTargetType()) + " #" + row.getTargetId(),
+                    AiReviewDTO.statusLabel(row.getStatus()), dash(AiReviewDTO.categoryLabel(row.getCategory())),
+                    dash(AiReviewDTO.severityLabel(row.getSeverity())),
+                    row.getConfidence() == null ? "--" : row.getConfidence() + "%",
+                    dash(AiReviewDTO.actionLabel(row.getSuggestedAction())), decisionText(row), agreedText(row.agreed()),
+                    value(row.getRequestedByName())},
+            row -> "#" + row.getReportId() + " " + value(row.getSummary()) + " " + value(row.getRequestedByName()) + " "
+                    + AiReviewDTO.categoryLabel(row.getCategory()),
+            "Tìm báo cáo, nhận định, người yêu cầu...");
     private final JLabel summary = new JLabel(" ");
+    private final JLabel aiSummary = new JLabel(" ");
 
     public ModerationPanel() {
         setLayout(new BorderLayout());
@@ -74,6 +89,15 @@ public class ModerationPanel extends JPanel {
         history.setColumnWidths(150, 150, 180, 220, 190, 360);
         history.setEmptyText("Chưa có thao tác kiểm duyệt nào (hoặc chưa áp dụng migration V11).");
 
+        for (String status : new String[]{AiReviewDTO.PENDING, AiReviewDTO.READY, AiReviewDTO.FAILED}) {
+            aiReviews.addFilter("Mọi trạng thái", AiReviewDTO.statusLabel(status), row -> status.equals(row.getStatus()));
+        }
+        aiReviews.addFilter("Mọi kết quả", "Đã có quyết định", row -> row.getDecision() != null);
+        aiReviews.addFilter("Mọi kết quả", "Quyết định khác đề xuất", row -> Boolean.FALSE.equals(row.agreed()));
+        aiReviews.addFilter("Mọi kết quả", "Quyết định trùng đề xuất", row -> Boolean.TRUE.equals(row.agreed()));
+        aiReviews.setColumnWidths(150, 80, 140, 120, 170, 100, 70, 200, 220, 100, 130);
+        aiReviews.setEmptyText("Chưa có đề xuất nào của Nexora (hoặc chưa áp dụng migration V15).");
+
         summary.setFont(ServerTheme.font(Font.PLAIN, 13));
         summary.setForeground(ServerTheme.MUTED);
         summary.setBorder(BorderFactory.createEmptyBorder(0, 4, 8, 4));
@@ -81,6 +105,14 @@ public class ModerationPanel extends JPanel {
         tabs.addTab("Báo cáo vi phạm", reports);
         tabs.addTab("Hạn chế quyền", restrictions);
         tabs.addTab("Lịch sử kiểm duyệt", history);
+        aiSummary.setFont(ServerTheme.font(Font.PLAIN, 13));
+        aiSummary.setForeground(ServerTheme.MUTED);
+        aiSummary.setBorder(BorderFactory.createEmptyBorder(6, 4, 0, 4));
+        JPanel aiPage = new JPanel(new BorderLayout());
+        aiPage.setBackground(ServerTheme.BACKGROUND);
+        aiPage.add(aiSummary, BorderLayout.NORTH);
+        aiPage.add(aiReviews, BorderLayout.CENTER);
+        tabs.addTab("Đề xuất của Nexora", aiPage);
         add(summary, BorderLayout.NORTH);
         add(tabs, BorderLayout.CENTER);
     }
@@ -88,6 +120,76 @@ public class ModerationPanel extends JPanel {
     public DataTablePanel<ReportDTO> reports() { return reports; }
     public DataTablePanel<RestrictionDTO> restrictions() { return restrictions; }
     public DataTablePanel<ModerationActionDTO> history() { return history; }
+    public DataTablePanel<AiReviewDTO> aiReviews() { return aiReviews; }
+
+    public void setAiSummary(String text) {
+        aiSummary.setText(text == null || text.isBlank() ? " " : text);
+    }
+
+    public String aiSummaryText() {
+        return aiSummary.getText();
+    }
+
+    /** Tỉ lệ quyết định trùng đề xuất, chỉ tính các đề xuất đã có quyết định (số liệu đo được). */
+    public static String agreementText(java.util.List<AiReviewDTO> rows) {
+        int decided = 0;
+        int agreed = 0;
+        int ready = 0;
+        for (AiReviewDTO row : rows) {
+            if (AiReviewDTO.READY.equals(row.getStatus())) ready++;
+            Boolean match = row.agreed();
+            if (match == null) continue;
+            decided++;
+            if (match) agreed++;
+        }
+        if (rows.isEmpty()) return "Chưa có đề xuất nào.";
+        return rows.size() + " đề xuất (" + ready + " có kết quả), " + decided + " đã có quyết định"
+                + (decided == 0 ? "" : ", trùng đề xuất " + agreed + "/" + decided + " ("
+                + Math.round(agreed * 100.0 / decided) + "%)") + ". AI chỉ gợi ý, người kiểm duyệt quyết định.";
+    }
+
+    public static String aiReviewDetail(AiReviewDTO row) {
+        StringBuilder text = new StringBuilder();
+        text.append("Đề xuất #").append(row.getId()).append(" cho báo cáo #").append(row.getReportId()).append(" — ")
+                .append(AiReviewDTO.statusLabel(row.getStatus()))
+                .append("\nĐối tượng: ").append(ReportDTO.targetLabel(row.getTargetType())).append(" #").append(row.getTargetId())
+                .append("\nNgười yêu cầu: ").append(value(row.getRequestedByName()))
+                .append("\nYêu cầu lúc: ").append(ServerTheme.formatTime(row.getCreatedAt()));
+        if (row.getCompletedAt() != null) text.append("\nXong lúc: ").append(ServerTheme.formatTime(row.getCompletedAt()));
+        if (row.getModel() != null) text.append("\nModel: ").append(row.getModel());
+        if (AiReviewDTO.READY.equals(row.getStatus())) {
+            text.append("\n\nNhận định: ").append(AiReviewDTO.categoryLabel(row.getCategory()))
+                    .append("  •  Mức độ: ").append(AiReviewDTO.severityLabel(row.getSeverity()))
+                    .append(row.getConfidence() == null ? "" : "  •  Tin cậy: " + row.getConfidence() + "%")
+                    .append("\nĐề xuất: ").append(AiReviewDTO.actionLabel(row.getSuggestedAction()))
+                    .append("\n").append(AiReviewDTO.coverageLabel(row.getCoverage()))
+                    .append("\n\nTóm tắt:\n").append(value(row.getSummary()))
+                    .append("\n\nGiải thích:\n").append(value(row.getExplanation()));
+        } else if (row.getErrorMessage() != null) {
+            text.append("\n\nLỗi: ").append(row.getErrorMessage());
+        }
+        text.append("\n\nDấu hiệu do Server đếm:");
+        if (row.getSignals().isEmpty()) text.append("\n(không có)");
+        for (String signal : row.getSignals()) text.append("\n• ").append(signal);
+        text.append("\n\nQuyết định của người kiểm duyệt: ").append(decisionText(row));
+        if (row.getDecidedAt() != null) text.append(" lúc ").append(ServerTheme.formatTime(row.getDecidedAt()));
+        text.append("\n\nAI chỉ gợi ý; Server không tự xử lý theo đề xuất này.");
+        return text.toString();
+    }
+
+    private static String decisionText(AiReviewDTO row) {
+        if (row.getDecision() == null) return "Chưa quyết định";
+        return AiReviewDTO.decisionLabel(row.getDecision())
+                + (row.getDecidedByName() == null ? "" : " (" + row.getDecidedByName() + ")");
+    }
+
+    private static String agreedText(Boolean agreed) {
+        return agreed == null ? "--" : agreed ? "Trùng" : "Khác";
+    }
+
+    private static String dash(String text) {
+        return text == null || text.isBlank() ? "--" : text;
+    }
 
     public void setSummary(long openReports, long restrictedUsers) {
         summary.setText("Báo cáo đang mở: " + openReports + "   •   Người dùng đang bị hạn chế: " + restrictedUsers);

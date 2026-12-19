@@ -128,6 +128,18 @@ public class DataTablePanel<T> extends JPanel {
         return button;
     }
 
+    /** Thêm điều khiển (ví dụ ô chọn khoảng thời gian) vào thanh công cụ, cạnh ô tìm kiếm và bộ lọc. */
+    public void addToolbarComponent(JComponent component) {
+        filterArea.add(component);
+    }
+
+    /** Gọi khi dòng được chọn thay đổi (null khi bỏ chọn). */
+    public void addSelectionListener(Consumer<T> listener) {
+        table.getSelectionModel().addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) listener.accept(getSelected());
+        });
+    }
+
     public void setDoubleClickAction(Consumer<T> action) {
         doubleClickAction = action;
     }

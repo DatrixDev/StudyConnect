@@ -53,3 +53,11 @@ build/
 # Python
 **/__pycache__/
 *.pyc
+
+### Secrets ###
+# Không commit tệp môi trường thật; chỉ commit tệp mẫu *.env.example.
+.env
+*.env
+.env.*
+!.env.example
+!*.env.example

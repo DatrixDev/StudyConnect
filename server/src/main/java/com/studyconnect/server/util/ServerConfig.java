@@ -134,6 +134,9 @@ public final class ServerConfig {
         requireRange(getAiLearningTimeoutSeconds(), 30, 3600, "Timeout tạo trắc nghiệm/thẻ ghi nhớ");
         requireRange(getAiLearningMaxConcurrent(), 1, 8, "Số yêu cầu học tập xử lý đồng thời");
         requireRange(getAiLearningQueueCapacity(), 1, 200, "Sức chứa hàng đợi học tập");
+        requireHttpUrl("ai.moderation.url", "URL workflow gợi ý kiểm duyệt");
+        requireHttpUrl("ai.security.url", "URL workflow phân tích bảo mật");
+        requireRange(getAiInsightTimeoutSeconds(), 30, 1800, "Timeout phân tích kiểm duyệt/bảo mật");
         String vision = text("ai.vision.enabled");
         if (!vision.isEmpty() && !"true".equalsIgnoreCase(vision) && !"false".equalsIgnoreCase(vision)) {
             throw new IllegalArgumentException("ai.vision.enabled chỉ nhận true hoặc false");
@@ -211,6 +214,7 @@ public final class ServerConfig {
     public int getAiLearningTimeoutSeconds() { return number("ai.learning.timeout.seconds"); }
     public int getAiLearningMaxConcurrent() { return number("ai.learning.max.concurrent"); }
     public int getAiLearningQueueCapacity() { return number("ai.learning.queue.capacity"); }
+    public int getAiInsightTimeoutSeconds() { return number("ai.insight.timeout.seconds"); }
 
     private void requireHttpUrl(String key, String label) {
         String value = text(key);
@@ -340,6 +344,9 @@ public final class ServerConfig {
         properties.setProperty("ai.learning.timeout.seconds", "600");
         properties.setProperty("ai.learning.max.concurrent", "1");
         properties.setProperty("ai.learning.queue.capacity", "16");
+        properties.setProperty("ai.moderation.url", "");
+        properties.setProperty("ai.security.url", "");
+        properties.setProperty("ai.insight.timeout.seconds", "300");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {

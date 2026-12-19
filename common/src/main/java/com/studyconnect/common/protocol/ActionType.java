@@ -162,5 +162,9 @@ public enum ActionType {
     FLASHCARD_CARD_SAVE,
     FLASHCARD_CARD_DELETE,
     FLASHCARD_REVIEW,
-    RECOMMENDATION_LIST
+    RECOMMENDATION_LIST,
+
+    // Giai đoạn 6: Nexora gợi ý cho kiểm duyệt viên (AI chỉ đề xuất, không tự xử lý)
+    MODERATION_AI_ANALYZE,
+    MODERATION_AI_REVIEWS
 }

@@ -113,6 +113,11 @@ public class RequestRouter {
     /** Database đã có V14 chưa; test dùng bộ nhớ thì luôn có. */
     private volatile java.util.function.BooleanSupplier learningSchemaReady =
             com.studyconnect.server.model.database.SchemaFeatures::aiLearning;
+    /** Giai đoạn 6: Nexora gợi ý kiểm duyệt và phân tích bảo mật (null khi chạy không có database). */
+    private volatile com.studyconnect.server.service.insight.InsightService insightService;
+    /** Database đã có V15 chưa; test dùng bộ nhớ thì luôn có. */
+    private volatile java.util.function.BooleanSupplier insightSchemaReady =
+            com.studyconnect.server.model.database.SchemaFeatures::aiInsight;
 
     /** Phần gọi ra ngoài của Nexora AI (n8n + database), tách ra để kiểm thử. */
     public interface AiBackend {
@@ -378,6 +383,10 @@ public class RequestRouter {
                         : com.studyconnect.server.service.learning.LearningService.documentSource(documentService),
                 clock));
         learningSchemaReady = com.studyconnect.server.model.database.SchemaFeatures::aiLearning;
+        useInsightService(new com.studyconnect.server.service.insight.InsightService(
+                com.studyconnect.server.service.insight.InsightSettings.from(config), settings.chatModel(),
+                new com.studyconnect.server.model.dao.InsightDAO(), jobs, gateway, auditService, clock));
+        insightSchemaReady = com.studyconnect.server.model.database.SchemaFeatures::aiInsight;
         if (documentService != null) {
             DocumentDAO documents = documentService.getDao();
             aiIndexingService = new com.studyconnect.server.service.ai.AiIndexingService(settings, gateway, jobs,
@@ -386,6 +395,28 @@ public class RequestRouter {
         health.start();
         System.out.println("[NEXORA] " + settings);
         System.out.println("[NEXORA] " + learning);
+        System.out.println("[NEXORA] " + insightService.settings());
+    }
+
+    /** Bật Nexora hỗ trợ quản trị với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+    public void useInsightService(com.studyconnect.server.service.insight.InsightService service) {
+        insightService = service;
+        insightSchemaReady = () -> true;
+        if (service != null) service.setReviewSink(this::publishReview);
+    }
+
+    public com.studyconnect.server.service.insight.InsightService getInsightService() {
+        return insightService;
+    }
+
+    /** GUI Server: dịch vụ chỉ dùng được khi database đã có V15. */
+    public boolean insightReady() {
+        return insightService != null && insightSchemaReady.getAsBoolean();
+    }
+
+    private void publishReview(long userId, com.studyconnect.common.dto.AiReviewDTO review) {
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.MODERATION_AI_UPDATED, JsonUtils.toJson(review));
+        connectionManager.sendToUser(userId, event);
     }
 
     /** Bật học tập với Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
@@ -698,6 +729,7 @@ public class RequestRouter {
                 case CONTENT_REPORT, MODERATION_REPORTS, MODERATION_REPORT_UPDATE, MODERATION_SET_CONTENT_STATUS,
                      MODERATION_WARN_USER, MODERATION_RESTRICT_USER, MODERATION_LIFT_RESTRICTION,
                      MODERATION_RESTRICTIONS, MODERATION_HISTORY -> handleModeration(request, sourceConnection);
+                case MODERATION_AI_ANALYZE, MODERATION_AI_REVIEWS -> handleModerationAi(request, sourceConnection);
                 default -> Response.error(
                         request.getRequestId(),
                         StatusCode.BAD_REQUEST,
@@ -1885,6 +1917,11 @@ public class RequestRouter {
             if (learningService != null && learningSchemaReady.getAsBoolean()) {
                 features.add(ProtocolInfo.FEATURE_AI_LEARNING);
             }
+            // Gợi ý kiểm duyệt: cần V15 và workflow; Client chỉ hiện nút khi người dùng có quyền xem báo cáo.
+            if (insightService != null && insightService.settings().moderationConfigured()
+                    && insightSchemaReady.getAsBoolean()) {
+                features.add(ProtocolInfo.FEATURE_AI_MODERATION);
+            }
         }
         hello.setFeatures(features);
         if (documentService != null) {
@@ -2416,6 +2453,32 @@ public class RequestRouter {
             case MODERATION_HISTORY -> Response.success(requestId, "Lấy lịch sử kiểm duyệt thành công",
                     JsonUtils.toJson(moderation.history(command)));
             default -> throw new IllegalArgumentException("Thao tác kiểm duyệt không hợp lệ");
+        };
+    }
+
+    private Response<String> handleModerationAi(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        if (sourceConnection != null && sourceConnection.getProtocolVersion() < ProtocolInfo.VERSION_RBAC) {
+            throw new IllegalArgumentException("Client chưa hỗ trợ gợi ý kiểm duyệt, hãy cập nhật ứng dụng");
+        }
+        com.studyconnect.server.service.insight.InsightService service = insightService;
+        if (service == null) throw new IllegalStateException("Server chưa bật Nexora gợi ý kiểm duyệt");
+        if (!insightSchemaReady.getAsBoolean()) {
+            throw new IllegalStateException("Database chưa áp dụng migration V15 (Nexora hỗ trợ quản trị)");
+        }
+        ModerationCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? null : JsonUtils.fromJson(request.getData(), ModerationCommandDTO.class);
+        if (command == null || command.getReportId() <= 0) throw new IllegalArgumentException("Mã báo cáo không hợp lệ");
+        com.studyconnect.server.security.UserAccess access = permissionService.getAccess(userId);
+        String requestId = request.getRequestId();
+        return switch (request.getAction()) {
+            case MODERATION_AI_ANALYZE -> Response.success(requestId, "Nexora đang phân tích báo cáo",
+                    JsonUtils.toJson(service.analyzeReport(access, actor(userId, sourceConnection),
+                            command.getReportId())));
+            case MODERATION_AI_REVIEWS -> Response.success(requestId, "Lấy đề xuất của Nexora thành công",
+                    JsonUtils.toJson(service.reviewsForReport(access, command.getReportId())));
+            default -> throw new IllegalArgumentException("Thao tác không hợp lệ");
         };
     }
 

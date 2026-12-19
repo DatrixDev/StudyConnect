@@ -12,6 +12,9 @@
 | `workflows/studyconnect-v3-generate-quiz.json` | **v3** – tạo đề trắc nghiệm (JSON theo schema, Server kiểm tra trước khi lưu). |
 | `workflows/studyconnect-v3-generate-flashcard.json` | **v3** – tạo thẻ ghi nhớ từ tài liệu, chủ đề hoặc cuộc hội thoại. |
 | `workflows/studyconnect-v3-recommend-document.json` | **v3** – gợi ý tài liệu theo nội dung (Qdrant), Server lọc lại theo quyền. |
+| `workflows/studyconnect-v3-content-moderation.json` | **v3** – gợi ý kiểm duyệt cho một báo cáo vi phạm (chỉ đề xuất, không xử lý). |
+| `workflows/studyconnect-v3-security-analysis.json` | **v3** – viết báo cáo phân tích bảo mật từ số liệu Server đã đo. |
+| `.env.example` | Biến môi trường mẫu cho container n8n (không chứa secret). Bản thật `.env` không được commit. |
 | `code/` | Mã nguồn các Code node của v3 (một tệp một node). |
 | `tools/build-workflows.mjs` | Tạo lại các tệp v3 từ `code/`. **Không sửa tay** tệp JSON v3. |
 | `tools/validate-workflows.mjs` | Kiểm tra mọi workflow trước khi import (dây nối, mã, bí mật, webhook trùng). |
@@ -184,6 +187,66 @@ Webhook → Validate Request → Authorize Grant → Check Grant (QUERY, không 
 4. Kích hoạt từng workflow, rồi trên Server đặt `NEXORA_SUMMARY_URL`, `NEXORA_QUIZ_URL`, `NEXORA_FLASHCARD_URL`,
    `NEXORA_RECOMMEND_URL` = `http://<máy AI>:5678/webhook/<path ở bảng trên>` và khởi động lại Server.
 5. Hoàn tác: xóa biến tương ứng và khởi động lại Server; tính năng đó tự ẩn/khóa trên Client.
+
+## Workflow hỗ trợ quản trị v3 (Giai đoạn 6)
+
+| Workflow | Path | Biến môi trường trên Server |
+|---|---|---|
+| 07 - Content Moderation (v3) | `studyconnect/ai/v3/insight/moderation` | `NEXORA_MODERATION_URL` (hoặc `ai.moderation.url`) |
+| 08 - Security Analysis (v3) | `studyconnect/ai/v3/insight/security` | `NEXORA_SECURITY_URL` (hoặc `ai.security.url`) |
+
+**Số workflow:** đủ 8 workflow theo yêu cầu, mỗi workflow là một tệp riêng (`01`…`08`). Không dùng sub-workflow vì n8n
+2.x cần chọn lại workflow con sau mỗi lần import; phần dùng chung nằm trong `code/shared`, `code/insight/common.js` và
+được `build-workflows.mjs` chép vào từng Code node. Hai tệp v2 và hai bản sao lưu trong `legacy/` là phiên bản cũ của
+01/02, không tính thêm.
+
+### Gợi ý kiểm duyệt
+
+```
+Webhook → Validate Request → Read Excerpt? ─ tài liệu đã lập chỉ mục → Scroll Document (Qdrant, đúng tài liệu) → Collect Excerpt ─┐
+                                           └ bài viết / bình luận / tài khoản / tài liệu chưa lập chỉ mục ──────────────────────┤
+Build Prompt → Assess Report (Ollama, format = JSON schema) → Format Assessment
+  → Respond {category, severity, confidence, summary, explanation, suggestedAction, coverage, model}
+```
+
+- **Bằng chứng do Server chuẩn bị**: lý do báo cáo, nội dung bị báo cáo (bài viết/bình luận tối đa 6.000 ký tự, tài liệu
+  chỉ có thông tin mô tả, tài khoản có 8 mục gần nhất), số liệu thật (số báo cáo, người báo cáo, lịch sử kiểm duyệt, nội
+  dung trùng, liên kết). Không có email, mật khẩu, token; văn bản tự do đã qua `SecretRedactor`.
+- **Chống prompt injection**: bằng chứng nằm trong thẻ `<bang_chung>`/`<trich_doan>`; thẻ giả trong nội dung người dùng
+  bị gỡ trước khi đưa vào prompt; chỉ dẫn hệ thống nói rõ chữ trong thẻ là dữ liệu.
+- **Chỉ đề xuất**: workflow không gọi API nào của Server ngoài việc trả lời. Server lưu đề xuất (`ai_moderation_reviews`),
+  kiểm tra lại nhãn (`InsightValidator`) và chỉ hiển thị; kiểm duyệt viên tự bấm nút xử lý.
+- Phạm vi đã đọc (`coverage`): `FULL` (toàn bộ), `EXCERPT` (trích đoạn), `METADATA` (chỉ mô tả tài liệu). Server tự xác
+  định lại phạm vi, không tin hoàn toàn vào workflow.
+
+### Phân tích bảo mật
+
+```
+Webhook → Validate Request → Build Prompt → Write Report (Ollama) → Format Report → Respond {report (Markdown), model}
+```
+
+- Đầu vào chỉ là **số liệu đã gom** từ `security_events` và các phát hiện theo luật của Server (`SecuritySignals`):
+  dò mật khẩu, thử nhiều tài khoản, đăng nhập quản trị từ IP mới, bị từ chối quyền nhiều lần, tải tệp bị từ chối…
+- Mức rủi ro luôn là mức **theo luật** của Server; AI chỉ diễn giải, đề xuất việc cần kiểm tra và viết báo cáo sự cố.
+  AI không chặn IP, không khóa tài khoản, không chạy lệnh; rate limit và phân quyền vẫn do Server quyết định.
+
+### Chung cho hai workflow quản trị
+
+- Giới hạn thời gian mỗi lần chạy 290 giây, thấp hơn `ai.insight.timeout.seconds` (mặc định 300) của Server.
+- `temperature` thấp (0,1 và 0,2), `think: false`, không lưu dữ liệu lần chạy thành công.
+- Lỗi: `400` yêu cầu sai, `422` model chưa cài, `502` model trả JSON sai, `503` máy AI bận. Mọi phản hồi có `correlationId`.
+
+### Nhập workflow quản trị
+
+1. Sao lưu: **Workflows → (chọn workflow đang chạy) → Download** cho mọi workflow đang kích hoạt. Không xóa workflow nào.
+2. `node n8n/tools/validate-workflows.mjs` phải báo `ok` cho hai tệp `content-moderation` và `security-analysis`.
+3. **Import from File** hai tệp; chúng ở trạng thái **không kích hoạt**.
+4. Credential: chỉ node `Webhook` cần Header Auth (như các workflow v3 khác). Qdrant có API key: node `Scroll Document`
+   dùng Header Auth `api-key`. Hai workflow này không gọi về Server nên không cần `StudyConnect Internal Secret`.
+5. Kích hoạt, rồi trên Server đặt `NEXORA_MODERATION_URL`, `NEXORA_SECURITY_URL` =
+   `http://<máy AI>:5678/webhook/<path ở bảng trên>` và khởi động lại Server. Kiểm tra trong GUI Server → **Quản lý Nexora AI**:
+   dòng "Gợi ý kiểm duyệt" và "Phân tích bảo mật" phải báo đã cấu hình.
+6. Hoàn tác: xóa hai biến và khởi động lại Server; nút "Phân tích bằng Nexora" tự ẩn, phân tích theo luật vẫn chạy.
 
 ## Workflow v2
 

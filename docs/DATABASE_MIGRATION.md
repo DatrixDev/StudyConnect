@@ -1,6 +1,6 @@
 # Migration database
 
-Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V14).
+Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V15).
 
 ## Trạng thái
 
@@ -13,10 +13,11 @@ Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Serv
 | **V12** | Thống kê lượt tải/xem, quota tải lên, phát hiện tài liệu trùng | **chưa áp dụng** (chạy sau V11) |
 | **V13** | Nexora AI: hội thoại lưu ở Server, hàng đợi yêu cầu AI, thống kê sử dụng, trạng thái lập chỉ mục | **chưa áp dụng** (chạy sau V12) |
 | **V14** | Học tập với Nexora: tóm tắt, trắc nghiệm và bài làm, bộ thẻ ghi nhớ và lịch ôn, tùy chọn gợi ý | **chưa áp dụng** (chạy sau V13) |
+| **V15** | Nexora hỗ trợ quản trị: đề xuất kiểm duyệt của AI, báo cáo phân tích bảo mật | **chưa áp dụng** (chạy sau V14) |
 
 Từ V10 trở đi, mỗi migration ghi một dòng vào `schema_migrations`. Lúc khởi động, Server đọc phiên bản cao nhất và ghi vào Nhật ký hệ thống:
 
-- `Database ở migration V14.` nghĩa là database đã đủ cho mã hiện tại.
+- `Database ở migration V15.` nghĩa là database đã đủ cho mã hiện tại.
 - `Database đang ở migration V10, mã hiện tại cần V12. Chưa bật: V11: ...; V12: ...` nghĩa là Server vẫn chạy, chức năng của các migration còn thiếu chạy ở chế độ tương thích.
 - `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho V10, V11 và V12.
 
@@ -335,6 +336,62 @@ DELETE FROM schema_migrations WHERE version = 14;
 
 Hoàn tác sẽ mất mọi bản tóm tắt, đề, bài làm, bộ thẻ, lịch ôn và tùy chọn gợi ý. Lượt dùng AI trong `ai_usage` (V13) vẫn giữ.
 
+## V15 — Nexora hỗ trợ quản trị
+
+Tệp: `V15__ai_insight.sql`. Chạy **sau V14**. Hướng dẫn sử dụng: `docs/AI_ADMIN_GUIDE.md`.
+
+**Tạo mới** (chỉ thêm bảng, không sửa bảng hay dữ liệu cũ):
+
+| Bảng | Nội dung |
+|---|---|
+| `ai_moderation_reviews` | Đề xuất của Nexora cho một báo cáo vi phạm: trạng thái `PENDING/READY/FAILED/CANCELLED`, nhận định, mức độ, độ tin cậy, tóm tắt, giải thích, đề xuất xử lý, dấu hiệu Server đếm (JSON), phạm vi đã đọc, model, lỗi, người yêu cầu, mã việc AI. Xóa báo cáo thì xóa theo; xóa người yêu cầu thì để `NULL`. |
+| `ai_security_reports` | Báo cáo phân tích bảo mật: khoảng thời gian, phát hiện theo luật đúng như đã gửi cho model (`findings_json`), số phát hiện, mức rủi ro **theo luật**, nội dung Markdown của AI, model, lỗi. |
+
+**Quyết định cuối cùng không lưu ở đây.** Khi đọc, Server ghép đề xuất với `content_reports` và `moderation_actions` (V11):
+thao tác mạnh nhất ghi sau lúc yêu cầu đề xuất (xóa > ẩn > hạn chế > cảnh báo > bỏ qua > đã xử lý) là quyết định; nếu không
+có thao tác thì dùng trạng thái đóng của báo cáo. Vì vậy lịch sử kiểm duyệt cũ vẫn là nguồn duy nhất.
+
+**Tương thích:**
+- Server bản cũ trên database đã có V15: không đọc các bảng mới.
+- Server mới trên database chưa có V15: không bật cờ `AI_MODERATION` (Client ẩn thẻ "Nexora gợi ý"); trang
+  **Nhật ký kiểm toán → Phân tích bảo mật** vẫn chạy phát hiện theo luật, chỉ nút "Tạo báo cáo bằng Nexora" báo cần V15.
+  Server tự phát hiện V15 trong vòng 60 giây.
+- Từ bản này Server ghi thêm sự kiện `LOGIN_SUCCEEDED` (INFO) vào `security_events` (V10) khi đăng nhập thành công, để phát
+  hiện đăng nhập quản trị từ IP mới và đăng nhập thành công sau nhiều lần sai. Sự kiện chỉ có mã người dùng, tên đăng nhập và
+  IP; không có mật khẩu hay token. Lỗi tải tệp (`UPLOAD_REJECTED`) và kết nối File Server bất thường
+  (`FILE_CONNECTION_REJECTED`, `FILE_CONNECTION_ABORTED`) cũng được ghi, tối đa một dòng mỗi phút cho mỗi loại, IP và người
+  dùng; số lần bị gộp được cộng vào mô tả của dòng kế tiếp.
+
+### Áp dụng (chỉ khi chủ dự án xác nhận)
+
+1. Sao lưu kèm SHA-256, đặt tên `studyconnect-before-v15.sql`.
+2. Chạy thử trên database nháp hai lần (tệp chạy lại an toàn). Đã chạy thử hai lần trên MySQL 8.0.44 (database nháp cổng
+   3399) khi phát triển.
+3. Áp dụng:
+
+```bash
+docker exec -i <container> mysql -uroot -p studyconnect < V15__ai_insight.sql
+```
+
+Kiểm tra:
+
+```sql
+SELECT version, description FROM schema_migrations WHERE version = 15;            -- 1 dòng
+SELECT COUNT(*) FROM information_schema.tables
+ WHERE table_schema = DATABASE() AND table_name IN ('ai_moderation_reviews', 'ai_security_reports');  -- 2
+```
+
+Nhật ký hệ thống phải có `Database ở migration V15.`
+
+### Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu lại)
+
+```sql
+DROP TABLE IF EXISTS ai_moderation_reviews, ai_security_reports;
+DELETE FROM schema_migrations WHERE version = 15;
+```
+
+Hoàn tác chỉ mất các đề xuất và báo cáo của Nexora. Báo cáo vi phạm, lịch sử kiểm duyệt và `security_events` không đổi.
+
 ## Kiểm thử trên MySQL thật
 
 `RbacMySqlTest` **ghi dữ liệu**: tạo tài khoản thử tên `rbt_*`, rồi xóa chúng khi kết thúc. Các dòng nó ghi vào `audit_logs` và `security_events` thì không xóa được, vì có trigger chặn. Vì vậy test chỉ chạy khi URL trỏ vào `localhost` hoặc `127.0.0.1`; **không trỏ vào database production**.
@@ -371,3 +428,12 @@ Tài khoản thử dùng `PasswordUtils.hash` và mật khẩu viết sẵn tron
 - quota riêng (thêm, ghi đè, xóa);
 - phát hiện bản trùng của chính người tải lên;
 - truy vấn quản trị: lọc trùng, tìm theo SHA-256, phân trang ở database, nhóm trùng, dung lượng từng người, tổng quan.
+
+`InsightMySqlTest` (cùng tham số, `-Dtest=InsightMySqlTest`) cần database đã có V15. Test tạo tài khoản `ins_*`, bài viết,
+bình luận, báo cáo và sự kiện bảo mật thử (IP thuộc dải tài liệu 198.51.100.0/24), rồi xóa chúng khi kết thúc. Test kiểm tra:
+- bằng chứng đọc đúng nội dung, số báo cáo, lịch sử kiểm duyệt, nội dung trùng, và không đọc email;
+- vòng đời đề xuất (tạo, gắn việc AI, chỉ kết thúc một lần, phục hồi sau khởi động lại);
+- quyết định của kiểm duyệt viên suy ra từ `moderation_actions` (chọn thao tác mạnh nhất);
+- các truy vấn gom sự kiện bảo mật: theo IP, theo tài khoản, thành công sau nhiều lần sai, tài khoản quản trị đăng nhập từ
+  IP mới (IP đã dùng trong 30 ngày thì không báo);
+- vòng đời báo cáo phân tích bảo mật.

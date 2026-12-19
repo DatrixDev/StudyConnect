@@ -5,6 +5,7 @@ import com.studyconnect.client.network.tcp.TCPClient;
 import com.studyconnect.client.service.ModerationClientService;
 import com.studyconnect.client.view.moderation.ModeratorCenterPanel;
 import com.studyconnect.client.view.moderation.RestrictionForm;
+import com.studyconnect.common.dto.AiReviewDTO;
 import com.studyconnect.common.dto.ModerationCommandDTO;
 import com.studyconnect.common.dto.ReportDTO;
 import com.studyconnect.common.dto.RestrictionDTO;
@@ -29,6 +30,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
     private final LongConsumer queueBadge;
     private final Consumer<ServerEvent<String>> queueListener;
     private final TCPClient tcpClient;
+    private final Consumer<ServerEvent<String>> reviewListener;
     private volatile boolean closed;
 
     public ModerationController(Component owner, ModeratorCenterPanel view, ModerationClientService service,
@@ -45,6 +47,15 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
             SwingUtilities.invokeLater(() -> onQueueChanged(open == null ? 0 : open));
         };
         tcpClient.addServerEventListener(ServerEventType.MODERATION_QUEUE_CHANGED, queueListener);
+        reviewListener = event -> {
+            AiReviewDTO review = event.getData() == null || event.getData().isBlank()
+                    ? null : JsonUtils.fromJson(event.getData(), AiReviewDTO.class);
+            if (review != null) SwingUtilities.invokeLater(() -> {
+                if (!closed) view.showAiReview(review);
+            });
+        };
+        tcpClient.addServerEventListener(ServerEventType.MODERATION_AI_UPDATED, reviewListener);
+        view.setAiAvailable(service.aiAvailable());
     }
 
     /** Người dùng có được thấy Moderator Center không (Server hỗ trợ và có quyền xem/kiểm duyệt). */
@@ -54,6 +65,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
     }
 
     public void onPageShown() {
+        view.setAiAvailable(service.aiAvailable());
         view.applyPermissions();
         view.refreshSelectedTab();
     }
@@ -194,6 +206,26 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         run(() -> service.liftRestriction(command));
     }
 
+    // ===== Nexora gợi ý =====
+
+    @Override
+    public void loadAiReviews(ReportDTO report) {
+        long reportId = report.getId();
+        background(() -> service.reviews(reportId), response -> {
+            if (response.isSuccess()) view.showAiReviews(reportId, response.getData());
+            else view.showAiError(reportId, message(response));
+        }, error -> view.showAiError(reportId, error));
+    }
+
+    @Override
+    public void analyzeReport(ReportDTO report) {
+        long reportId = report.getId();
+        background(() -> service.analyze(reportId), response -> {
+            if (response.isSuccess() && response.getData() != null) view.showAiReview(response.getData());
+            else view.showAiError(reportId, message(response));
+        }, error -> view.showAiError(reportId, error));
+    }
+
     private void run(Callable<Response<String>> call) {
         background(call, response -> {
             if (response.isSuccess()) {
@@ -245,5 +277,6 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
     public void close() {
         closed = true;
         tcpClient.removeServerEventListener(ServerEventType.MODERATION_QUEUE_CHANGED, queueListener);
+        tcpClient.removeServerEventListener(ServerEventType.MODERATION_AI_UPDATED, reviewListener);
     }
 }

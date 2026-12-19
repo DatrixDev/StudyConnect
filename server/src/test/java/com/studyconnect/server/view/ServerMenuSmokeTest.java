@@ -93,8 +93,12 @@ class ServerMenuSmokeTest {
                         "Nhóm học tập", "Thảo luận nhóm", "Tài liệu")));
                 assertFalse(tabTitles(frame.getContentPanel()).contains("Báo cáo tài liệu"),
                         "báo cáo tài liệu đã chuyển sang trang Kiểm duyệt");
-                assertEquals(List.of("Báo cáo vi phạm", "Hạn chế quyền", "Lịch sử kiểm duyệt"),
+                assertEquals(List.of("Báo cáo vi phạm", "Hạn chế quyền", "Lịch sử kiểm duyệt", "Đề xuất của Nexora"),
                         tabTitles(frame.getModerationPanel()));
+                assertEquals(List.of("Thao tác quản trị", "Sự kiện bảo mật", "Phân tích bảo mật"),
+                        tabTitles(frame.getAuditPanel()));
+                assertEquals(List.of("Tổng quan", "Hàng đợi & chỉ mục", "Yêu cầu AI", "Lịch sử xử lý", "Theo người dùng",
+                        "Tài liệu", "Dịch vụ", "Nhật ký AI"), tabTitles(frame.getAiPanel()));
                 assertTrue(tabTitles(frame.getCommunicationPanel()).containsAll(List.of("Tin nhắn", "Nhóm chat",
                         "Gọi thoại", "Gọi video", "Gọi nhóm")));
                 assertEquals(List.of("Danh sách tệp", "Thư viện tài liệu", "Thống kê tài liệu", "Dung lượng & quota",

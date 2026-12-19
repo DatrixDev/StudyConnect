@@ -130,6 +130,9 @@ public final class ActionPermissions {
         rules.put(ActionType.MODERATION_LIFT_RESTRICTION, perm(Permission.USER_RESTRICT));
         rules.put(ActionType.MODERATION_RESTRICTIONS, perm(Permission.MODERATION_HISTORY_VIEW));
         rules.put(ActionType.MODERATION_HISTORY, perm(Permission.MODERATION_HISTORY_VIEW));
+        // Nexora gợi ý kiểm duyệt: chỉ đọc bằng chứng và đề xuất, không tự xử lý.
+        rules.put(ActionType.MODERATION_AI_ANALYZE, perm(Permission.REPORT_HANDLE));
+        rules.put(ActionType.MODERATION_AI_REVIEWS, perm(Permission.REPORT_VIEW));
 
         RULES = Collections.unmodifiableMap(rules);
     }
