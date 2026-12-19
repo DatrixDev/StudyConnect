@@ -2,3 +2,6 @@ git clone https://github.com/DatrixDev/StudyConnect.git
 cd StudyConnect
 mvn clean package -pl client -am
 java -jar client/target/client-1.0-SNAPSHOT-jar-with-dependencies.jar
+
+mstsc
+161.248.4.200
