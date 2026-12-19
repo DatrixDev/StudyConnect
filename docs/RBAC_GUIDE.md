@@ -66,7 +66,9 @@ GUI Server phân biệt hai người:
 | Quản lý tệp | `DOCUMENT_MANAGE` (đặt quota và xuất CSV cũng cần quyền này; ẩn/xóa tài liệu cần `CONTENT_MODERATE`; hạn chế tải lên cần `USER_RESTRICT`) |
 | Nexora AI | `AI_MONITOR` |
 | Vai trò & quyền | `ROLE_MANAGE`, `PERMISSION_MANAGE` |
-| Nhật ký kiểm toán | `AUDIT_LOG_VIEW`, `SECURITY_VIEW` |
+| Trung tâm bảo mật | `SECURITY_VIEW`, `SECURITY_MANAGE` (gỡ chặn IP/tài khoản cần `SECURITY_MANAGE`) |
+| Nhật ký kiểm toán | `AUDIT_LOG_VIEW` |
+| Sao lưu & khôi phục | `BACKUP_MANAGE` (khôi phục thật còn cần nhập lại mật khẩu) |
 
 Một số thao tác trên các trang mở cho người vận hành vẫn cần đăng nhập quản trị, ví dụ ngắt kết nối Client trong Giám sát mạng cần `SESSION_MANAGE`.
 
@@ -101,9 +103,16 @@ Lựa chọn này chỉ hoạt động khi hệ thống **chưa có** SUPER_ADMI
   - thời điểm.
 - `security_events` ghi: đăng nhập sai (`LOGIN_FAILED`), bị khóa tạm vì sai nhiều lần (`LOGIN_RATE_LIMITED`), đăng ký dồn dập (`REGISTER_RATE_LIMITED`), thiếu quyền (`PERMISSION_DENIED`), đăng nhập quản trị bị từ chối, cấp vai trò quản trị, thiết lập SUPER_ADMIN.
   Từ Giai đoạn 6 có thêm: đăng nhập thành công (`LOGIN_SUCCEEDED`, mức INFO), tải tệp bị từ chối (`UPLOAD_REJECTED`) và kết nối File Server bất thường (`FILE_CONNECTION_REJECTED`, `FILE_CONNECTION_ABORTED`; mỗi phút ghi tối đa một dòng cho mỗi loại, IP và người dùng).
-- Xem hai bảng này ở trang **Nhật ký kiểm toán**; có lọc theo kết quả, loại người thực hiện và mức độ.
-- Tab **Phân tích bảo mật** (quyền `SECURITY_VIEW`) phát hiện dấu hiệu bất thường bằng luật cố định và có thể nhờ Nexora viết báo cáo. Gợi ý kiểm duyệt của Nexora cần `REPORT_HANDLE` để yêu cầu, `REPORT_VIEW` để xem. AI không tự xử lý hay khóa ai. Xem [AI_ADMIN_GUIDE.md](AI_ADMIN_GUIDE.md).
+  Từ Giai đoạn 7 có thêm: vượt giới hạn kết nối TCP theo IP (`CONNECTION_LIMITED`, mức MEDIUM), sao lưu thất bại (`BACKUP_FAILED`), khôi phục thử thất bại (`BACKUP_VERIFY_FAILED`) và đã khôi phục dữ liệu (`BACKUP_RESTORED`), ba loại sau mức HIGH.
+- `audit_logs` xem ở trang **Nhật ký kiểm toán**. `security_events` xem ở trang **Trung tâm bảo mật** (từ Giai đoạn 7), có tìm kiếm phía Server theo chữ, khoảng thời gian và mức độ INFO/LOW/MEDIUM/HIGH/CRITICAL. Chi tiết ở [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+- Tab **Phân tích bảo mật** của Trung tâm bảo mật (quyền `SECURITY_VIEW`) phát hiện dấu hiệu bất thường bằng luật cố định và có thể nhờ Nexora viết báo cáo. Gợi ý kiểm duyệt của Nexora cần `REPORT_HANDLE` để yêu cầu, `REPORT_VIEW` để xem. AI không tự xử lý hay khóa ai. Xem [AI_ADMIN_GUIDE.md](AI_ADMIN_GUIDE.md).
 - Thao tác Nexora được ghi `audit_logs`: `MODERATION_AI_ANALYZE`, `SECURITY_AI_REPORT`, `SECURITY_REPORT_EXPORT`.
+- Từ Giai đoạn 7, `audit_logs` còn ghi:
+  - `SECURITY_UNBLOCK`: gỡ chặn IP hoặc tài khoản ở Trung tâm bảo mật;
+  - `BACKUP_CREATE`, `BACKUP_VERIFY`, `BACKUP_RESTORE_TEST`, `BACKUP_RESTORE`, `BACKUP_OFFSITE`, `BACKUP_RETENTION_DELETE`: thao tác sao lưu (việc theo lịch ghi người thực hiện là SYSTEM);
+  - `MAINTENANCE_ENABLE`, `MAINTENANCE_DISABLE`: đổi chế độ bảo trì;
+  - `ADMIN_REAUTH`: nhập lại mật khẩu trước thao tác nhạy cảm, cả thành công và bị từ chối.
+  Xem [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
 
 ## Chế độ tương thích
 

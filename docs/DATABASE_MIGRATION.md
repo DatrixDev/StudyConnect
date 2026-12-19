@@ -392,6 +392,16 @@ DELETE FROM schema_migrations WHERE version = 15;
 
 Hoàn tác chỉ mất các đề xuất và báo cáo của Nexora. Báo cáo vi phạm, lịch sử kiểm duyệt và `security_events` không đổi.
 
+## Giai đoạn 7–9: không có migration mới
+
+Kế hoạch ban đầu dự trù V16 cho sao lưu và bảo mật, nhưng cuối cùng không cần:
+
+- Danh sách bản sao lưu, trạng thái kiểm tra và lịch sử khôi phục nằm **cạnh tệp sao lưu** (`<tên>.zip.json`, `restore-history.jsonl`), không lưu trong database. Nhờ vậy danh sách vẫn đúng sau khi khôi phục một bản database cũ.
+- Sự kiện mới (`CONNECTION_LIMITED`, `BACKUP_*`) và audit mới (`BACKUP_*`, `MAINTENANCE_*`, `SECURITY_UNBLOCK`, `ADMIN_REAUTH`) dùng bảng `security_events` và `audit_logs` sẵn có. Cột `event_type`/`action` là chuỗi, nên không cần đổi schema.
+- Chế độ bảo trì lưu ở `server-data/maintenance.json`.
+
+Từ Giai đoạn 7, trước khi áp dụng migration có thể dùng trang **Sao lưu & khôi phục** trên GUI Server (hoặc `BackupTool`) thay cho `mysqldump` thủ công. Bản sao lưu có manifest SHA-256 và khôi phục thử được vào database riêng. Xem [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
+
 ## Kiểm thử trên MySQL thật
 
 `RbacMySqlTest` **ghi dữ liệu**: tạo tài khoản thử tên `rbt_*`, rồi xóa chúng khi kết thúc. Các dòng nó ghi vào `audit_logs` và `security_events` thì không xóa được, vì có trigger chặn. Vì vậy test chỉ chạy khi URL trỏ vào `localhost` hoặc `127.0.0.1`; **không trỏ vào database production**.
