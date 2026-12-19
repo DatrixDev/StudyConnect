@@ -41,7 +41,7 @@ public class AiMonitorPanel extends JPanel {
             job -> new Object[]{job.id(), kindLabel(job.kind()), statusLabel(job.status()),
                     job.userName() == null ? (job.userId() == null ? "--" : "#" + job.userId()) : job.userName(),
                     job.targetType() == null ? (job.conversationId() == null ? "--" : "Hội thoại #" + job.conversationId())
-                            : targetLabel(job.targetType()) + " #" + job.targetId(),
+                            : targetLabel(job.targetType()) + (job.targetId() == null ? "" : " #" + job.targetId()),
                     job.attempts(), job.latencyMs() == null ? "--" : String.valueOf(job.latencyMs()),
                     job.errorMessage() == null ? "" : job.errorMessage(), ServerTheme.formatTime(job.createdAt())},
             job -> job.kind() + " " + job.status() + " " + job.userName() + " " + job.errorCode() + " " + job.errorMessage(),
@@ -72,7 +72,11 @@ public class AiMonitorPanel extends JPanel {
         services.setColumnWidths(260, 130, 700);
         overview.setNote("Nội dung câu hỏi/câu trả lời AI không được lưu hay hiển thị ở đây.");
         jobs.addFilter("Mọi loại", "Hỏi đáp", job -> AiJobStore.KIND_CHAT.equals(job.kind()));
-        jobs.addFilter("Mọi loại", "Lập chỉ mục", job -> !AiJobStore.KIND_CHAT.equals(job.kind()));
+        jobs.addFilter("Mọi loại", "Lập chỉ mục", job -> AiJobStore.KIND_INDEX.equals(job.kind())
+                || AiJobStore.KIND_REMOVE_INDEX.equals(job.kind()));
+        jobs.addFilter("Mọi loại", "Học tập", job -> AiJobStore.KIND_SUMMARY.equals(job.kind())
+                || AiJobStore.KIND_QUIZ.equals(job.kind()) || AiJobStore.KIND_FLASHCARD.equals(job.kind())
+                || AiJobStore.KIND_RECOMMEND.equals(job.kind()));
         jobs.addFilter("Mọi trạng thái", "Đang chờ/chạy", job -> !job.finished());
         jobs.addFilter("Mọi trạng thái", "Thất bại", job -> "FAILED".equals(job.status()));
         jobs.setEmptyText("Chưa có yêu cầu nào trong bảng ai_jobs (hoặc database chưa chạy V13).");
@@ -113,6 +117,10 @@ public class AiMonitorPanel extends JPanel {
             case AiJobStore.KIND_CHAT -> "Hỏi đáp";
             case AiJobStore.KIND_INDEX -> "Lập chỉ mục";
             case AiJobStore.KIND_REMOVE_INDEX -> "Gỡ chỉ mục";
+            case AiJobStore.KIND_SUMMARY -> "Tóm tắt";
+            case AiJobStore.KIND_QUIZ -> "Tạo trắc nghiệm";
+            case AiJobStore.KIND_FLASHCARD -> "Tạo thẻ ghi nhớ";
+            case AiJobStore.KIND_RECOMMEND -> "Gợi ý tài liệu";
             default -> kind;
         };
     }
@@ -133,6 +141,10 @@ public class AiMonitorPanel extends JPanel {
             case "document" -> "Tài liệu";
             case "ai_attachment" -> "Tệp gửi AI";
             case "post_attachment" -> "Tệp bài viết";
+            case "summary" -> "Bản tóm tắt";
+            case "quiz" -> "Đề trắc nghiệm";
+            case "flashcard_deck" -> "Bộ thẻ";
+            case "recommendation" -> "Gợi ý";
             default -> type;
         };
     }

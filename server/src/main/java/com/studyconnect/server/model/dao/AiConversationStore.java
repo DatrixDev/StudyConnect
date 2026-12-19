@@ -56,5 +56,5 @@ public interface AiConversationStore {
     List<Message> messages(long conversationId, int limit) throws SQLException;
 
     /** Sau khi Server khởi động lại: tin đang chờ không còn ai xử lý. */
-    int failPending(String reason) throws SQLException;
+    int failPending(String reason, long createdBeforeMillis) throws SQLException;
 }

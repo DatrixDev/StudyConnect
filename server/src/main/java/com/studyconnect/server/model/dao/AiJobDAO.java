@@ -87,17 +87,22 @@ public class AiJobDAO implements AiJobStore {
     }
 
     @Override
-    public int failInterrupted(String message) throws SQLException {
+    public int failInterrupted(String message, long createdBeforeMillis) throws SQLException {
+        long ago = com.studyconnect.server.model.database.DatabaseTime.agoMicros(createdBeforeMillis);
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "UPDATE ai_jobs SET status = 'FAILED', error_code = 'INTERRUPTED', error_message = ?,"
-                             + " finished_at = CURRENT_TIMESTAMP(3) WHERE status IN ('QUEUED', 'RUNNING')")) {
+                             + " finished_at = CURRENT_TIMESTAMP(3) WHERE status IN ('QUEUED', 'RUNNING')"
+                             + " AND created_at < " + com.studyconnect.server.model.database.DatabaseTime.MOMENT)) {
             statement.setString(1, truncate(message, 500));
+            statement.setLong(2, ago);
             int changed = statement.executeUpdate();
             try (PreparedStatement index = connection.prepareStatement(
                     "UPDATE ai_document_index SET status = 'FAILED', error_message = ?"
-                            + " WHERE status IN ('PENDING', 'INDEXING')")) {
+                            + " WHERE status IN ('PENDING', 'INDEXING') AND updated_at < "
+                            + com.studyconnect.server.model.database.DatabaseTime.MOMENT)) {
                 index.setString(1, truncate(message, 500));
+                index.setLong(2, ago);
                 index.executeUpdate();
             }
             return changed;

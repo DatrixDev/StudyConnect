@@ -8,8 +8,12 @@
 | `workflows/studyconnect-02-rag-query.json` | Bản v2 của workflow hỏi đáp (dùng grant token). Server dùng khi chưa cấu hình v3. |
 | `workflows/studyconnect-v3-chat.json` | **v3** – Nexora Chat & RAG: hội thoại có lịch sử, tìm trong thư viện theo quyền, OCR, Vision. |
 | `workflows/studyconnect-v3-document-ingestion.json` | **v3** – nạp/gỡ chỉ mục tài liệu thư viện vào Qdrant (theo trang, có OCR). |
+| `workflows/studyconnect-v3-summarize-document.json` | **v3** – tóm tắt tài liệu nhiều bước (đọc hết từng phần, báo phạm vi đã đọc). |
+| `workflows/studyconnect-v3-generate-quiz.json` | **v3** – tạo đề trắc nghiệm (JSON theo schema, Server kiểm tra trước khi lưu). |
+| `workflows/studyconnect-v3-generate-flashcard.json` | **v3** – tạo thẻ ghi nhớ từ tài liệu, chủ đề hoặc cuộc hội thoại. |
+| `workflows/studyconnect-v3-recommend-document.json` | **v3** – gợi ý tài liệu theo nội dung (Qdrant), Server lọc lại theo quyền. |
 | `code/` | Mã nguồn các Code node của v3 (một tệp một node). |
-| `tools/build-workflows.mjs` | Tạo lại hai tệp v3 từ `code/`. **Không sửa tay** tệp JSON v3. |
+| `tools/build-workflows.mjs` | Tạo lại các tệp v3 từ `code/`. **Không sửa tay** tệp JSON v3. |
 | `tools/validate-workflows.mjs` | Kiểm tra mọi workflow trước khi import (dây nối, mã, bí mật, webhook trùng). |
 | `tests/` | Kiểm thử các Code node v3 với dữ liệu giả lập n8n (`node --test n8n/tests/*.test.mjs`). |
 
@@ -68,7 +72,7 @@ Webhook → Validate Ingest ─ remove → Remove Vectors → Respond
 
 ### Nhập workflow v3
 
-1. Chạy kiểm tra: `node n8n/tools/validate-workflows.mjs` (phải báo `ok` cho hai tệp v3).
+1. Chạy kiểm tra: `node n8n/tools/validate-workflows.mjs` (phải báo `ok` cho mọi tệp v3).
 2. Trong n8n: **Workflows → Import from File** → chọn hai tệp v3. Workflow nhập vào ở trạng thái **không kích hoạt**.
 3. Chọn credential:
    - `Webhook` (cả hai workflow): credential **Header Auth** mà Server dùng để gọi webhook (như workflow đang chạy).
@@ -90,12 +94,96 @@ Sửa tệp trong `code/` hoặc `tools/build-workflows.mjs`, rồi:
 
 ```
 node n8n/tools/build-workflows.mjs
-node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs
+node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs n8n/tests/learn.test.mjs
 node n8n/tools/validate-workflows.mjs
 ```
 
 Nếu sửa trực tiếp trong giao diện n8n, hãy export rồi chép thay đổi về `code/` để hai nơi không lệch nhau
 (`validate-workflows.mjs` báo lỗi khi JSON v3 khác mã nguồn).
+
+## Workflow học tập v3 (Giai đoạn 5)
+
+Server chỉ bật tính năng tương ứng khi đã cấu hình URL; chưa cấu hình thì trang **Học tập** trên Client báo
+"chưa cấu hình" cho tính năng đó (gợi ý tài liệu vẫn chạy bằng thống kê SQL).
+
+| Workflow | Path | Biến môi trường trên Server |
+|---|---|---|
+| 03 - Generate Quiz (v3) | `studyconnect/ai/v3/learning/quiz` | `NEXORA_QUIZ_URL` |
+| 04 - Generate Flashcard (v3) | `studyconnect/ai/v3/learning/flashcard` | `NEXORA_FLASHCARD_URL` |
+| 05 - Summarize Document (v3) | `studyconnect/ai/v3/learning/summary` | `NEXORA_SUMMARY_URL` |
+| 06 - Recommend Document (v3) | `studyconnect/ai/v3/learning/recommend` | `NEXORA_RECOMMEND_URL` |
+
+### Tóm tắt tài liệu
+
+```
+Webhook → Validate Request → Authorize Grant → Plan Route (grant phải đúng tài liệu) → Fetch File → Extract Text (OCR khi cần)
+  → Read Pages → Plan Sections ─ tài liệu ngắn ─────────────────────────────────────────────► Write Summary
+                               └ tài liệu dài → Summarize Sections (từng phần, lần lượt) → Collect Notes
+                                                   ├─ ghi chú vừa một lần đọc ───────────────► Write Summary
+                                                   └─ ghi chú dài → Merge Groups → Build Final → Write Summary
+Write Summary → Format Summary → Respond {summary, model, analysis, coverage}
+```
+
+- **Đọc hết tài liệu**, không lấy vài đoạn RAG: mọi trang được chia thành phần liền nhau có nhãn `[Trang n]`, mỗi phần được
+  ghi chú riêng rồi mới gộp. Kích thước phần tính theo `STUDYCONNECT_NUM_CTX` (≈2,2 ký tự/token, chừa chỗ cho câu trả lời);
+  tối đa 24 phần. Extractor đọc tối đa 400.000 ký tự.
+- **Báo thật phạm vi**: `coverage = {pagesTotal, pagesCovered, sections, ocrPages, truncated}`. Trang vượt giới hạn hoặc
+  thuộc phần model không trả lời được **không** được tính là đã đọc; Client hiển thị "đã đọc x/y trang". Nếu lỗi quá 20%
+  số phần, workflow trả `503` để Server thử lại thay vì lưu bản tóm tắt thiếu nhiều.
+- 8 kiểu: `SHORT`, `DETAILED`, `CHAPTERS`, `PAGES`, `KEY_POINTS`, `KEYWORDS`, `FORMULAS`, `OUTLINE`.
+- Văn bản OCR được đánh dấu: model được dặn không đoán số liệu/công thức không rõ. Chưa kiểm thử độ chính xác OCR với chữ
+  viết tay hoặc công thức phức tạp, nên không khẳng định đọc đúng các loại đó.
+
+### Trắc nghiệm và thẻ ghi nhớ
+
+```
+Webhook → Validate Request → Read File? ─ tài liệu → Authorize Grant → Plan Route → Fetch File → Extract Text → Read Pages ─┐
+                                        └ chủ đề / hội thoại ─────────────────────────────────────────────────────────────┤
+Pick Sections (lấy mẫu đều cả tài liệu, chia số câu/thẻ) → Generate Items (Ollama, format = JSON schema, từng lượt ≤ 8 mục)
+  → Collect Items (đọc JSON, chuẩn hóa, bỏ trùng) → Respond {questions[] | cards[], model, coverage}
+```
+
+- Nguồn: tài liệu (có thể chọn khoảng trang), chủ đề, cuộc hội thoại Nexora (Server gửi bản ghi hội thoại của chính người
+  dùng, tối đa 12.000 ký tự; không cần grant), từ vựng, công thức, lập trình.
+- Ollama nhận `format` là JSON schema (4 lựa chọn, `correctIndex`, giải thích, độ khó, trang nguồn). Workflow chỉ chuẩn hóa;
+  **Server kiểm tra lại toàn bộ** (`LearningContentValidator`) trước khi lưu và từ chối nếu ít hơn một nửa số câu hợp lệ.
+- Đáp án đúng chỉ nằm ở Server; Client chỉ nhận đáp án sau khi nộp bài (chế độ kiểm tra) hoặc sau khi trả lời từng câu
+  (chế độ luyện tập).
+
+### Gợi ý tài liệu
+
+```
+Webhook → Validate Request → Authorize Grant → Check Grant (QUERY, không gắn nguồn) → Embed Profile → Search Qdrant
+  (chỉ source_type = document, loại trừ tài liệu đã xem/của mình) → Rank Documents → Respond {documents[{id, score}]}
+```
+
+- Hồ sơ chỉ gồm chủ đề quan tâm người dùng tự nhập và, **chỉ khi người dùng bật**, môn/tên tài liệu đã xem gần đây.
+- Server kiểm tra lại quyền xem của từng tài liệu trước khi hiển thị; thống kê (lượt tải, tài liệu mới, môn học) làm bằng SQL.
+- Chưa có collection (chưa nạp tài liệu nào) thì trả danh sách rỗng, không báo lỗi.
+
+### Chung cho các workflow học tập
+
+- Lỗi: `400` yêu cầu sai, `422` không nên thử lại (grant hết hạn, nguồn không khớp, model chưa cài, tài liệu không có chữ,
+  khoảng trang trống), `503` lỗi tạm thời. Mọi phản hồi có `correlationId`.
+- Model gọi **lần lượt từng phần** (`batchSize: 1`) vì máy AI chỉ chạy một model; `think: false` (đổi bằng
+  `STUDYCONNECT_OLLAMA_THINK=true`) để dành ngữ cảnh cho nội dung.
+- Giới hạn thời gian mỗi lần chạy: tóm tắt 1.780 giây, trắc nghiệm/thẻ 590 giây, gợi ý 55 giây – thấp hơn timeout của Server
+  (`ai.summary.timeout.seconds=1800`, `ai.learning.timeout.seconds=600`, gợi ý 60 giây). Nếu tăng timeout trên Server,
+  tăng **Settings → Timeout Workflow** tương ứng (n8n giới hạn tối đa bởi `EXECUTIONS_TIMEOUT_MAX`, mặc định 3.600 giây).
+- Lần chạy thành công không lưu dữ liệu (có nội dung tài liệu và grant).
+
+### Nhập workflow học tập
+
+1. `node n8n/tools/validate-workflows.mjs` phải báo `ok` cho bốn tệp mới.
+2. Import bốn tệp; chúng ở trạng thái **không kích hoạt**. Không sửa workflow đang chạy.
+3. Credential:
+   - `Webhook`: Header Auth mà Server dùng để gọi webhook (như workflow chat v3).
+   - `Authorize Grant`, `Fetch File`: `StudyConnect Internal Secret`.
+   - Qdrant có API key: node `Search Qdrant` (gợi ý) dùng Header Auth `api-key`. Extractor có khóa: node `Extract Text`
+     dùng Header Auth `X-Extractor-Key`.
+4. Kích hoạt từng workflow, rồi trên Server đặt `NEXORA_SUMMARY_URL`, `NEXORA_QUIZ_URL`, `NEXORA_FLASHCARD_URL`,
+   `NEXORA_RECOMMEND_URL` = `http://<máy AI>:5678/webhook/<path ở bảng trên>` và khởi động lại Server.
+5. Hoàn tác: xóa biến tương ứng và khởi động lại Server; tính năng đó tự ẩn/khóa trên Client.
 
 ## Workflow v2
 
@@ -158,7 +246,8 @@ Có thể đổi model qua `STUDYCONNECT_CHAT_MODEL` và `STUDYCONNECT_EMBED_MOD
 | `STUDYCONNECT_MAX_CONTEXT_CHARS` | `12000` | v3: số ký tự tài liệu tối đa đưa vào prompt |
 | `STUDYCONNECT_RAG_TOP_K` | `8` | v3: số nguồn tối đa trong một câu trả lời |
 | `STUDYCONNECT_RAG_MIN_SCORE` | `0.35` | v3: điểm tương đồng tối thiểu của đoạn văn |
-| `STUDYCONNECT_NUM_CTX` | `8192` | v3: cửa sổ ngữ cảnh gửi cho Ollama (tăng nếu máy AI đủ bộ nhớ) |
+| `STUDYCONNECT_NUM_CTX` | `8192` | v3: cửa sổ ngữ cảnh gửi cho Ollama (tăng nếu máy AI đủ bộ nhớ); workflow học tập chia phần theo giá trị này |
+| `STUDYCONNECT_OLLAMA_THINK` | `false` | v3 học tập: `true` để bật chế độ suy nghĩ của model (chậm hơn, tốn ngữ cảnh) |
 
 n8n 2.x chặn `$env` trong node theo mặc định. Muốn dùng các biến trên, đặt thêm `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`
 cho container n8n. Nếu không, sửa giá trị mặc định trong node `Validate RAG Query` / `Validate Document Request`

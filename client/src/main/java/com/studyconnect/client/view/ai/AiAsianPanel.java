@@ -61,6 +61,7 @@ public class AiAsianPanel extends JPanel {
 
     /** Chế độ lịch sử lưu ở Server. */
     private ServerActions serverActions;
+    private java.util.function.BiConsumer<AiConversationDTO, String> learningHandler;
     /** Trạng thái hàng đợi mới nhất của từng câu trả lời đang chờ (theo sự kiện AI_JOB_UPDATED). */
     private final Map<Long, String> jobProgress = new HashMap<>();
     private final AiMessageView.Actions messageActions = new AiMessageView.Actions() {
@@ -693,8 +694,23 @@ public class AiAsianPanel extends JPanel {
             if (answer == JOptionPane.OK_OPTION) serverActions.delete(conversation.getId());
         });
         menu.add(rename);
+        if (learningHandler != null) {
+            JMenuItem cards = new JMenuItem("Tạo thẻ ghi nhớ từ cuộc trò chuyện");
+            cards.addActionListener(e -> learningHandler.accept(conversation,
+                    com.studyconnect.common.dto.LearningCommandDTO.KIND_FLASHCARD));
+            JMenuItem quiz = new JMenuItem("Tạo đề trắc nghiệm từ cuộc trò chuyện");
+            quiz.addActionListener(e -> learningHandler.accept(conversation,
+                    com.studyconnect.common.dto.LearningCommandDTO.KIND_QUIZ));
+            menu.add(cards);
+            menu.add(quiz);
+        }
         menu.add(delete);
         return menu;
+    }
+
+    /** Thêm mục tạo thẻ/đề từ cuộc trò chuyện vào menu lịch sử (null = ẩn khi Server chưa có tính năng học tập). */
+    public void setLearningHandler(java.util.function.BiConsumer<AiConversationDTO, String> handler) {
+        learningHandler = handler;
     }
 
     private void redrawDraftHistory() {

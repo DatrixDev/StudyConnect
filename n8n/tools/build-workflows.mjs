@@ -10,13 +10,28 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const code = path => readFileSync(join(ROOT, 'code', path), 'utf8').replace(/\r\n/g, '\n').trim();
 
-/** Mã Code node: thêm cấu hình chung cho node kiểm tra đầu vào, thêm hàm fail() khi script dùng tới. */
+/** Mã dùng chung được ghép vào trước script (mỗi Code node của n8n chạy độc lập, không import được). */
+const INCLUDES = {
+  'learn/validate-summary.js': ['learn/request.js'],
+  'learn/validate-quiz.js': ['learn/request.js', 'learn/generate-request.js'],
+  'learn/validate-flashcard.js': ['learn/request.js', 'learn/generate-request.js'],
+  'learn/validate-recommend.js': ['learn/request.js'],
+  'learn/split-sections.js': ['learn/summary-prompts.js'],
+  'learn/collect-notes.js': ['learn/summary-prompts.js'],
+  'learn/build-final.js': ['learn/summary-prompts.js'],
+  'learn/format-summary.js': ['learn/summary-prompts.js'],
+  'learn/pick-sections.js': ['learn/generate-prompts.js']
+};
+
+/** Mã Code node: thêm cấu hình chung cho node kiểm tra đầu vào, mã dùng chung, và hàm fail() khi script dùng tới. */
 export function script(path) {
-  let body = code(path);
+  const body = code(path);
+  const included = (INCLUDES[path] ?? []).map(code);
   const parts = [];
-  if (path.endsWith('validate.js')) parts.push(code('shared/config.js'));
-  if (/\bfail\(/.test(body) && !/const fail =/.test(body)) parts.push(code('shared/fail.js'));
-  parts.push(body);
+  if (/(^|\/)validate(-[a-z]+)?\.js$/.test(path)) parts.push(code('shared/config.js'));
+  const all = [...included, body].join('\n');
+  if (/\bfail\(/.test(all) && !/const fail =/.test(all)) parts.push(code('shared/fail.js'));
+  parts.push(...included, body);
   return parts.join('\n\n');
 }
 
@@ -50,7 +65,8 @@ function ifNode(name, expression) {
   };
 }
 
-function http(name, method, url, { body, auth = false, timeout = 30000, headers, file = false, multipart = false } = {}) {
+function http(name, method, url, { body, auth = false, timeout = 30000, headers, file = false, multipart = false,
+  oneAtATime = false } = {}) {
   const parameters = { method, url: `=${url}` };
   if (auth) Object.assign(parameters, SERVER_AUTH);
   if (headers) {
@@ -65,6 +81,8 @@ function http(name, method, url, { body, auth = false, timeout = 30000, headers,
     });
   }
   parameters.options = file ? { response: { response: { responseFormat: 'file' } }, timeout } : FULL(timeout);
+  // Mỗi item một lần gọi, lần lượt từng cái: máy AI chỉ chạy một model, gọi song song chỉ làm chậm thêm.
+  if (oneAtATime) parameters.options.batching = { batch: { batchSize: 1, batchInterval: 0 } };
   const node = { name, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.5, parameters };
   if (file) node.onError = 'continueRegularOutput';
   return node;
@@ -88,7 +106,7 @@ function respond() {
 }
 
 /** Ghép node + nối dây. links: [from, to, outputIndex] (IF: 0 = đúng, 1 = sai). */
-function workflow(name, layout, links, tag) {
+function workflow(name, layout, links, tag, timeoutSeconds) {
   const nodes = layout.map(([node, x, y]) => ({ id: uuid(`${name}:${node.name}`), position: [x, y], ...node }));
   const names = new Set(nodes.map(node => node.name));
   const connections = {};
@@ -100,7 +118,8 @@ function workflow(name, layout, links, tag) {
   }
   return {
     name, nodes, pinData: {}, connections, active: false,
-    settings: { executionOrder: 'v1', binaryMode: 'separate', saveDataSuccessExecution: 'none' },
+    settings: { executionOrder: 'v1', binaryMode: 'separate', saveDataSuccessExecution: 'none',
+      ...(timeoutSeconds ? { executionTimeout: timeoutSeconds } : {}) },
     meta: { templateCredsSetupCompleted: false },
     tags: [{ name: tag }]
   };
@@ -231,9 +250,142 @@ export function ingestWorkflow() {
   return workflow('StudyConnect - 01 - Document Ingestion & OCR (v3)', nodes, links, 'studyconnect-v3');
 }
 
+// ------------------------------------------------------------------ học tập (Giai đoạn 5)
+
+const V = 'Validate Request';
+const ollamaChat = (temperature, extra = '') => `{ model: $json.model, messages: $json.messages, stream: false, ` +
+  `keep_alive: '30m', think: ${cfg(V, 'think')}, ${extra}` +
+  `options: { temperature: ${temperature}, num_ctx: ${cfg(V, 'numCtx')}, num_predict: $json.numPredict } }`;
+
+/** Đọc tệp qua grant (giống workflow hỏi đáp): xác minh grant -> tải tệp -> extractor (OCR khi cần) -> danh sách trang. */
+function readFileNodes(x, y) {
+  return [
+    [http('Authorize Grant', 'POST', `{{ ${cfg(V, 'serverUrl')} }}/internal/ai/rag/authorize`,
+      { body: `{ grantToken: $('${V}').first().json.grantToken }`, auth: true, timeout: 10000 }), x, y],
+    [codeNode('Plan Route', 'chat/plan.js'), x + 220, y],
+    [ifNode('Authorized?', '$json.ok'), x + 440, y],
+    [http('Fetch File', 'GET', "{{ $('Plan Route').first().json.fileUrl }}", { auth: true, file: true, timeout: 120000,
+      headers: { 'X-StudyConnect-AI-Grant': `$('${V}').first().json.grantToken` } }), x + 660, y - 100],
+    [codeNode('Prepare File', 'chat/prepare-file.js'), x + 880, y - 100],
+    [ifNode('File Ready?', '$json.ok'), x + 1100, y - 100],
+    [http('Extract Text', 'POST', `{{ ${cfg(V, 'extractorUrl')} }}/extract`, { multipart: true, timeout: 600000 }), x + 1320, y - 200],
+    [codeNode('Read Pages', 'learn/read-pages.js'), x + 1540, y - 200],
+    [ifNode('Pages Ready?', '$json.ok'), x + 1760, y - 200]
+  ];
+}
+const readFileLinks = next => [
+  ['Authorize Grant', 'Plan Route'], ['Plan Route', 'Authorized?'],
+  ['Authorized?', 'Fetch File', 0], ['Authorized?', 'Early Reply', 1],
+  ['Fetch File', 'Prepare File'], ['Prepare File', 'File Ready?'],
+  ['File Ready?', 'Extract Text', 0], ['File Ready?', 'Early Reply', 1],
+  ['Extract Text', 'Read Pages'], ['Read Pages', 'Pages Ready?'],
+  ['Pages Ready?', next, 0], ['Pages Ready?', 'Early Reply', 1]
+];
+
+export function summaryWorkflow() {
+  const nodes = [
+    [webhook('studyconnect/ai/v3/learning/summary'), 0, 300],
+    [codeNode(V, 'learn/validate-summary.js'), 220, 300],
+    [ifNode('Valid?', '$json.ok'), 440, 300],
+    ...readFileNodes(660, 300),
+    [codeNode('Plan Sections', 'learn/split-sections.js'), 2640, 100],
+    [ifNode('Single Pass?', "$json.stage === 'final'"), 2860, 100],
+    [http('Summarize Sections', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`,
+      { body: ollamaChat(0.2), timeout: 300000, oneAtATime: true }), 3080, 0],
+    [codeNode('Collect Notes', 'learn/collect-notes.js'), 3300, 0],
+    [ifNode('Notes Ready?', '$json.ok'), 3520, 0],
+    [ifNode('Need Merge?', "$json.stage === 'group'"), 3740, -100],
+    [http('Merge Groups', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`,
+      { body: ollamaChat(0.2), timeout: 300000, oneAtATime: true }), 3960, -200],
+    [codeNode('Build Final', 'learn/build-final.js'), 4180, -200],
+    [ifNode('Final Ready?', '$json.ok'), 4400, -200],
+    [http('Write Summary', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`,
+      { body: ollamaChat(0.3), timeout: 600000, oneAtATime: true }), 4620, 100],
+    [codeNode('Format Summary', 'learn/format-summary.js'), 4840, 100],
+    [codeNode('Early Reply', 'learn/early-reply.js'), 4620, 600],
+    [respond(), 5060, 300]
+  ];
+  const links = [
+    ['Webhook', V], [V, 'Valid?'], ['Valid?', 'Authorize Grant', 0], ['Valid?', 'Early Reply', 1],
+    ...readFileLinks('Plan Sections'),
+    ['Plan Sections', 'Single Pass?'], ['Single Pass?', 'Write Summary', 0], ['Single Pass?', 'Summarize Sections', 1],
+    ['Summarize Sections', 'Collect Notes'], ['Collect Notes', 'Notes Ready?'],
+    ['Notes Ready?', 'Need Merge?', 0], ['Notes Ready?', 'Early Reply', 1],
+    ['Need Merge?', 'Merge Groups', 0], ['Need Merge?', 'Write Summary', 1],
+    ['Merge Groups', 'Build Final'], ['Build Final', 'Final Ready?'],
+    ['Final Ready?', 'Write Summary', 0], ['Final Ready?', 'Early Reply', 1],
+    ['Write Summary', 'Format Summary'], ['Format Summary', 'Respond'], ['Early Reply', 'Respond']
+  ];
+  return workflow('StudyConnect - 05 - Summarize Document (v3)', nodes, links, 'studyconnect-v3', 1780);
+}
+
+function generateWorkflow(kind, title, path) {
+  const nodes = [
+    [webhook(`studyconnect/ai/v3/learning/${kind}`), 0, 300],
+    [codeNode(V, path), 220, 300],
+    [ifNode('Valid?', '$json.ok'), 440, 300],
+    [ifNode('Read File?', "['document', 'file'].includes($json.route)"), 660, 300],
+    ...readFileNodes(880, 300),
+    [codeNode('Pick Sections', 'learn/pick-sections.js'), 2860, 400],
+    [ifNode('Parts Ready?', '$json.ok'), 3080, 400],
+    [http('Generate Items', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/chat`,
+      { body: ollamaChat(0.4, 'format: $json.format, '), timeout: 300000, oneAtATime: true }), 3300, 300],
+    [codeNode('Collect Items', 'learn/collect-items.js'), 3520, 300],
+    [codeNode('Early Reply', 'learn/early-reply.js'), 3300, 700],
+    [respond(), 3740, 400]
+  ];
+  const links = [
+    ['Webhook', V], [V, 'Valid?'], ['Valid?', 'Read File?', 0], ['Valid?', 'Early Reply', 1],
+    ['Read File?', 'Authorize Grant', 0], ['Read File?', 'Pick Sections', 1],
+    ...readFileLinks('Pick Sections'),
+    ['Pick Sections', 'Parts Ready?'], ['Parts Ready?', 'Generate Items', 0], ['Parts Ready?', 'Early Reply', 1],
+    ['Generate Items', 'Collect Items'], ['Collect Items', 'Respond'], ['Early Reply', 'Respond']
+  ];
+  return workflow(title, nodes, links, 'studyconnect-v3', 590);
+}
+
+export const quizWorkflow = () =>
+  generateWorkflow('quiz', 'StudyConnect - 03 - Generate Quiz (v3)', 'learn/validate-quiz.js');
+export const flashcardWorkflow = () =>
+  generateWorkflow('flashcard', 'StudyConnect - 04 - Generate Flashcard (v3)', 'learn/validate-flashcard.js');
+
+export function recommendWorkflow() {
+  const nodes = [
+    [webhook('studyconnect/ai/v3/learning/recommend'), 0, 300],
+    [codeNode(V, 'learn/validate-recommend.js'), 220, 300],
+    [ifNode('Valid?', '$json.ok'), 440, 300],
+    [http('Authorize Grant', 'POST', `{{ ${cfg(V, 'serverUrl')} }}/internal/ai/rag/authorize`,
+      { body: `{ grantToken: $('${V}').first().json.grantToken }`, auth: true, timeout: 10000 }), 660, 200],
+    [codeNode('Check Grant', 'learn/check-open-grant.js'), 880, 200],
+    [ifNode('Granted?', '$json.ok'), 1100, 200],
+    [http('Embed Profile', 'POST', `{{ ${cfg(V, 'ollamaUrl')} }}/api/embed`,
+      { body: `{ model: ${cfg(V, 'embeddingModel')}, input: $('${V}').first().json.profile, keep_alive: '30m' }`,
+        timeout: 30000 }), 1320, 100],
+    [http('Search Qdrant', 'POST', `{{ ${cfg(V, 'qdrantUrl')} }}/collections/{{ ${cfg(V, 'collection')} }}/points/query`,
+      { body: `{ query: $('Embed Profile').first().json.body?.embeddings?.[0] ?? [], ` +
+          `limit: Math.min(200, $('${V}').first().json.limit * 6), filter: $('${V}').first().json.filter, ` +
+          `with_payload: ['metadata.source_id', 'metadata.source_type'], with_vector: false }`, timeout: 15000 }), 1540, 100],
+    [codeNode('Rank Documents', 'learn/rank-documents.js'), 1760, 100],
+    [codeNode('Early Reply', 'learn/early-reply.js'), 1320, 500],
+    [respond(), 1980, 300]
+  ];
+  const links = [
+    ['Webhook', V], [V, 'Valid?'], ['Valid?', 'Authorize Grant', 0], ['Valid?', 'Early Reply', 1],
+    ['Authorize Grant', 'Check Grant'], ['Check Grant', 'Granted?'],
+    ['Granted?', 'Embed Profile', 0], ['Granted?', 'Early Reply', 1],
+    ['Embed Profile', 'Search Qdrant'], ['Search Qdrant', 'Rank Documents'], ['Rank Documents', 'Respond'],
+    ['Early Reply', 'Respond']
+  ];
+  return workflow('StudyConnect - 06 - Recommend Document (v3)', nodes, links, 'studyconnect-v3', 55);
+}
+
 export const OUTPUTS = {
   'studyconnect-v3-chat.json': chatWorkflow,
-  'studyconnect-v3-document-ingestion.json': ingestWorkflow
+  'studyconnect-v3-document-ingestion.json': ingestWorkflow,
+  'studyconnect-v3-summarize-document.json': summaryWorkflow,
+  'studyconnect-v3-generate-quiz.json': quizWorkflow,
+  'studyconnect-v3-generate-flashcard.json': flashcardWorkflow,
+  'studyconnect-v3-recommend-document.json': recommendWorkflow
 };
 
 const serialize = value => JSON.stringify(value, null, 2) + '\n';

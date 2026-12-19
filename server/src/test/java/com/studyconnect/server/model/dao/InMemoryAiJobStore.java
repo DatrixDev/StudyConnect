@@ -56,10 +56,10 @@ public class InMemoryAiJobStore implements AiJobStore {
     }
 
     @Override
-    public synchronized int failInterrupted(String message) {
+    public synchronized int failInterrupted(String message, long createdBeforeMillis) {
         int count = 0;
         for (Job j : new ArrayList<>(jobs.values())) {
-            if (!j.finished()) {
+            if (!j.finished() && j.createdAt() < createdBeforeMillis) {
                 jobs.put(j.id(), with(j, "FAILED", j.attempts(), "INTERRUPTED", message, j.startedAt(),
                         tick.incrementAndGet(), null));
                 count++;

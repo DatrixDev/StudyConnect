@@ -126,6 +126,14 @@ public final class ServerConfig {
         requireRange(getAiHistoryMessages(), 0, 40, "Số tin nhắn trước gửi kèm làm ngữ cảnh");
         requireRange(getAiHistoryChars(), 0, 32_000, "Số ký tự ngữ cảnh hội thoại");
         requireRange(getAiHealthIntervalSeconds(), 10, 3600, "Chu kỳ kiểm tra dịch vụ AI");
+        requireHttpUrl("ai.summary.url", "URL workflow tóm tắt tài liệu");
+        requireHttpUrl("ai.quiz.url", "URL workflow tạo trắc nghiệm");
+        requireHttpUrl("ai.flashcard.url", "URL workflow tạo thẻ ghi nhớ");
+        requireHttpUrl("ai.recommend.url", "URL workflow gợi ý tài liệu");
+        requireRange(getAiSummaryTimeoutSeconds(), 60, 7200, "Timeout tóm tắt tài liệu");
+        requireRange(getAiLearningTimeoutSeconds(), 30, 3600, "Timeout tạo trắc nghiệm/thẻ ghi nhớ");
+        requireRange(getAiLearningMaxConcurrent(), 1, 8, "Số yêu cầu học tập xử lý đồng thời");
+        requireRange(getAiLearningQueueCapacity(), 1, 200, "Sức chứa hàng đợi học tập");
         String vision = text("ai.vision.enabled");
         if (!vision.isEmpty() && !"true".equalsIgnoreCase(vision) && !"false".equalsIgnoreCase(vision)) {
             throw new IllegalArgumentException("ai.vision.enabled chỉ nhận true hoặc false");
@@ -199,6 +207,10 @@ public final class ServerConfig {
     public int getAiHistoryChars() { return number("ai.history.chars"); }
     public int getAiHealthIntervalSeconds() { return number("ai.health.interval.seconds"); }
     public boolean isAiVisionEnabled() { return !"false".equalsIgnoreCase(text("ai.vision.enabled")); }
+    public int getAiSummaryTimeoutSeconds() { return number("ai.summary.timeout.seconds"); }
+    public int getAiLearningTimeoutSeconds() { return number("ai.learning.timeout.seconds"); }
+    public int getAiLearningMaxConcurrent() { return number("ai.learning.max.concurrent"); }
+    public int getAiLearningQueueCapacity() { return number("ai.learning.queue.capacity"); }
 
     private void requireHttpUrl(String key, String label) {
         String value = text(key);
@@ -319,6 +331,15 @@ public final class ServerConfig {
         properties.setProperty("ai.history.messages", "10");
         properties.setProperty("ai.history.chars", "8000");
         properties.setProperty("ai.health.interval.seconds", "30");
+        // Giai đoạn 5 — học tập với Nexora AI. URL để trống = chức năng tạo bằng AI tương ứng chưa bật.
+        properties.setProperty("ai.summary.url", "");
+        properties.setProperty("ai.quiz.url", "");
+        properties.setProperty("ai.flashcard.url", "");
+        properties.setProperty("ai.recommend.url", "");
+        properties.setProperty("ai.summary.timeout.seconds", "1800");
+        properties.setProperty("ai.learning.timeout.seconds", "600");
+        properties.setProperty("ai.learning.max.concurrent", "1");
+        properties.setProperty("ai.learning.queue.capacity", "16");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {

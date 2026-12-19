@@ -24,9 +24,9 @@ import java.util.function.LongSupplier;
  * Cổng duy nhất để Server gọi Nexora AI (n8n).
  *
  * <ul>
- *   <li>Hai làn xử lý có giới hạn: {@link Lane#INTERACTIVE} cho câu hỏi của người dùng (số luồng và hàng đợi theo
- *       cấu hình) và {@link Lane#BACKGROUND} một luồng cho việc nạp tài liệu, để nạp tài liệu không chiếm chỗ của
- *       người đang hỏi.</li>
+ *   <li>Ba làn xử lý có giới hạn: {@link Lane#INTERACTIVE} cho câu hỏi của người dùng (số luồng và hàng đợi theo
+ *       cấu hình), {@link Lane#LEARNING} cho tóm tắt/tạo trắc nghiệm/thẻ ghi nhớ (việc dài, mặc định một luồng) và
+ *       {@link Lane#BACKGROUND} một luồng cho nạp tài liệu và gợi ý, để việc dài không chiếm chỗ của người đang hỏi.</li>
  *   <li>Mỗi người chỉ có tối đa {@code maxPendingPerUser} yêu cầu chưa xong.</li>
  *   <li>Mỗi lần gọi có timeout; lỗi tạm thời (mất kết nối, timeout, 429/502/503/504) được thử lại tối đa
  *       {@code maxRetries} lần, lỗi nghiệp vụ thì không.</li>
@@ -37,9 +37,13 @@ import java.util.function.LongSupplier;
  * Gateway không ghi database; dịch vụ gọi nó lưu trạng thái trong {@link Job#started()} và {@link Job#finished}.
  */
 public final class AiGateway {
-    public enum Lane { INTERACTIVE, BACKGROUND }
+    public enum Lane { INTERACTIVE, LEARNING, BACKGROUND }
 
-    public enum Target { CHAT, INGEST }
+    /** Workflow được gọi; mỗi loại có circuit breaker riêng. */
+    public enum Target { CHAT, INGEST, LEARNING, RECOMMEND }
+
+    public static final int DEFAULT_LEARNING_THREADS = 1;
+    public static final int DEFAULT_LEARNING_QUEUE = 16;
 
     public enum Status { COMPLETED, FAILED, CANCELLED }
 
@@ -64,7 +68,8 @@ public final class AiGateway {
     }
 
     public record Snapshot(long submitted, long completed, long failed, long cancelled, long rejected, int running,
-                           int queuedInteractive, int queuedBackground, long averageLatencyMs, long lastLatencyMs,
+                           int queuedInteractive, int queuedLearning, int queuedBackground, long averageLatencyMs,
+                           long lastLatencyMs,
                            Map<Target, CircuitBreaker.State> circuits, Map<Target, Long> retryAfterMillis,
                            List<ErrorEntry> recentErrors) {
     }
@@ -156,6 +161,7 @@ public final class AiGateway {
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
     private final Map<Long, AtomicInteger> pendingByUser = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor interactive;
+    private final ThreadPoolExecutor learning;
     private final ThreadPoolExecutor background;
     private final AtomicLong submitted = new AtomicLong();
     private final AtomicLong completed = new AtomicLong();
@@ -174,6 +180,11 @@ public final class AiGateway {
     }
 
     public AiGateway(AiSettings settings, AiTransport transport, LongSupplier clock) {
+        this(settings, transport, clock, DEFAULT_LEARNING_THREADS, DEFAULT_LEARNING_QUEUE);
+    }
+
+    public AiGateway(AiSettings settings, AiTransport transport, LongSupplier clock, int learningThreads,
+                     int learningQueue) {
         this.settings = settings;
         this.transport = transport;
         this.clock = clock;
@@ -182,6 +193,7 @@ public final class AiGateway {
                     settings.circuitOpen().toMillis(), clock));
         }
         this.interactive = executor("nexora-ai-", settings.maxConcurrent(), settings.queueCapacity());
+        this.learning = executor("nexora-learn-", Math.max(1, learningThreads), Math.max(1, learningQueue));
         this.background = executor("nexora-index-", 1, BACKGROUND_QUEUE_CAPACITY);
     }
 
@@ -237,16 +249,26 @@ public final class AiGateway {
             throw new IllegalArgumentException("Mã yêu cầu AI bị trùng");
         }
         try {
-            entry.future = (lane == Lane.INTERACTIVE ? interactive : background).submit(() -> execute(entry));
+            entry.future = executorFor(lane).submit(() -> execute(entry));
         } catch (RejectedExecutionException exception) {
             entries.remove(correlationId, entry);
             releaseUser(entry);
             rejected.incrementAndGet();
-            throw new AiException(AiException.Code.BUSY, lane == Lane.INTERACTIVE
-                    ? "Nexora AI đang có quá nhiều yêu cầu, vui lòng thử lại sau ít phút."
-                    : "Hàng đợi nạp tài liệu đã đầy");
+            throw new AiException(AiException.Code.BUSY, switch (lane) {
+                case INTERACTIVE -> "Nexora AI đang có quá nhiều yêu cầu, vui lòng thử lại sau ít phút.";
+                case LEARNING -> "Đang có nhiều yêu cầu tóm tắt/tạo đề chờ xử lý, vui lòng thử lại sau ít phút.";
+                case BACKGROUND -> "Hàng đợi xử lý nền của Nexora AI đã đầy";
+            });
         }
         submitted.incrementAndGet();
+    }
+
+    private ThreadPoolExecutor executorFor(Lane lane) {
+        return switch (lane) {
+            case INTERACTIVE -> interactive;
+            case LEARNING -> learning;
+            case BACKGROUND -> background;
+        };
     }
 
     /** @return false nếu không còn yêu cầu này (đã xong hoặc chưa từng có) */
@@ -353,7 +375,7 @@ public final class AiGateway {
         }
         long count = latencyCount.get();
         return new Snapshot(submitted.get(), completed.get(), failed.get(), cancelled.get(), rejected.get(),
-                running.get(), interactive.getQueue().size(), background.getQueue().size(),
+                running.get(), interactive.getQueue().size(), learning.getQueue().size(), background.getQueue().size(),
                 count == 0 ? 0 : latencyTotal.get() / count, lastLatency.get(), circuits, retryAfter, errors);
     }
 
@@ -362,6 +384,7 @@ public final class AiGateway {
         shutdown = true;
         for (Entry entry : new ArrayList<>(entries.values())) cancel(entry.correlationId);
         interactive.shutdownNow();
+        learning.shutdownNow();
         background.shutdownNow();
     }
 }

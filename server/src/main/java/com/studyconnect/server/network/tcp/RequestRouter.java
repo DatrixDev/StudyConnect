@@ -108,6 +108,11 @@ public class RequestRouter {
     /** Database đã có V13 chưa; test dùng bộ nhớ thì luôn có. */
     private volatile java.util.function.BooleanSupplier aiSchemaReady =
             com.studyconnect.server.model.database.SchemaFeatures::nexoraAi;
+    /** Giai đoạn 5: học tập với Nexora AI (null khi chạy không có database). */
+    private volatile com.studyconnect.server.service.learning.LearningService learningService;
+    /** Database đã có V14 chưa; test dùng bộ nhớ thì luôn có. */
+    private volatile java.util.function.BooleanSupplier learningSchemaReady =
+            com.studyconnect.server.model.database.SchemaFeatures::aiLearning;
 
     /** Phần gọi ra ngoài của Nexora AI (n8n + database), tách ra để kiểm thử. */
     public interface AiBackend {
@@ -350,17 +355,29 @@ public class RequestRouter {
     /** Dựng Nexora AI với MySQL, n8n thật và kiểm tra sức khỏe dịch vụ định kỳ. */
     private void startNexora(ServerConfig config) {
         com.studyconnect.server.service.ai.AiSettings settings = com.studyconnect.server.service.ai.AiSettings.from(config);
+        com.studyconnect.server.service.learning.LearningSettings learning =
+                com.studyconnect.server.service.learning.LearningSettings.from(config);
+        // Một hàng đợi chung cho hội thoại và học tập: giới hạn yêu cầu đang chờ của mỗi người dùng tính gộp.
         com.studyconnect.server.service.ai.AiGateway gateway = new com.studyconnect.server.service.ai.AiGateway(settings,
-                new com.studyconnect.server.service.ai.HttpAiTransport(settings.authHeader(), settings.authValue()));
+                new com.studyconnect.server.service.ai.HttpAiTransport(settings.authHeader(), settings.authValue()),
+                System::currentTimeMillis, learning.threads(), learning.queueCapacity());
         com.studyconnect.server.service.ai.AiHealthMonitor health =
                 new com.studyconnect.server.service.ai.AiHealthMonitor(settings);
         com.studyconnect.server.service.ai.AiAccess access = com.studyconnect.server.service.ai.AiAccess.create(
                 new PostAttachmentDAO(), new com.studyconnect.server.model.dao.AiAttachmentDAO(), documentService);
         com.studyconnect.server.model.dao.AiJobDAO jobs = new com.studyconnect.server.model.dao.AiJobDAO();
-        useAiChatService(new com.studyconnect.server.service.ai.AiChatService(settings,
-                new com.studyconnect.server.model.dao.AiConversationDAO(), jobs, gateway, health, access, aiGrants,
-                java.time.Clock.systemDefaultZone()), access);
+        com.studyconnect.server.model.dao.AiConversationDAO conversations =
+                new com.studyconnect.server.model.dao.AiConversationDAO();
+        java.time.Clock clock = java.time.Clock.systemDefaultZone();
+        useAiChatService(new com.studyconnect.server.service.ai.AiChatService(settings, conversations, jobs, gateway,
+                health, access, aiGrants, clock), access);
         aiSchemaReady = com.studyconnect.server.model.database.SchemaFeatures::nexoraAi;
+        useLearningService(com.studyconnect.server.service.learning.LearningService.create(settings, learning,
+                new com.studyconnect.server.model.dao.LearningDAO(), jobs, gateway, access, conversations, aiGrants,
+                health, documentService == null ? null
+                        : com.studyconnect.server.service.learning.LearningService.documentSource(documentService),
+                clock));
+        learningSchemaReady = com.studyconnect.server.model.database.SchemaFeatures::aiLearning;
         if (documentService != null) {
             DocumentDAO documents = documentService.getDao();
             aiIndexingService = new com.studyconnect.server.service.ai.AiIndexingService(settings, gateway, jobs,
@@ -368,6 +385,23 @@ public class RequestRouter {
         }
         health.start();
         System.out.println("[NEXORA] " + settings);
+        System.out.println("[NEXORA] " + learning);
+    }
+
+    /** Bật học tập với Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+    public void useLearningService(com.studyconnect.server.service.learning.LearningService service) {
+        learningService = service;
+        learningSchemaReady = () -> true;
+        if (service != null) service.setEventSink(this::publishLearning);
+    }
+
+    public com.studyconnect.server.service.learning.LearningService getLearningService() {
+        return learningService;
+    }
+
+    private void publishLearning(long userId, com.studyconnect.common.dto.LearningEventDTO update) {
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.LEARNING_UPDATED, JsonUtils.toJson(update));
+        connectionManager.sendToUser(userId, event);
     }
 
     /** Bật hội thoại Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
@@ -654,6 +688,13 @@ public class RequestRouter {
                 case AI_STATUS, AI_CONVERSATION_LIST, AI_CONVERSATION_GET, AI_CONVERSATION_RENAME,
                      AI_CONVERSATION_DELETE, AI_CHAT_SEND, AI_CHAT_CANCEL, AI_CHAT_RETRY ->
                         handleNexora(request, sourceConnection);
+                case LEARNING_STATUS, LEARNING_CANCEL, LEARNING_STATS, LEARNING_PREFERENCES_GET,
+                     LEARNING_PREFERENCES_UPDATE, SUMMARY_CREATE, SUMMARY_LIST, SUMMARY_GET, SUMMARY_DELETE,
+                     QUIZ_GENERATE, QUIZ_LIST, QUIZ_GET, QUIZ_RENAME, QUIZ_DELETE, QUIZ_ATTEMPT_START,
+                     QUIZ_ATTEMPT_ANSWER, QUIZ_ATTEMPT_SUBMIT, QUIZ_ATTEMPT_GET, QUIZ_ATTEMPT_LIST, FLASHCARD_GENERATE,
+                     FLASHCARD_DECK_CREATE, FLASHCARD_DECK_LIST, FLASHCARD_DECK_GET, FLASHCARD_DECK_RENAME,
+                     FLASHCARD_DECK_DELETE, FLASHCARD_CARD_SAVE, FLASHCARD_CARD_DELETE, FLASHCARD_REVIEW,
+                     RECOMMENDATION_LIST -> handleLearning(request, sourceConnection);
                 case CONTENT_REPORT, MODERATION_REPORTS, MODERATION_REPORT_UPDATE, MODERATION_SET_CONTENT_STATUS,
                      MODERATION_WARN_USER, MODERATION_RESTRICT_USER, MODERATION_LIFT_RESTRICTION,
                      MODERATION_RESTRICTIONS, MODERATION_HISTORY -> handleModeration(request, sourceConnection);
@@ -1582,6 +1623,8 @@ public class RequestRouter {
             chat.gateway().shutdown();
             if (chat.health() != null) chat.health().stop();
         }
+        com.studyconnect.server.service.learning.LearningService learning = learningService;
+        if (learning != null) learning.gateway().shutdown();
         ModerationService moderation = moderationService;
         if (moderation != null) moderation.stopExpirySweeper();
     }
@@ -1837,6 +1880,10 @@ public class RequestRouter {
             // Chỉ bật khi đã có workflow v3 và V13: nếu không, Client giữ luồng AI_RAG_QUERY đang chạy.
             if (aiChatService != null && aiChatService.configured() && aiSchemaReady.getAsBoolean()) {
                 features.add(ProtocolInfo.FEATURE_AI_CONVERSATIONS);
+            }
+            // Học tập (xem, làm bài, ôn thẻ, gợi ý) chạy được cả khi chưa cấu hình workflow tạo nội dung.
+            if (learningService != null && learningSchemaReady.getAsBoolean()) {
+                features.add(ProtocolInfo.FEATURE_AI_LEARNING);
             }
         }
         hello.setFeatures(features);
@@ -2237,6 +2284,102 @@ public class RequestRouter {
     private static long requireId(Long value, String label) {
         if (value == null || value <= 0) throw new IllegalArgumentException("Mã " + label + " không hợp lệ");
         return value;
+    }
+
+    private Response<String> handleLearning(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        if (sourceConnection != null && sourceConnection.getProtocolVersion() < ProtocolInfo.VERSION_RBAC) {
+            throw new IllegalArgumentException("Client chưa hỗ trợ học tập với Nexora AI, hãy cập nhật ứng dụng");
+        }
+        com.studyconnect.server.service.learning.LearningService service = learningService;
+        if (service == null) throw new IllegalStateException("Server chưa bật học tập với Nexora AI");
+        if (!learningSchemaReady.getAsBoolean()) {
+            throw new IllegalStateException("Database chưa áp dụng migration V14 (học tập với Nexora AI)");
+        }
+        service.recover();
+        com.studyconnect.common.dto.LearningCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? new com.studyconnect.common.dto.LearningCommandDTO()
+                : JsonUtils.fromJson(request.getData(), com.studyconnect.common.dto.LearningCommandDTO.class);
+        if (command == null) command = new com.studyconnect.common.dto.LearningCommandDTO();
+        String requestId = request.getRequestId();
+        com.studyconnect.server.service.learning.QuizService quizzes = service.quizzes();
+        com.studyconnect.server.service.learning.FlashcardService flashcards = service.flashcards();
+        return switch (request.getAction()) {
+            case LEARNING_STATUS -> Response.success(requestId, "Trạng thái học tập",
+                    JsonUtils.toJson(service.status(userId)));
+            case LEARNING_CANCEL -> Response.success(requestId, "Đã gửi yêu cầu hủy",
+                    JsonUtils.toJson(service.generator().cancel(userId, command.getKind(),
+                            requireId(command.getId(), "yêu cầu"))));
+            case LEARNING_STATS -> Response.success(requestId, "Thống kê học tập",
+                    JsonUtils.toJson(service.stats(userId)));
+            case LEARNING_PREFERENCES_GET -> Response.success(requestId, "Tùy chọn gợi ý",
+                    JsonUtils.toJson(service.recommendations().preferences(userId)));
+            case LEARNING_PREFERENCES_UPDATE -> Response.success(requestId, "Đã lưu tùy chọn gợi ý",
+                    JsonUtils.toJson(service.recommendations().updatePreferences(userId, command)));
+            case SUMMARY_CREATE -> Response.success(requestId, "Nexora AI đã nhận yêu cầu tóm tắt",
+                    JsonUtils.toJson(service.generator().summarize(userId, command)));
+            case SUMMARY_LIST -> Response.success(requestId, "Danh sách bản tóm tắt",
+                    JsonUtils.toJson(service.summaries(userId, command)));
+            case SUMMARY_GET -> Response.success(requestId, "Nội dung bản tóm tắt",
+                    JsonUtils.toJson(service.summary(userId, requireId(command.getId(), "bản tóm tắt"))));
+            case SUMMARY_DELETE -> {
+                service.deleteSummary(userId, requireId(command.getId(), "bản tóm tắt"));
+                yield Response.success(requestId, "Đã xóa bản tóm tắt", null);
+            }
+            case QUIZ_GENERATE -> Response.success(requestId, "Nexora AI đã nhận yêu cầu tạo đề",
+                    JsonUtils.toJson(service.generator().generateQuiz(userId, command)));
+            case QUIZ_LIST -> Response.success(requestId, "Danh sách đề trắc nghiệm",
+                    JsonUtils.toJson(quizzes.list(userId, command)));
+            case QUIZ_GET -> Response.success(requestId, "Nội dung đề trắc nghiệm",
+                    JsonUtils.toJson(quizzes.get(userId, requireId(command.getId(), "đề trắc nghiệm"))));
+            case QUIZ_RENAME -> Response.success(requestId, "Đã đổi tên đề trắc nghiệm",
+                    JsonUtils.toJson(quizzes.rename(userId, requireId(command.getId(), "đề trắc nghiệm"),
+                            command.getTitle())));
+            case QUIZ_DELETE -> {
+                quizzes.delete(userId, requireId(command.getId(), "đề trắc nghiệm"));
+                yield Response.success(requestId, "Đã xóa đề trắc nghiệm", null);
+            }
+            case QUIZ_ATTEMPT_START -> Response.success(requestId, "Bắt đầu làm bài",
+                    JsonUtils.toJson(quizzes.start(userId, requireId(command.getId(), "đề trắc nghiệm"),
+                            command.getQuizMode())));
+            case QUIZ_ATTEMPT_ANSWER -> Response.success(requestId, "Đã lưu câu trả lời",
+                    JsonUtils.toJson(quizzes.answer(userId, requireId(command.getId(), "lần làm bài"),
+                            command.getQuestionId(), command.getSelectedIndex())));
+            case QUIZ_ATTEMPT_SUBMIT -> Response.success(requestId, "Đã nộp bài",
+                    JsonUtils.toJson(quizzes.submit(userId, requireId(command.getId(), "lần làm bài"))));
+            case QUIZ_ATTEMPT_GET -> Response.success(requestId, "Chi tiết lần làm bài",
+                    JsonUtils.toJson(quizzes.attempt(userId, requireId(command.getId(), "lần làm bài"))));
+            case QUIZ_ATTEMPT_LIST -> Response.success(requestId, "Lịch sử làm bài",
+                    JsonUtils.toJson(quizzes.attempts(userId, command)));
+            case FLASHCARD_GENERATE -> Response.success(requestId, "Nexora AI đã nhận yêu cầu tạo thẻ",
+                    JsonUtils.toJson(service.generator().generateFlashcards(userId, command)));
+            case FLASHCARD_DECK_CREATE -> Response.success(requestId, "Đã tạo bộ thẻ",
+                    JsonUtils.toJson(flashcards.create(userId, command)));
+            case FLASHCARD_DECK_LIST -> Response.success(requestId, "Danh sách bộ thẻ",
+                    JsonUtils.toJson(flashcards.list(userId, command)));
+            case FLASHCARD_DECK_GET -> Response.success(requestId, "Nội dung bộ thẻ",
+                    JsonUtils.toJson(flashcards.get(userId, requireId(command.getId(), "bộ thẻ"))));
+            case FLASHCARD_DECK_RENAME -> Response.success(requestId, "Đã đổi tên bộ thẻ",
+                    JsonUtils.toJson(flashcards.rename(userId, requireId(command.getId(), "bộ thẻ"),
+                            command.getTitle())));
+            case FLASHCARD_DECK_DELETE -> {
+                flashcards.delete(userId, requireId(command.getId(), "bộ thẻ"));
+                yield Response.success(requestId, "Đã xóa bộ thẻ", null);
+            }
+            case FLASHCARD_CARD_SAVE -> Response.success(requestId, "Đã lưu thẻ",
+                    JsonUtils.toJson(flashcards.save(userId, command)));
+            case FLASHCARD_CARD_DELETE -> {
+                flashcards.deleteCard(userId, requireId(command.getCardId(), "thẻ"));
+                yield Response.success(requestId, "Đã xóa thẻ", null);
+            }
+            case FLASHCARD_REVIEW -> Response.success(requestId, "Đã ghi kết quả ôn tập",
+                    JsonUtils.toJson(flashcards.review(userId, requireId(command.getCardId(), "thẻ"),
+                            command.getResult())));
+            case RECOMMENDATION_LIST -> Response.success(requestId, "Gợi ý tài liệu",
+                    JsonUtils.toJson(service.recommendations().list(userId)));
+            default -> throw new IllegalArgumentException("Action không hợp lệ");
+        };
     }
 
     private Response<String> handleModeration(Request<String> request, ClientHandler sourceConnection)

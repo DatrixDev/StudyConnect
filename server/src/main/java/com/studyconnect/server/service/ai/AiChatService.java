@@ -67,6 +67,8 @@ public final class AiChatService {
     private final AiRequestGrants grants;
     private final Clock clock;
     private final AtomicBoolean recovered = new AtomicBoolean();
+    /** Thời điểm dịch vụ được tạo (lúc Server khởi động): chỉ yêu cầu tạo trước đó mới là yêu cầu dang dở. */
+    private final long bootMillis;
     private volatile EventSink events = (userId, event) -> { };
 
     public AiChatService(AiSettings settings, AiConversationStore conversations, AiJobStore jobs, AiGateway gateway,
@@ -79,6 +81,7 @@ public final class AiChatService {
         this.access = access;
         this.grants = grants;
         this.clock = clock;
+        this.bootMillis = clock.millis();
     }
 
     public void setEventSink(EventSink sink) {
@@ -105,8 +108,8 @@ public final class AiChatService {
     public void recover() throws SQLException {
         if (!recovered.compareAndSet(false, true)) return;
         try {
-            int failedJobs = jobs.failInterrupted("Server khởi động lại khi yêu cầu đang xử lý");
-            int failedMessages = conversations.failPending(RESTART_MESSAGE);
+            int failedJobs = jobs.failInterrupted("Server khởi động lại khi yêu cầu đang xử lý", bootMillis);
+            int failedMessages = conversations.failPending(RESTART_MESSAGE, bootMillis);
             if (failedJobs > 0 || failedMessages > 0) {
                 System.out.println("[NEXORA] Đã đánh dấu " + failedJobs + " yêu cầu và " + failedMessages
                         + " câu trả lời dang dở là thất bại sau khi khởi động lại");

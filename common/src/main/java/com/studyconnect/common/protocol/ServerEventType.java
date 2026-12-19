@@ -31,7 +31,9 @@ public enum ServerEventType {
     /** Hàng chờ báo cáo thay đổi; gửi cho người có quyền REPORT_VIEW, data là số báo cáo đang mở. */
     MODERATION_QUEUE_CHANGED(ProtocolInfo.VERSION_RBAC),
     /** Yêu cầu Nexora AI của người nhận đổi trạng thái; data là {@code AiJobEventDTO}. */
-    AI_JOB_UPDATED(ProtocolInfo.VERSION_RBAC);
+    AI_JOB_UPDATED(ProtocolInfo.VERSION_RBAC),
+    /** Giai đoạn 5: bản tóm tắt / đề trắc nghiệm / bộ thẻ / gợi ý đã đổi trạng thái (LearningEventDTO). */
+    LEARNING_UPDATED(ProtocolInfo.VERSION_RBAC);
 
     private final int minProtocolVersion;
 

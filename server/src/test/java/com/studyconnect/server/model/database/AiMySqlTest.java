@@ -150,8 +150,8 @@ class AiMySqlTest {
         assertTrue(conversations.rename(conversation.id(), an, "Ôn thi"));
         assertFalse(conversations.delete(conversation.id(), binh));
 
-        assertTrue(conversations.failPending("Server khởi động lại") >= 1);
-        assertTrue(jobs.failInterrupted("Server khởi động lại") >= 1);
+        assertTrue(conversations.failPending("Server khởi động lại", System.currentTimeMillis() + 1_000) >= 1);
+        assertTrue(jobs.failInterrupted("Server khởi động lại", System.currentTimeMillis() + 1_000) >= 1);
         assertEquals("INTERRUPTED", jobs.find(retryJob).orElseThrow().errorCode());
 
         assertTrue(conversations.delete(conversation.id(), an));

@@ -33,6 +33,10 @@ Có thể tạo vai trò tùy chỉnh, ví dụ một vai trò chỉ xem audit. 
   - Các action `AI_STATUS`, `AI_CONVERSATION_*`, `AI_CHAT_SEND/CANCEL/RETRY` cần `AI_CHAT` và chỉ thao tác trên hội thoại của chính mình.
   - Trên GUI Server, **Lập chỉ mục lại tài liệu** và **Nạp tài liệu chưa có chỉ mục** cần `AI_MONITOR` và ghi `audit_logs`
     (`AI_DOCUMENT_REINDEX`, `AI_INDEX_BACKFILL`). Xem [NEXORA_AI_GUIDE.md](NEXORA_AI_GUIDE.md).
+  - Học tập với Nexora ([AI_LEARNING_GUIDE.md](AI_LEARNING_GUIDE.md)): tóm tắt cần `AI_CHAT`, tạo đề cần `AI_GENERATE_QUIZ`,
+    tạo thẻ bằng AI cần `AI_GENERATE_FLASHCARD`, gợi ý tài liệu cần `DOCUMENT_DOWNLOAD`. Xem, làm bài, ôn thẻ, tự tạo bộ thẻ và
+    thống kê chỉ cần đăng nhập và chỉ chạm tới dữ liệu của chính mình. Nguồn tài liệu được kiểm tra lại quyền xem ở Server
+    (tài liệu nhóm, tài liệu ẩn), kể cả với từng tài liệu được gợi ý.
 - Quyền được cache 30 giây cho mỗi người dùng. Khi vai trò thay đổi, cache được xóa ngay. Server gửi sự kiện `PERMISSIONS_CHANGED` tới Client giao thức v3, và Client cập nhật giao diện ngay, không cần đăng nhập lại.
 - Client chỉ dùng quyền để ẩn hoặc hiện nút. Server luôn kiểm tra lại mọi thao tác.
 - Lần bị từ chối qua TCP được ghi vào `security_events` (`PERMISSION_DENIED`, kèm action và IP). Lần bị từ chối trên GUI Server được ghi vào `audit_logs` (kết quả `DENIED`).

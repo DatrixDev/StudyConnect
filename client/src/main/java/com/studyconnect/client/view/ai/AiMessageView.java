@@ -305,8 +305,8 @@ public final class AiMessageView extends JPanel {
      * Hiển thị HTML do {@link SafeMarkdown} tạo. Không cho sửa, không xử lý liên kết, không tải tài nguyên:
      * nội dung chỉ chứa các thẻ định dạng do SafeMarkdown sinh ra.
      */
-    static final class HtmlView extends JEditorPane {
-        HtmlView(String bodyHtml) {
+    public static final class HtmlView extends JEditorPane {
+        public HtmlView(String bodyHtml) {
             HTMLEditorKit kit = new HTMLEditorKit();
             StyleSheet css = new StyleSheet();
             css.addRule("body { font-family: 'Segoe UI', sans-serif; font-size: 13pt; color: #123153; margin: 0; }");

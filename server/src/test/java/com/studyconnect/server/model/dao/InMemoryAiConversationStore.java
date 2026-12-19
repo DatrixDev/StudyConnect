@@ -135,10 +135,10 @@ public class InMemoryAiConversationStore implements AiConversationStore {
     }
 
     @Override
-    public synchronized int failPending(String reason) {
+    public synchronized int failPending(String reason, long createdBeforeMillis) {
         int count = 0;
         for (Message m : new ArrayList<>(messages.values())) {
-            if ("PENDING".equals(m.status())) {
+            if ("PENDING".equals(m.status()) && m.createdAt() < createdBeforeMillis) {
                 messages.put(m.id(), copy(m, "FAILED", m.content(), m.jobId(), null, null, null, reason, null,
                         clock.getAsLong()));
                 count++;

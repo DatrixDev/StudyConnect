@@ -105,6 +105,21 @@ public final class ActionPermissions {
             rules.put(action, perm(Permission.AI_CHAT));
         }
 
+        // Học tập với Nexora AI: tạo nội dung bằng AI cần quyền tương ứng; xem/làm bài/ôn thẻ/xóa chỉ cần đăng nhập,
+        // dịch vụ kiểm tra người dùng là chủ sở hữu. Gợi ý tài liệu cần quyền tải tài liệu của thư viện.
+        rules.put(ActionType.SUMMARY_CREATE, perm(Permission.AI_CHAT));
+        rules.put(ActionType.QUIZ_GENERATE, perm(Permission.AI_GENERATE_QUIZ));
+        rules.put(ActionType.FLASHCARD_GENERATE, perm(Permission.AI_GENERATE_FLASHCARD));
+        rules.put(ActionType.RECOMMENDATION_LIST, perm(Permission.DOCUMENT_DOWNLOAD));
+        put(rules, AUTHENTICATED, ActionType.LEARNING_STATUS, ActionType.LEARNING_CANCEL, ActionType.LEARNING_STATS,
+                ActionType.LEARNING_PREFERENCES_GET, ActionType.LEARNING_PREFERENCES_UPDATE, ActionType.SUMMARY_LIST,
+                ActionType.SUMMARY_GET, ActionType.SUMMARY_DELETE, ActionType.QUIZ_LIST, ActionType.QUIZ_GET,
+                ActionType.QUIZ_RENAME, ActionType.QUIZ_DELETE, ActionType.QUIZ_ATTEMPT_START,
+                ActionType.QUIZ_ATTEMPT_ANSWER, ActionType.QUIZ_ATTEMPT_SUBMIT, ActionType.QUIZ_ATTEMPT_GET,
+                ActionType.QUIZ_ATTEMPT_LIST, ActionType.FLASHCARD_DECK_CREATE, ActionType.FLASHCARD_DECK_LIST,
+                ActionType.FLASHCARD_DECK_GET, ActionType.FLASHCARD_DECK_RENAME, ActionType.FLASHCARD_DECK_DELETE,
+                ActionType.FLASHCARD_CARD_SAVE, ActionType.FLASHCARD_CARD_DELETE, ActionType.FLASHCARD_REVIEW);
+
         // Báo cáo vi phạm và Moderator Center. Hạn chế vô thời hạn cần thêm USER_LOCK (ModerationService).
         rules.put(ActionType.CONTENT_REPORT, perm(Permission.CONTENT_REPORT));
         rules.put(ActionType.MODERATION_REPORTS, perm(Permission.REPORT_VIEW));

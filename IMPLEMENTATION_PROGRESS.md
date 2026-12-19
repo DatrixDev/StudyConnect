@@ -1,6 +1,129 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền) và Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện) và Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3); chưa áp dụng V10–V13 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3) và Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập); chưa áp dụng V10–V14 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 5 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V14, IMPORT WORKFLOW VÀ NGHIỆM THU
+
+Nhánh `feature/phase5-ai-learning` tách từ commit Giai đoạn 4 (`2f05ed4`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n,
+Ollama, Qdrant hoặc database thật.** Hướng dẫn: `docs/AI_LEARNING_GUIDE.md`, `n8n/README.md` (mục "Workflow học tập v3").
+
+### Đã làm
+- **Migration V14** (`V14__ai_learning.sql`, cũng thêm vào `database.sql`): 10 bảng mới cho tóm tắt, đề/câu hỏi/bài làm/câu trả lời,
+  bộ thẻ/thẻ/lịch ôn/nhật ký ôn, tùy chọn gợi ý. Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V14;
+  `SchemaFeatures.aiLearning()` tự bật trong 60 giây.
+- **Server – `service/learning`:**
+  - `LearningGenerator`: hàng đợi riêng (làn LEARNING của `AiGateway`, không chặn câu hỏi chat). Kiểm tra quyền nguồn qua
+    `AiAccess` hoặc quyền sở hữu hội thoại, quota ngày dùng chung với chat, grant ngắn hạn đúng nguồn. Hủy được cả khi đang gọi
+    HTTP. Khi khởi động lại, đánh dấu yêu cầu dở là thất bại. Đẩy kết quả bằng `LEARNING_UPDATED`.
+  - `LearningContentValidator`: kiểm tra JSON model trả về trước khi lưu: lựa chọn, đáp án, câu trùng, độ dài, trang. Nếu còn dưới
+    một nửa số mục hợp lệ thì từ chối cả yêu cầu.
+  - `QuizService`: chế độ Kiểm tra không gửi đáp án/giải thích trước khi nộp; chế độ Luyện tập trả đáp án từng câu và khóa câu đã
+    trả lời. Server chấm điểm. Có làm tiếp, làm lại và lịch sử.
+  - `FlashcardService` + `SpacedRepetition`: tự tạo/sửa/xóa thẻ, lịch ôn kiểu SM-2 rút gọn tính ở Server, ghi từng lượt ôn.
+  - `RecommendationService`: phần thống kê bằng SQL đúng quyền xem của thư viện; phần nội dung tương tự qua Qdrant chạy nền, cache
+    30 phút. Lịch sử xem/tải **chỉ dùng khi người dùng bật**. Mọi kết quả được kiểm tra lại quyền xem, kèm lý do gợi ý.
+  - `LearningService`: danh sách/chi tiết/đổi tên/xóa, thống kê 7 ngày và chuỗi ngày học (SQL), trạng thái workflow.
+- **Sửa lỗi phát hiện khi làm V14:**
+  - So sánh mốc thời gian Java với cột MySQL tự ghi giờ dùng `DatabaseTime` (`NOW(3) - INTERVAL ? MICROSECOND`), không phụ thuộc
+    `serverTimezone`. Áp dụng cho `AiJobDAO`/`AiConversationDAO` của V13.
+  - Phục hồi lúc khởi động (`failInterrupted`/`failPending`) chỉ đánh dấu yêu cầu tạo **trước** lúc khởi động, không chạm vào
+    yêu cầu mới.
+  - `AiGateway`:
+    - tách làn INTERACTIVE/LEARNING/BACKGROUND, mỗi đích có bộ ngắt mạch riêng;
+    - `HttpAiTransport` trả 422 thành lỗi REJECTED kèm thông báo của workflow (không thử lại).
+- **Giao thức v3** (`FEATURE_AI_LEARNING`): `LEARNING_*`, `SUMMARY_*`, `QUIZ_*`, `FLASHCARD_*`, `RECOMMENDATION_LIST`; sự kiện
+  `LEARNING_UPDATED`. Quyền:
+  - tóm tắt: `AI_CHAT`;
+  - tạo đề: `AI_GENERATE_QUIZ`;
+  - tạo thẻ: `AI_GENERATE_FLASHCARD`;
+  - gợi ý: `DOCUMENT_DOWNLOAD`;
+  - phần còn lại: đăng nhập, chỉ chạm dữ liệu của chính mình.
+- **n8n v3 – 4 workflow mới** (sinh từ `n8n/code/learn` bằng `tools/build-workflows.mjs`, không chứa credential):
+  - **Tóm tắt**: đọc hết tài liệu theo trang (OCR khi cần), chia phần theo `STUDYCONNECT_NUM_CTX`, ghi chú từng phần, gộp theo nhóm,
+    rồi viết bản cuối. Trả về phạm vi thật (`pagesCovered/pagesTotal`, số phần, trang OCR, bị cắt). Dừng nếu dưới 80% số phần
+    thành công. Có 8 kiểu tóm tắt và 3 ngôn ngữ.
+  - **Trắc nghiệm / Thẻ ghi nhớ**: nguồn là tài liệu, tệp, chủ đề hoặc hội thoại. Chọn đoạn rải đều theo khoảng trang. Model được
+    gọi lần lượt từng phần với `format: json`, rồi chuẩn hóa đáp án, bỏ trùng, kiểm tra trang.
+  - **Gợi ý**: kiểm tra grant `openScope`, tạo embedding hồ sơ quan tâm, tìm trong Qdrant theo `source_type=document`, lấy điểm cao
+    nhất theo tài liệu, loại tài liệu đã xem.
+  - Chung: xác thực webhook, mã lỗi 400/422/503 nhất quán, correlation ID, giới hạn thời gian theo Server, `think` mặc định tắt
+    (`STUDYCONNECT_OLLAMA_THINK`).
+- **Client – trang Học tập** (menu "Học tập", chỉ hiện khi Server có tính năng):
+  - Tab **Tóm tắt**: hiện phạm vi đã đọc, cảnh báo khi bị cắt hoặc có trang OCR. Hiển thị Markdown/công thức an toàn. Có Sao chép,
+    tạo đề/thẻ từ bản tóm tắt.
+  - Tab **Trắc nghiệm**: làm bài, thanh tiến độ, bảng câu, phím tắt, Kiểm tra/Luyện tập, nộp bài, xem lại có lọc câu sai, làm tiếp,
+    làm lại, lịch sử.
+  - Tab **Thẻ ghi nhớ**:
+    - tạo bằng AI hoặc tự tạo; thêm/sửa/xóa thẻ;
+    - ôn thẻ đến hạn / tất cả / thẻ chưa nhớ;
+    - lật thẻ bằng Space; tự đánh giá bằng phím 1/2, chờ Server ghi rồi mới chuyển thẻ;
+    - chỉ số Tổng thẻ / Đến hạn / Mới / Đã thuộc.
+  - Tab **Gợi ý tài liệu**: chủ đề quan tâm, ô bật dùng lịch sử, lý do gợi ý, Xem trước, Học với Nexora.
+  - Tab **Thống kê**: 12 chỉ số và biểu đồ 7 ngày từ Server ("--" khi chưa có dữ liệu, không hiện số giả).
+  - Hộp thoại tạo nội dung: chọn nguồn từ thư viện/tệp/chủ đề/hội thoại, đặt tùy chọn, kiểm tra dữ liệu nhập trước khi gửi.
+  - Lối vào khác: nút **Học với Nexora** trong thư viện (cả tab Tài liệu của nhóm); mục **Tạo thẻ / Tạo đề từ cuộc trò chuyện**
+    trong menu lịch sử Nexora.
+  - `MainFrame` mở trang Nexora theo tên trang, không theo vị trí menu, nên không lệch khi thêm menu mới.
+- **GUI Server:** mục Dịch vụ ghi trạng thái 4 URL workflow học tập. Trang Quản lý Nexora AI có nhãn cho các loại việc học tập.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **123/123**. Mới: `LearningPanelsTest` 10, `LearningControllerTest` 7 (Server giả: tải trang, tạo tóm tắt, bị từ chối,
+    sự kiện xong việc, gợi ý ngữ nghĩa, đóng controller).
+  - Server **263 test, 254 đạt, 9 bỏ qua (opt-in như trước), 0 lỗi**. Mới:
+    - `LearningContentValidatorTest` 7, `SpacedRepetitionTest` 4, `LearningServiceTest` 15, `LearningSocketTest` 4;
+    - `LearningMySqlTest` 5 trên MySQL nháp.
+    - `AiMySqlTest` 3/3 (sửa theo chữ ký phục hồi mới), `AiChatServiceTest`, `ActionPermissionsTest`, `NexoraConversationSocketTest`,
+      `ServerMenuSmokeTest` vẫn đạt.
+- `node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs n8n/tests/learn.test.mjs`: **36/36**. Mới: `learn.test.mjs` 21, chạy
+  từng Code node bằng dữ liệu giả lập. Các tình huống:
+  - tài liệu dài 40 trang được đọc hết; tài liệu bị cắt;
+  - phần lỗi làm giảm phạm vi; dưới 80% thì 503; model sai tên;
+  - chọn đoạn theo khoảng trang; chuẩn hóa đáp án; bỏ trùng;
+  - xếp hạng gợi ý; ngân sách ký tự theo `num_ctx`.
+- `node n8n/tools/validate-workflows.mjs`: 8 workflow `ok` (bản v2 vẫn có cảnh báo tham chiếu credential id như trước).
+  `build-workflows.mjs --check`: không lệch mã nguồn.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): múi giờ phiên +07:00, trong khi URL JDBC ghi `serverTimezone=UTC`, để tái hiện lệch múi giờ.
+  Chạy V14 hai lần; `LearningMySqlTest` 5/5 (hạn ôn, phục hồi lúc khởi động), `AiMySqlTest` 3/3.
+- Ảnh kiểm tra bố cục (render offscreen, tỉ lệ 1:1): 5 tab Học tập và hộp thoại tạo đề/tóm tắt. Đã sửa dòng mô tả thừa dấu "•"
+  và chữ "Không có nguồn" ở bộ thẻ tự tạo.
+- **Chưa chạy, và lý do:**
+  - 4 workflow học tập trong n8n thật với Ollama/Qdrant: máy này không truy cập được máy AI.
+  - Chất lượng đề/thẻ/tóm tắt do Qwen 3.5 9B sinh ra, thời gian tóm tắt tài liệu dài thật trên GPU của máy AI: cần chạy trên máy AI.
+  - OCR thật trên tài liệu scan (Tesseract chưa cài trên máy này).
+  - Không chạy V14 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay trên nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V14 sau V10–V13 (`docs/DATABASE_MIGRATION.md`).
+2. n8n: import 4 workflow học tập, gán credential (Header Auth của webhook, Ollama/Qdrant nếu dùng credential), kích hoạt
+   (`n8n/README.md`). Không cần tắt workflow đang chạy.
+3. VPS: đặt `NEXORA_SUMMARY_URL`, `NEXORA_QUIZ_URL`, `NEXORA_FLASHCARD_URL`, `NEXORA_RECOMMEND_URL`. Nếu đổi `ai.summary.timeout.seconds`
+   hoặc `ai.learning.timeout.seconds`, chỉnh cả "Timeout Workflow" trong n8n.
+4. Máy AI: giữ `STUDYCONNECT_NUM_CTX` đúng `num_ctx` model chạy được (mặc định 8192). Để `STUDYCONNECT_OLLAMA_THINK=false` trừ khi
+   muốn model "suy nghĩ" (chậm hơn nhiều).
+5. Còn từ các giai đoạn trước: V10–V13, cấu hình máy AI/n8n theo GĐ4, đổi secret nội bộ AI, `ai.http.bind.host` = IP Tailscale.
+6. Nghiệm thu theo mục "Triển khai và nghiệm thu" trong `docs/AI_LEARNING_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`:
+  - thêm `LearningCommandDTO`, `LearningSourceDTO`, `LearningEventDTO`, `LearningStatusDTO`, `LearningStatsDTO`, `AiSummaryDTO`,
+    `QuizDTO`, `QuizQuestionDTO`, `QuizAttemptDTO`, `FlashcardDTO`, `FlashcardDeckDTO`, `RecommendationDTO`;
+  - sửa `ActionType`, `ProtocolInfo`, `ServerEventType`.
+- `server`:
+  - thêm `service/learning/*`, `LearningStore`, `LearningDAO`, `DatabaseTime`, `V14__ai_learning.sql`;
+  - sửa `RequestRouter`, `ActionPermissions`, `SchemaFeatures`, `SchemaStatus`, `ServerConfig`, `ServerController`, `AiMonitorPanel`,
+    `AiGateway`, `HttpAiTransport`, `AiHealthMonitor`, `AiChatService`, `AiJobStore/DAO`, `AiConversationStore/DAO`, `database.sql`;
+  - test: thêm `InMemoryLearningStore` và các test ở trên; sửa `InMemoryAiJobStore`, `InMemoryAiConversationStore`, `AiMySqlTest`.
+- `client`:
+  - thêm `LearningClientService`, `LearningController`, `view/learning/*` (`LearningPage`, `LearningUi`, `LearningGenerateDialog`,
+    `SummaryPanel`, `QuizPanel`, `QuizPlayer`, `FlashcardPanel`, `FlashcardStudy`, `RecommendationPanel`, `LearningStatsPanel`) và test;
+  - sửa `MainFrame`, `AuthController`, `DocumentLibraryPanel`, `AiAsianPanel`, `AiMessageView`.
+- `n8n`:
+  - thêm `code/learn/*`, `tests/learn.test.mjs`, 4 tệp `workflows/studyconnect-v3-{summarize-document,generate-quiz,generate-flashcard,recommend-document}.json`;
+  - sửa `code/shared/config.js`, `tools/build-workflows.mjs`, `README.md`; sinh lại 2 workflow v3 cũ vì `config.js` đổi.
+- Khác:
+  - `.github/workflows/ai-ci.yml` (chạy thêm `learn.test.mjs`);
+  - `docs/`: thêm `AI_LEARNING_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V14), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 4 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V13, CẤU HÌNH MÁY AI VÀ NGHIỆM THU
 

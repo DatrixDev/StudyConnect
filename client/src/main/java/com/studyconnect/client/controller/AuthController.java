@@ -20,6 +20,7 @@ import com.studyconnect.client.view.document.DocumentsPage;
 import com.studyconnect.client.view.document.LeaderboardPanel;
 import com.studyconnect.client.view.component.ReportDialog;
 import com.studyconnect.client.view.moderation.ModeratorCenterPanel;
+import com.studyconnect.client.view.learning.LearningPage;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
@@ -60,6 +61,7 @@ public class AuthController {
     private DocumentStatsController activeDocumentStatsController;
     private ModerationController activeModerationController;
     private NexoraController activeNexoraController;
+    private LearningController activeLearningController;
     private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
@@ -525,8 +527,8 @@ public class AuthController {
 
         // Server có lịch sử Nexora AI (giao thức v3, đã chạy V13): dùng lịch sử lưu ở Server;
         // Server cũ: giữ luồng hỏi đáp cũ ở trên.
-        NexoraController nexora = new NexoraController(mainFrame.getNexoraPanel(),
-                new NexoraClientService(tcpClient, fileTransferClient, CurrentUser.getToken()), tcpClient);
+        NexoraClientService nexoraService = new NexoraClientService(tcpClient, fileTransferClient, CurrentUser.getToken());
+        NexoraController nexora = new NexoraController(mainFrame.getNexoraPanel(), nexoraService, tcpClient);
         if (nexora.start()) {
             activeNexoraController = nexora;
             mainFrame.setNexoraPageListener(nexora::onPageShown);
@@ -534,6 +536,30 @@ public class AuthController {
             groupDocumentsPanel.setAskNexoraHandler(mainFrame::openNexoraWithLibraryDocument);
         } else {
             nexora.close();
+        }
+
+        // Học tập với Nexora (giao thức v3, database đã chạy V14): menu chỉ hiện khi Server bật tính năng.
+        LearningPage learningPage = new LearningPage();
+        LearningController learning = new LearningController(mainFrame, learningPage,
+                new LearningClientService(tcpClient, fileTransferClient, CurrentUser.getToken()), documentService,
+                activeNexoraController == null ? null : nexoraService, tcpClient);
+        if (learning.start()) {
+            activeLearningController = learning;
+            mainFrame.setLearningPage(learningPage);
+            mainFrame.setLearningPageListener(learning::onPageShown);
+            mainFrame.setLearningMenuVisible(true);
+            java.util.function.BiConsumer<DocumentDTO, String> learnFromDocument = (document, kind) ->
+                    mainFrame.openLearning(kind, new LearningSourceDTO(LearningCommandDTO.SOURCE_DOCUMENT,
+                            document.getId(), document.getTitle()));
+            documentsPanel.setLearnHandler(learnFromDocument);
+            groupDocumentsPanel.setLearnHandler(learnFromDocument);
+            if (activeNexoraController != null) {
+                mainFrame.getNexoraPanel().setLearningHandler((conversation, kind) -> mainFrame.openLearning(kind,
+                        new LearningSourceDTO(LearningCommandDTO.SOURCE_CONVERSATION, conversation.getId(),
+                                conversation.getTitle())));
+            }
+        } else {
+            learning.close();
         }
 
         mainFrame.setVisible(true);
@@ -588,6 +614,9 @@ public class AuthController {
         NexoraController nexora = activeNexoraController;
         activeNexoraController = null;
         if (nexora != null) nexora.close();
+        LearningController learning = activeLearningController;
+        activeLearningController = null;
+        if (learning != null) learning.close();
     }
 
     private void closeModerationController() {

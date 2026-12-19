@@ -269,12 +269,14 @@ public class AiConversationDAO implements AiConversationStore {
     }
 
     @Override
-    public int failPending(String reason) throws SQLException {
+    public int failPending(String reason, long createdBeforeMillis) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "UPDATE ai_messages SET status = 'FAILED', error_message = ?, completed_at = CURRENT_TIMESTAMP(3)"
-                             + " WHERE status = 'PENDING'")) {
+                             + " WHERE status = 'PENDING' AND created_at < "
+                             + com.studyconnect.server.model.database.DatabaseTime.MOMENT)) {
             statement.setString(1, reason);
+            statement.setLong(2, com.studyconnect.server.model.database.DatabaseTime.agoMicros(createdBeforeMillis));
             return statement.executeUpdate();
         }
     }

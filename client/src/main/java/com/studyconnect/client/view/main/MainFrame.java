@@ -84,6 +84,11 @@ public class MainFrame extends JFrame {
     private SidebarMenuButton moderationMenuButton;
     private Runnable moderationPageListener;
     private Runnable nexoraPageListener;
+    /** Trang Học tập (Giai đoạn 5): chỉ hiện khi Server có tính năng AI_LEARNING. */
+    private final JPanel learningHost = new JPanel(new BorderLayout());
+    private SidebarMenuButton learningMenuButton;
+    private Runnable learningPageListener;
+    private com.studyconnect.client.view.learning.LearningPage learningPage;
     private final JPanel restrictionBanner = new JPanel(new BorderLayout(10, 0));
     private final JLabel restrictionText = new JLabel();
     private final Timer restrictionTimer = new Timer(60_000, event -> refreshRestrictionBanner());
@@ -154,11 +159,8 @@ public class MainFrame extends JFrame {
     public void openNexoraWithLibraryDocument(com.studyconnect.common.dto.DocumentDTO document) {
         if (document == null || nexoraPanel == null) return;
         if (!nexoraPanel.openLibraryDocumentChat(document.getId(), document.getTitle())) return;
-        contentLayout.show(contentDeck, "ai-asian");
+        showCard("ai-asian");
         if (nexoraPageListener != null) nexoraPageListener.run();
-        for (int i = 0; i < menuButtons.size(); i++) {
-            menuButtons.get(i).setActive(i == 4);
-        }
     }
 
     public void openNexoraWithDocument(PostAttachmentDTO attachmentDTO) {
@@ -167,13 +169,8 @@ public class MainFrame extends JFrame {
         }
 
         nexoraPanel.openDocumentChat(attachmentDTO);
-        contentLayout.show(
-                contentDeck,"ai-asian"
-        );
+        showCard("ai-asian");
         if (nexoraPageListener != null) nexoraPageListener.run();
-        for(int i = 0 ;  i< menuButtons.size() ; i++) {
-            menuButtons.get(i).setActive(i == 4);
-        }
     }
 
     public MainFrame(FileTransferClient fileTransferClient) {
@@ -230,6 +227,8 @@ public class MainFrame extends JFrame {
         contentDeck.add(documentsHost, "documents");
         nexoraPanel = new AiAsianPanel();
         contentDeck.add(nexoraPanel, "ai-asian");
+        learningHost.setOpaque(false);
+        contentDeck.add(learningHost, "learning");
         moderationHost.setOpaque(false);
         contentDeck.add(moderationHost, "moderation");
         contentDeck.add(profilePanel, "profile");
@@ -263,6 +262,8 @@ public class MainFrame extends JFrame {
         addMenu(upper, "Nhóm học tập", MainTheme.IconType.GROUP, null, "groups", false);
         addMenu(upper, "Tài liệu", MainTheme.IconType.DOCUMENT, null, "documents", false);
         addMenu(upper,"AI ASIAN", MainTheme.IconType.CHAT,null,"ai-asian",false);
+        learningMenuButton = addMenu(upper, "Học tập", MainTheme.IconType.GRADUATION_CAP, null, "learning", false);
+        learningMenuButton.setVisible(false);
         addMenu(upper, "Hồ sơ", MainTheme.IconType.USER, null, "profile", false);
         moderationMenuButton = addMenu(upper, "Kiểm duyệt", MainTheme.IconType.FLAG, null, "moderation", false);
         moderationMenuButton.setVisible(false);
@@ -599,6 +600,9 @@ public class MainFrame extends JFrame {
             }
             if ("ai-asian".equals(card) && nexoraPageListener != null) {
                 nexoraPageListener.run();
+            }
+            if ("learning".equals(card) && learningPageListener != null) {
+                learningPageListener.run();
             }
         });
         menuButtons.add(button);
@@ -1359,6 +1363,45 @@ public class MainFrame extends JFrame {
             moderationHost.add(panel, BorderLayout.CENTER);
             moderationHost.revalidate();
             moderationHost.repaint();
+        });
+    }
+
+    public void setLearningPage(com.studyconnect.client.view.learning.LearningPage page) {
+        if (page == null) throw new IllegalArgumentException("Trang học tập không được null");
+        runOnEdt(() -> {
+            learningPage = page;
+            learningHost.removeAll();
+            learningHost.add(page, BorderLayout.CENTER);
+            learningHost.revalidate();
+            learningHost.repaint();
+        });
+    }
+
+    public void setLearningPageListener(Runnable listener) {
+        this.learningPageListener = listener;
+    }
+
+    /** Menu "Học tập" chỉ hiện khi Server hỗ trợ; Server tắt tính năng khi đang mở thì quay về Bảng tin. */
+    public void setLearningMenuVisible(boolean visible) {
+        runOnEdt(() -> {
+            if (learningMenuButton == null) return;
+            if (!visible && learningMenuButton.isActive()) showCard("feed");
+            learningMenuButton.setVisible(visible);
+            learningMenuButton.getParent().revalidate();
+        });
+    }
+
+    public boolean isLearningMenuVisible() {
+        return learningMenuButton != null && learningMenuButton.isVisible();
+    }
+
+    /** Mở trang Học tập và hộp thoại tạo nội dung với nguồn chọn sẵn (tài liệu thư viện, cuộc trò chuyện Nexora). */
+    public void openLearning(String kind, com.studyconnect.common.dto.LearningSourceDTO source) {
+        runOnEdt(() -> {
+            if (learningPage == null || !isLearningMenuVisible()) return;
+            showCard("learning");
+            if (learningPageListener != null) learningPageListener.run();
+            learningPage.openGenerator(kind, source);
         });
     }
 

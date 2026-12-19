@@ -22,6 +22,11 @@ public final class ProtocolInfo {
     public static final String FEATURE_DOCUMENT_STATS = "DOCUMENT_STATS";
     /** Giai đoạn 4: hội thoại Nexora AI lưu ở Server, kết quả đẩy qua AI_JOB_UPDATED, hủy/tạo lại câu trả lời. */
     public static final String FEATURE_AI_CONVERSATIONS = "AI_CONVERSATIONS";
+    /**
+     * Giai đoạn 5: trang Học tập (tóm tắt, trắc nghiệm chấm ở Server, thẻ ghi nhớ ôn ngắt quãng, gợi ý tài liệu).
+     * Bật khi database có V14; từng chức năng tạo bằng AI có dùng được hay không thì hỏi LEARNING_STATUS.
+     */
+    public static final String FEATURE_AI_LEARNING = "AI_LEARNING";
 
     private ProtocolInfo() {
     }

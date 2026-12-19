@@ -1555,12 +1555,25 @@ public class ServerController implements ServerEventListener {
                         ? stripQuery(settings.chatUrl()) : "Chưa cấu hình");
                 values.put("Workflow nạp tài liệu (NEXORA_INGEST_URL)", settings.ingestConfigured()
                         ? stripQuery(settings.ingestUrl()) : "Chưa cấu hình");
+                var learning = current.getRequestRouter().getLearningService();
+                if (learning != null) {
+                    var learningSettings = learning.generator().settings();
+                    values.put("Workflow tóm tắt (NEXORA_SUMMARY_URL)", learningSettings.summaryConfigured()
+                            ? stripQuery(learningSettings.summaryUrl()) : "Chưa cấu hình");
+                    values.put("Workflow trắc nghiệm (NEXORA_QUIZ_URL)", learningSettings.quizConfigured()
+                            ? stripQuery(learningSettings.quizUrl()) : "Chưa cấu hình");
+                    values.put("Workflow thẻ ghi nhớ (NEXORA_FLASHCARD_URL)", learningSettings.flashcardConfigured()
+                            ? stripQuery(learningSettings.flashcardUrl()) : "Chưa cấu hình");
+                    values.put("Workflow gợi ý tài liệu (NEXORA_RECOMMEND_URL)", learningSettings.recommendConfigured()
+                            ? stripQuery(learningSettings.recommendUrl()) : "Chưa cấu hình (chỉ gợi ý theo thống kê)");
+                }
                 var snapshot = chat.gateway().snapshot();
                 values.put("Yêu cầu đã nhận / hoàn tất / lỗi / hủy / từ chối",
                         snapshot.submitted() + " / " + snapshot.completed() + " / " + snapshot.failed() + " / "
                                 + snapshot.cancelled() + " / " + snapshot.rejected());
-                values.put("Đang xử lý / chờ (hỏi đáp) / chờ (nạp tài liệu)", snapshot.running() + " / "
-                        + snapshot.queuedInteractive() + " / " + snapshot.queuedBackground());
+                values.put("Đang xử lý / chờ (hỏi đáp) / chờ (học tập) / chờ (nền)", snapshot.running() + " / "
+                        + snapshot.queuedInteractive() + " / " + snapshot.queuedLearning() + " / "
+                        + snapshot.queuedBackground());
                 values.put("Thời gian xử lý trung bình / gần nhất", snapshot.completed() == 0 ? "Chưa có dữ liệu"
                         : snapshot.averageLatencyMs() + " ms / " + snapshot.lastLatencyMs() + " ms");
                 snapshot.circuits().forEach((target, state) -> {

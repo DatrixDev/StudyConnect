@@ -1,6 +1,6 @@
 # Migration database
 
-Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V13).
+Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V14).
 
 ## Trạng thái
 
@@ -12,10 +12,11 @@ Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Serv
 | **V11** | Báo cáo vi phạm chung, lịch sử kiểm duyệt, hạn chế quyền có thời hạn | **chưa áp dụng** (cần V10 trước) |
 | **V12** | Thống kê lượt tải/xem, quota tải lên, phát hiện tài liệu trùng | **chưa áp dụng** (chạy sau V11) |
 | **V13** | Nexora AI: hội thoại lưu ở Server, hàng đợi yêu cầu AI, thống kê sử dụng, trạng thái lập chỉ mục | **chưa áp dụng** (chạy sau V12) |
+| **V14** | Học tập với Nexora: tóm tắt, trắc nghiệm và bài làm, bộ thẻ ghi nhớ và lịch ôn, tùy chọn gợi ý | **chưa áp dụng** (chạy sau V13) |
 
 Từ V10 trở đi, mỗi migration ghi một dòng vào `schema_migrations`. Lúc khởi động, Server đọc phiên bản cao nhất và ghi vào Nhật ký hệ thống:
 
-- `Database ở migration V13.` nghĩa là database đã đủ cho mã hiện tại.
+- `Database ở migration V14.` nghĩa là database đã đủ cho mã hiện tại.
 - `Database đang ở migration V10, mã hiện tại cần V12. Chưa bật: V11: ...; V12: ...` nghĩa là Server vẫn chạy, chức năng của các migration còn thiếu chạy ở chế độ tương thích.
 - `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho V10, V11 và V12.
 
@@ -268,6 +269,71 @@ DELETE FROM schema_migrations WHERE version = 13;
 Hoàn tác sẽ mất toàn bộ lịch sử hội thoại Nexora, thống kê sử dụng AI và trạng thái lập chỉ mục (vector trong Qdrant
 không bị xóa; nạp lại bằng nút **Nạp tài liệu chưa có chỉ mục** sau khi áp dụng lại). Phải xóa `ai_jobs` trước
 `ai_messages`/`ai_conversations` vì khóa ngoại.
+
+## V14 — Học tập với Nexora
+
+Tệp: `V14__ai_learning.sql`. Chạy **sau V13**. Hướng dẫn sử dụng: `docs/AI_LEARNING_GUIDE.md`.
+
+**Tạo mới** (chỉ thêm bảng, không sửa bảng hay dữ liệu cũ; mọi khóa ngoại tới `users` đều `ON DELETE CASCADE`):
+
+| Bảng | Nội dung |
+|---|---|
+| `ai_summaries` | Bản tóm tắt: nguồn, kiểu tóm tắt, ngôn ngữ, trạng thái `PENDING/READY/FAILED/CANCELLED`, nội dung, phạm vi đã đọc (`pages_total`, `pages_covered`, `sections`, `ocr_pages`, `truncated`), model, lỗi, mã việc AI |
+| `quiz_sets` | Đề trắc nghiệm: nguồn hoặc chủ đề, độ khó, phạm vi, khoảng trang, số câu yêu cầu/nhận được, trạng thái |
+| `quiz_questions` | Câu hỏi, lựa chọn (JSON), đáp án, giải thích, trang nguồn. Xóa đề thì xóa theo. |
+| `quiz_attempts` | Lần làm bài `PRACTICE/EXAM`, `IN_PROGRESS/SUBMITTED`, điểm, thời điểm bắt đầu/nộp |
+| `quiz_attempt_answers` | Lựa chọn của từng câu trong một lần làm (khóa chính `attempt_id, question_id`) |
+| `flashcard_decks` | Bộ thẻ: loại thẻ, nguồn hoặc chủ đề, trạng thái (bộ tự tạo là `READY`) |
+| `flashcards` | Mặt trước/sau, chủ đề, độ khó, trang nguồn. Xóa bộ thẻ thì xóa theo. |
+| `flashcard_progress` | Lịch ôn của từng người với từng thẻ: chuỗi nhớ, khoảng cách, hạn ôn, số lần ôn/quên (khóa chính `card_id, user_id`) |
+| `flashcard_reviews` | Nhật ký mỗi lần ôn (nhớ/quên), dùng cho thống kê 7 ngày và chuỗi ngày học |
+| `learning_preferences` | Chủ đề quan tâm (≤ 300 ký tự) và lựa chọn **dùng lịch sử xem/tải** (mặc định 0 = không dùng) |
+
+**Thời điểm:** cột thời gian do MySQL ghi (`CURRENT_TIMESTAMP(3)`). Mốc so sánh từ Java (hạn ôn, "trước lúc khởi động") được
+đổi sang đồng hồ MySQL bằng `NOW(3) - INTERVAL ? MICROSECOND` (`DatabaseTime`). Thống kê theo ngày chia theo múi giờ Server
+Java. Vì vậy kết quả không phụ thuộc `serverTimezone` của JDBC hay múi giờ phiên MySQL. Bản này cũng sửa cách so sánh tương tự
+trong `AiJobDAO`/`AiConversationDAO` của V13: trước đây, khi URL JDBC và MySQL khác múi giờ, việc phục hồi yêu cầu dở lúc khởi
+động có thể bỏ sót yêu cầu.
+
+**Tương thích:**
+- Server bản cũ trên database đã có V14: không đọc các bảng mới.
+- Server mới trên database chưa có V14: không bật cờ `AI_LEARNING`, menu **Học tập** của Client ẩn, các chức năng khác không
+  đổi. Server tự phát hiện V14 trong vòng 60 giây.
+
+**Phiên bản MySQL:** ghi lịch ôn và tùy chọn dùng `INSERT ... AS incoming ON DUPLICATE KEY UPDATE`, cần MySQL 8.0.19 trở lên.
+
+### Áp dụng (chỉ khi chủ dự án xác nhận)
+
+1. Sao lưu kèm SHA-256, đặt tên `studyconnect-before-v14.sql`.
+2. Chạy thử trên database nháp hai lần (tệp chạy lại an toàn).
+3. Áp dụng:
+
+```bash
+docker exec -i <container> mysql -uroot -p studyconnect < V14__ai_learning.sql
+```
+
+Kiểm tra:
+
+```sql
+SELECT version, description FROM schema_migrations WHERE version = 14;            -- 1 dòng
+SELECT COUNT(*) FROM information_schema.tables
+ WHERE table_schema = DATABASE()
+   AND table_name IN ('ai_summaries','quiz_sets','quiz_questions','quiz_attempts','quiz_attempt_answers',
+                      'flashcard_decks','flashcards','flashcard_progress','flashcard_reviews','learning_preferences');  -- 10
+```
+
+Nhật ký hệ thống phải có `Database ở migration V14.`
+
+### Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu lại)
+
+```sql
+DROP TABLE IF EXISTS quiz_attempt_answers, quiz_attempts, quiz_questions, quiz_sets,
+                     flashcard_reviews, flashcard_progress, flashcards, flashcard_decks,
+                     ai_summaries, learning_preferences;
+DELETE FROM schema_migrations WHERE version = 14;
+```
+
+Hoàn tác sẽ mất mọi bản tóm tắt, đề, bài làm, bộ thẻ, lịch ôn và tùy chọn gợi ý. Lượt dùng AI trong `ai_usage` (V13) vẫn giữ.
 
 ## Kiểm thử trên MySQL thật
 

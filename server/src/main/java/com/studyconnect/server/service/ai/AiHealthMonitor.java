@@ -58,7 +58,7 @@ public final class AiHealthMonitor {
     /** Khả năng đo được; null nghĩa là chưa biết (dịch vụ chưa cấu hình hoặc không trả lời). */
     public record Capabilities(String model, Boolean modelInstalled, Boolean vision, Boolean ocr,
                                List<String> ocrLanguages, Boolean legacyOffice) {
-        static Capabilities unknown(String model) {
+        public static Capabilities unknown(String model) {
             return new Capabilities(model, null, null, null, List.of(), null);
         }
     }

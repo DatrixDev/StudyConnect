@@ -144,7 +144,7 @@ public final class HttpAiTransport implements AiTransport {
     }
 
     /** Thông báo lỗi nghiệp vụ do workflow trả về ({@code error.message}), giới hạn độ dài. */
-    static String workflowMessage(JsonObject json) {
+    public static String workflowMessage(JsonObject json) {
         if (json == null) return "";
         try {
             JsonElement error = json.get("error");

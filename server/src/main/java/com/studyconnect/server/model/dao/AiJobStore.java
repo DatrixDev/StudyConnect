@@ -10,6 +10,10 @@ public interface AiJobStore {
     String KIND_CHAT = "CHAT";
     String KIND_INDEX = "INDEX";
     String KIND_REMOVE_INDEX = "REMOVE_INDEX";
+    String KIND_SUMMARY = "SUMMARY";
+    String KIND_QUIZ = "QUIZ";
+    String KIND_FLASHCARD = "FLASHCARD";
+    String KIND_RECOMMEND = "RECOMMEND";
 
     String OUTCOME_SUCCEEDED = "SUCCEEDED";
     String OUTCOME_FAILED = "FAILED";
@@ -65,8 +69,11 @@ public interface AiJobStore {
     /** Yêu cầu còn chạy của một cuộc hội thoại (để hủy khi xóa cuộc hội thoại). */
     List<Job> activeForConversation(long conversationId) throws SQLException;
 
-    /** Sau khi Server khởi động lại: QUEUED/RUNNING thành FAILED (mã INTERRUPTED). */
-    int failInterrupted(String message) throws SQLException;
+    /**
+     * Sau khi Server khởi động lại: yêu cầu QUEUED/RUNNING tạo trước thời điểm khởi động thành FAILED (mã INTERRUPTED).
+     * Yêu cầu tạo sau thời điểm đó thuộc lần chạy hiện tại nên không bị đụng tới.
+     */
+    int failInterrupted(String message, long createdBeforeMillis) throws SQLException;
 
     /** Tổng số yêu cầu của người dùng trong ngày (mọi loại do người dùng gửi). */
     int usageOn(long userId, LocalDate day) throws SQLException;

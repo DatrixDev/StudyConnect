@@ -23,6 +23,13 @@ public final class SchemaFeatures {
             + " (SELECT COUNT(*) FROM ai_messages WHERE 1 = 0), (SELECT COUNT(*) FROM ai_jobs WHERE 1 = 0),"
             + " (SELECT COUNT(*) FROM ai_usage WHERE 1 = 0), (SELECT COUNT(*) FROM ai_document_index WHERE 1 = 0)";
 
+    private static final String AI_LEARNING = "SELECT (SELECT COUNT(*) FROM ai_summaries WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM quiz_sets WHERE 1 = 0), (SELECT COUNT(*) FROM quiz_questions WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM quiz_attempts WHERE 1 = 0), (SELECT COUNT(*) FROM quiz_attempt_answers WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM flashcard_decks WHERE 1 = 0), (SELECT COUNT(*) FROM flashcards WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM flashcard_progress WHERE 1 = 0), (SELECT COUNT(*) FROM flashcard_reviews WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM learning_preferences WHERE 1 = 0)";
+
     private static final Map<String, Boolean> present = new ConcurrentHashMap<>();
     private static final Map<String, Long> recheckAt = new ConcurrentHashMap<>();
 
@@ -47,6 +54,11 @@ public final class SchemaFeatures {
     /** V13: ai_conversations, ai_messages, ai_jobs, ai_usage, ai_document_index. */
     public static boolean nexoraAi() {
         return has(NEXORA_AI);
+    }
+
+    /** V14: tóm tắt, trắc nghiệm, thẻ ghi nhớ, tùy chọn gợi ý. */
+    public static boolean aiLearning() {
+        return has(AI_LEARNING);
     }
 
     public static boolean has(String probeSql) {
