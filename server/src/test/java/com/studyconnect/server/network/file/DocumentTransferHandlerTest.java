@@ -263,4 +263,52 @@ class DocumentTransferHandlerTest {
         assertEquals(1, files.size(), "Tệp đã được DB tham chiếu không bị xóa khi chỉ lỗi gửi phản hồi");
         assertEquals("nội dung đã lưu", Files.readString(files.get(0)));
     }
+
+    private static Path write(Path directory, String name, byte[] data) throws IOException {
+        Path file = directory.resolve(name);
+        Files.write(file, data);
+        return file;
+    }
+
+    private static String rejection(Path file, String extension) {
+        IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
+                () -> DocumentTransferHandler.verifyContent(file, extension, false));
+        return rejected.getMessage();
+    }
+
+    @Test
+    void uploadInspectionRejectsMacrosZipBombsAndFakeExtensions() throws Exception {
+        Path dir = Files.createDirectories(root.resolve("inspect"));
+        Path clean = write(dir, "sach.docx", officeZip("word/", Map.of("document.xml", "<w:document/>")));
+        DocumentTransferHandler.verifyContent(clean, "docx", false);
+
+        Path macro = write(dir, "macro.docx", officeZip("word/", Map.of("document.xml", "<w:document/>",
+                "vbaProject.bin", "Attribute VB_Name")));
+        assertTrue(rejection(macro, "docx").contains("macro"));
+        Path activeX = write(dir, "activex.xlsx", officeZip("xl/", Map.of("workbook.xml", "<workbook/>",
+                "activeX/activeX1.xml", "<ax/>")));
+        assertTrue(rejection(activeX, "xlsx").contains("ActiveX"));
+
+        Path bomb = write(dir, "bomb.docx", officeZip("word/", Map.of("document.xml", "a".repeat(4 * 1024 * 1024))));
+        assertTrue(rejection(bomb, "docx").contains("giải nén"));
+
+        Path traversal = write(dir, "traversal.pptx", officeZip("ppt/", Map.of("../../evil.xml", "<x/>")));
+        assertTrue(rejection(traversal, "pptx").contains("đường dẫn"));
+
+        byte[] ole = new byte[4096];
+        System.arraycopy(new byte[]{(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A,
+                (byte) 0xE1}, 0, ole, 0, 8);
+        Path legacy = write(dir, "cu.doc", ole.clone());
+        DocumentTransferHandler.verifyContent(legacy, "doc", false);
+        byte[] name = "_VBA_PROJECT".getBytes(StandardCharsets.UTF_16LE);
+        System.arraycopy(name, 0, ole, 3000, name.length);
+        assertTrue(rejection(write(dir, "macro.doc", ole), "doc").contains("macro"));
+
+        Path fakePng = write(dir, "anh.png", "MZ\u0090 không phải ảnh".getBytes(StandardCharsets.UTF_8));
+        assertTrue(rejection(fakePng, "png").contains(".png"));
+        byte[] webp = "RIFF\0\0\0\0WEBPVP8 ".getBytes(StandardCharsets.ISO_8859_1);
+        DocumentTransferHandler.verifyContent(write(dir, "anh.webp", webp), "webp", false);
+        assertThrows(IllegalArgumentException.class, () -> DocumentTransferHandler.verifyContent(
+                write(dir, "ghi-chu.txt", new byte[]{'a', 0, 'b'}), "txt", true));
+    }
 }

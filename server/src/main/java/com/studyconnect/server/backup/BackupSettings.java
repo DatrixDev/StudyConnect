@@ -63,6 +63,11 @@ public record BackupSettings(Path directory, boolean scheduleEnabled, LocalTime 
     }
 
     /** Cấu hình tối thiểu cho test: không lịch, không Qdrant/n8n, không khôi phục thử. */
+    /** Chỉ đọc một thư mục sao lưu, không lịch, không thành phần từ xa (công cụ dòng lệnh, test). */
+    public static BackupSettings offline(Path directory) {
+        return forTests(directory);
+    }
+
     public static BackupSettings forTests(Path directory) {
         return new BackupSettings(directory, false, LocalTime.of(2, 0), 30, 3, 0, null, "", "", "", "", "",
                 Duration.ofSeconds(30), "", "", "");

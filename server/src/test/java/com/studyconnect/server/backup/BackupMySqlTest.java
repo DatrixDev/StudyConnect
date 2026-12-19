@@ -275,6 +275,15 @@ class BackupMySqlTest {
         assertTrue(record.schemaVersion() != null && record.schemaVersion() >= 15);
         BackupService.CheckResult tested = service.testRestore(record.name());
         assertTrue(tested.ok(), tested.detail());
+
+        // Công cụ dòng lệnh khôi phục thử cùng bản đó vào database riêng (không cần database đang chạy).
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int exit = BackupTool.run(new String[]{"restore-test", temp.resolve("backups").resolve(record.name()).toString(),
+                        urlFor(TARGET), System.getProperty("studyconnect.test.mysql.rbac.user", "root")},
+                new java.io.PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8), System.err,
+                System.getProperty("studyconnect.test.mysql.rbac.password", ""));
+        assertEquals(0, exit, out.toString(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(0, tableCount(TARGET));
     }
 
     private static int tableCount(String database) throws SQLException {

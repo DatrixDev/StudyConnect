@@ -567,7 +567,8 @@ public final class BackupService {
                 updateVerification(name, BackupRecord.VERIFY_FAILED, checksum.detail());
                 return checksum;
             }
-            String production = currentDatabaseName();
+            // Công cụ dòng lệnh không có database đang chạy: so với tên database ghi trong bản sao lưu.
+            String production = database == null ? checksum.manifest().database().name() : currentDatabaseName();
             String target = databaseNameOf(settings.verifyDbUrl());
             requireScratchDatabase(target, production);
             listener.progress("Đang khôi phục thử vào database " + target + "...");

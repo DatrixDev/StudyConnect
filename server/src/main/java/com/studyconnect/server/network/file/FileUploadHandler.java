@@ -200,6 +200,9 @@ public class FileUploadHandler implements Runnable {
                         temporaryFile,
                         fileLength
                 );
+                // Không tin phần mở rộng/MIME do Client gửi: kiểm chữ ký và cấu trúc tệp thật (spec §32).
+                DocumentTransferHandler.verifyContent(temporaryFile, information.extension(),
+                        "txt".equals(information.extension()));
 
                 moveCompletedFile(
                         temporaryFile,
@@ -568,6 +571,7 @@ public class FileUploadHandler implements Runnable {
         boolean avatarSaved = false;
         try {
             receiveFile(input, temporaryFile, fileLength);
+            DocumentTransferHandler.verifyContent(temporaryFile, extension, false);
             moveCompletedFile(temporaryFile, destinationFile);
             UserDAO users = new UserDAO();
             if (!users.updateAvatar(userId, AVATAR_URL_PREFIX + storedName)) {
