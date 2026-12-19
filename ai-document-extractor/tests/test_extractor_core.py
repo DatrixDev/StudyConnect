@@ -70,6 +70,12 @@ class PdfTest(unittest.TestCase):
         self.assertEqual("NO_TEXT", raised.exception.code)
         self.assertIn("chưa cài OCR", str(raised.exception))
 
+    def test_mixed_pdf_without_ocr_warns_about_unread_scanned_pages(self):
+        data = self.make_pdf(["", "Trang co chu day du de khong can OCR nua"])
+        result = extractor_core.extract("tron.pdf", data, Limits(), FakeOcr(available=False))
+        self.assertTrue(result["truncated"])
+        self.assertTrue(any("chưa cài OCR" in warning for warning in result["warnings"]), result["warnings"])
+
     def test_page_and_ocr_limits(self):
         data = self.make_pdf(["", "", "", "Trang co chu day du de khong can OCR nua"])
         ocr = FakeOcr()

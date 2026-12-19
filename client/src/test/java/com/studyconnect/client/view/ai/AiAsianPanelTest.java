@@ -234,6 +234,79 @@ class AiAsianPanelTest {
     }
 
     @Test
+    void lateQueuedReplyDoesNotUndoAFinishedAnswer() throws Exception {
+        Recorder actions = new Recorder();
+        onEdt(() -> {
+            // Cuộc đang mở: sự kiện FAILED (n8n bị ngắt mạch) đến trước phản hồi QUEUED của cùng job.
+            AiAsianPanel panel = new AiAsianPanel();
+            panel.enableServerHistory(actions);
+            panel.showServerConversation(conversation(9, "Đệ quy",
+                    message(11, AiMessageDTO.ROLE_USER, "Câu 1", AiMessageDTO.COMPLETED),
+                    message(12, AiMessageDTO.ROLE_ASSISTANT, "Trả lời 1", AiMessageDTO.COMPLETED)));
+            AiMessageDTO failed = message(14, AiMessageDTO.ROLE_ASSISTANT, "", AiMessageDTO.FAILED);
+            failed.setConversationId(9);
+            AiJobEventDTO failedEvent = new AiJobEventDTO();
+            failedEvent.setJobId(81);
+            failedEvent.setStatus(AiJobEventDTO.FAILED);
+            failedEvent.setConversation(conversation(9, "Đệ quy"));
+            failedEvent.setMessage(failed);
+            panel.applyJobEvent(failedEvent);
+
+            AiMessageDTO pending = message(14, AiMessageDTO.ROLE_ASSISTANT, "", AiMessageDTO.PENDING);
+            pending.setConversationId(9);
+            pending.setJobId(81L);
+            AiJobEventDTO lateQueued = new AiJobEventDTO();
+            lateQueued.setJobId(81);
+            lateQueued.setStatus(AiJobEventDTO.QUEUED);
+            lateQueued.setConversation(conversation(9, "Đệ quy"));
+            lateQueued.setUserMessage(message(13, AiMessageDTO.ROLE_USER, "Câu 2", AiMessageDTO.COMPLETED));
+            lateQueued.setMessage(pending);
+            panel.questionAccepted(lateQueued);
+            assertTrue(panel.chatPanel().isSendEnabled(), "Phản hồi chờ đến muộn không khóa lại nút gửi");
+            assertEquals(4, panel.chatPanel().messageViews().size(), "Câu hỏi vẫn được thêm");
+            assertFalse(labels(panel.chatPanel().messageViews().get(3)).contains("Đang chờ đến lượt xử lý…"));
+            assertFalse(actions.calls.contains("open:9"), "Đã có bản cuối thì không tải lại");
+
+            // Job mới của cùng tin (Thử lại) vẫn hiện trạng thái chờ bình thường.
+            AiJobEventDTO retried = new AiJobEventDTO();
+            retried.setJobId(82);
+            retried.setStatus(AiJobEventDTO.QUEUED);
+            retried.setConversation(conversation(9, "Đệ quy"));
+            AiMessageDTO again = message(14, AiMessageDTO.ROLE_ASSISTANT, "", AiMessageDTO.PENDING);
+            again.setConversationId(9);
+            again.setJobId(82L);
+            retried.setMessage(again);
+            panel.applyJobEvent(retried);
+            assertFalse(panel.chatPanel().isSendEnabled());
+
+            // Cuộc mới: sự kiện kết thúc đến khi Client chưa mở cuộc, nên chưa có bản cuối -> tải lại từ Server.
+            Recorder fresh = new Recorder();
+            AiAsianPanel other = new AiAsianPanel();
+            other.enableServerHistory(fresh);
+            AiMessageDTO done = message(22, AiMessageDTO.ROLE_ASSISTANT, "Xong", AiMessageDTO.COMPLETED);
+            done.setConversationId(20);
+            AiJobEventDTO doneEvent = new AiJobEventDTO();
+            doneEvent.setJobId(90);
+            doneEvent.setStatus(AiJobEventDTO.COMPLETED);
+            doneEvent.setConversation(conversation(20, "Mới"));
+            doneEvent.setMessage(done);
+            other.applyJobEvent(doneEvent);
+            AiMessageDTO waiting = message(22, AiMessageDTO.ROLE_ASSISTANT, "", AiMessageDTO.PENDING);
+            waiting.setConversationId(20);
+            waiting.setJobId(90L);
+            AiJobEventDTO late = new AiJobEventDTO();
+            late.setJobId(90);
+            late.setStatus(AiJobEventDTO.QUEUED);
+            late.setConversation(conversation(20, "Mới"));
+            late.setUserMessage(message(21, AiMessageDTO.ROLE_USER, "Hỏi", AiMessageDTO.COMPLETED));
+            late.setMessage(waiting);
+            other.questionAccepted(late);
+            assertTrue(other.chatPanel().isSendEnabled());
+            assertEquals("open:20", fresh.calls.get(fresh.calls.size() - 1), "Tải lại cuộc để lấy câu trả lời cuối");
+        });
+    }
+
+    @Test
     void failuresStatusAndRemoval() throws Exception {
         Recorder actions = new Recorder();
         onEdt(() -> {

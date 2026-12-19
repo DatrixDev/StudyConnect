@@ -8,7 +8,7 @@ Nexora là trợ lý học tập duy nhất của StudyConnect: trò chuyện th
 ```
 Client (Swing) ──TCP v3──► Java Server (VPS)
                               │ AiChatService / AiIndexingService
-                              │   └─ AiGateway: hàng đợi 2 làn, thử lại có giới hạn, ngắt mạch, hủy
+                              │   └─ AiGateway: hàng đợi 3 làn, thử lại có giới hạn, ngắt mạch, hủy
                               │ ai_conversations, ai_messages, ai_jobs, ai_usage, ai_document_index (V13)
                               │
                               ├──HTTP──► n8n (máy AI, qua Tailscale)
@@ -93,7 +93,10 @@ Hai thao tác này cần quyền `AI_MONITOR`, chạy trong phiên quản trị 
 
 `AiGateway` xử lý mọi lời gọi n8n:
 
-- 2 làn: **INTERACTIVE** (câu hỏi) ưu tiên hơn **BACKGROUND** (lập chỉ mục), tổng số luồng = `ai.max.concurrent.requests`.
+- 3 làn tách biệt để việc dài không chiếm chỗ người đang hỏi: **INTERACTIVE** (câu hỏi, AI phân tích báo cáo vi phạm;
+  `ai.max.concurrent.requests` luồng),
+  **LEARNING** (tóm tắt, trắc nghiệm, thẻ ghi nhớ, báo cáo phân tích bảo mật; `ai.learning.max.concurrent` luồng, hàng đợi
+  `ai.learning.queue.capacity`) và **BACKGROUND** (lập chỉ mục, gợi ý; một luồng).
 - Hàng đợi tối đa `ai.queue.capacity`; mỗi người tối đa `ai.max.pending.per.user` câu đang chờ; vượt thì báo bận ngay.
 - Chỉ thử lại lỗi tạm thời (mất kết nối, timeout, HTTP 429/502/503/504), tối đa `ai.retry.max` lần, có giãn cách.
   Lỗi nghiệp vụ (`422`, ví dụ máy AI chưa cài OCR, model chưa có) báo thẳng cho người dùng, không thử lại.
@@ -162,7 +165,7 @@ Model: workflow và Server **không tải model**. Kiểm tra model đang có b�
 2. Máy AI: build/chạy extractor mới (`ai-document-extractor/README.md`), cài Tesseract `vie`/`eng`/`jpn` (image Docker đã có sẵn).
 3. n8n: import 2 workflow v3, gán credential, kích hoạt (`n8n/README.md`).
 4. VPS: đặt các biến `NEXORA_*` ở bảng trên trong `server.env`, khởi động lại Server.
-5. Server GUI → Nexora AI → Dịch vụ: cả 4 dịch vụ phải "Phản hồi"; → Hàng đợi & chỉ mục: **Nạp tài liệu chưa có chỉ mục**.
+5. Server GUI → Nexora AI → Dịch vụ: cả 4 dịch vụ phải "Hoạt động"; → Hàng đợi & chỉ mục: **Nạp tài liệu chưa có chỉ mục**.
 6. Thử bằng Client: hỏi chung, hỏi về một tài liệu thư viện, gửi PDF quét, gửi ảnh, gửi tệp `.java`; thử Dừng/Thử lại/Đổi tên/Xóa.
 
 Hoàn tác: xóa `NEXORA_CHAT_URL`/`NEXORA_INGEST_URL` rồi khởi động lại Server — Client quay về luồng v2; dữ liệu V13 giữ nguyên.

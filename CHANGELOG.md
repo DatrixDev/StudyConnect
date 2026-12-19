@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-12-20 — Đợt nâng cấp toàn diện GĐ1–GĐ9 (chưa push, chưa triển khai)
+
+Mỗi giai đoạn là commit cục bộ trên nhánh riêng; chi tiết và kết quả test ở `IMPLEMENTATION_PROGRESS.md`. Migration
+V10–V15 chỉ chạy trên MySQL thử nghiệm cục bộ, **chưa áp dụng lên database thật**.
+
+- **GĐ1 — RBAC, audit, bảo mật đăng nhập**:
+  - 4 vai trò hệ thống, quyền chi tiết kiểm ở Server; SUPER_ADMIN đầu tiên chỉ tạo từ GUI Server.
+  - Nhật ký kiểm toán không sửa/xóa được; khóa đăng nhập theo tài khoản/IP.
+  - Sửa luồng AI ưu tiên cao (V10).
+- **GĐ2 — Kiểm duyệt**: báo cáo vi phạm, Moderator Center ở Client (hiện theo quyền), xử lý/ẩn/xóa mềm, hạn chế quyền
+  có thời hạn (V11).
+- **GĐ3 — Tài liệu**: đếm lượt tải/xem chống gian lận, quota, chống trùng SHA-256, bảng xếp hạng tuần/tháng/toàn thời
+  gian, thống kê ở Client và GUI Server (V12).
+- **GĐ4 — Nexora AI**:
+  - Hội thoại lưu ở Server, hàng đợi AI có ngắt mạch, RAG lọc theo quyền.
+  - Extractor + OCR theo trang, workflow n8n v3 (V13).
+- **GĐ5 — Học tập với AI**: tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập (V14).
+- **GĐ6 — AI hỗ trợ quản trị**:
+  - Nexora gợi ý kiểm duyệt (người quyết định), phân tích bảo mật theo luật + báo cáo AI, dashboard AI.
+  - Đủ 8 workflow n8n (V15).
+- **GĐ7 — Sao lưu và bảo mật**:
+  - Sao lưu/khôi phục có kiểm chứng, chế độ bảo trì.
+  - TLS tùy chọn cho TCP/File, mã hóa media UDP (giao thức v4), giới hạn kết nối theo IP, kiểm nội dung tệp.
+  - Trung tâm bảo mật, compose AI stack, `docs/SECURITY_AUDIT.md`.
+- **GĐ8 — Giao diện**:
+  - Design token chung Client/Server, chế độ Sáng/Tối đổi ngay.
+  - Trạng thái tải/trống/lỗi thống nhất; bảng quản trị có phân trang, menu chuột phải, "Thử lại".
+  - Mục Nexora AI gộp Trò chuyện + Học tập.
+  - Test chụp màn hình ở 2 kích thước × 2 tỉ lệ phóng.
+- **GĐ9 — Hồi quy và bàn giao**:
+  - Hồi quy toàn bộ trên MySQL thử nghiệm: lần đầu chạy được cả 9 test E2E và test chỉ đọc DB (trước đây luôn bỏ qua).
+  - Thêm test chứng minh database chặn sửa/xóa nhật ký kiểm toán.
+  - Sửa lỗi phát hiện khi đối chiếu tài liệu với mã:
+    - Health check triển khai thử lại qua TLS khi `server.tls.mode=required` (trước đây mọi lần deploy sẽ rollback).
+    - Server không gửi tài liệu định dạng extractor không đọc (GIF) sang máy AI.
+    - Extractor cảnh báo khi trang quét trong PDF bị bỏ qua vì máy chưa cài OCR.
+    - `.gitignore` chặn thư mục sao lưu và keystore TLS.
+    - Client Nexora không còn kẹt "đang chờ" khi phản hồi đến sau sự kiện kết thúc của cùng job (n8n bị ngắt mạch).
+  - Tài liệu theo §46: `docs/ARCHITECTURE.md`, `DEPLOYMENT_GUIDE.md`, `SECURITY_GUIDE.md`, `N8N_WORKFLOWS.md`,
+    `OCR_GUIDE.md`, `TESTING_GUIDE.md`, README mới, phần bàn giao trong `HANDOVER.md`.
+
 ## 2026-12-14 — Bố cục tiêu đề Tin nhắn
 
 - Đưa tiêu đề lên một hàng riêng; Tạo nhóm và Lịch sử cuộc gọi nằm hàng dưới, chia đều chiều rộng. Giữ nguyên xử lý nút và nghiệp vụ.

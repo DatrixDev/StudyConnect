@@ -1,4 +1,73 @@
-# HANDOVER — StudyConnect (máy chính, cập nhật 14/12/2026)
+# HANDOVER — StudyConnect (máy chính, cập nhật 20/12/2026)
+
+## Đợt nâng cấp toàn diện GĐ0–GĐ9 (19–20/12/2026) — chỉ ở máy này, chưa push
+
+### Trạng thái Git
+
+- Mỗi giai đoạn là một nhánh, nhánh sau tách từ đỉnh nhánh trước. Các nhánh nối tiếp nhau trên `main` (`83866b8`, trùng
+  `origin/main` lúc bắt đầu):
+
+  | Giai đoạn | Nhánh | Commit |
+  |---|---|---|
+  | GĐ1 | `feature/phase1-rbac-security` | `818638c` |
+  | GĐ2 | `feature/phase2-moderation` | `f06abea` |
+  | GĐ3 | `feature/phase3-documents` | `5dcc9ba` |
+  | GĐ4 | `feature/phase4-ai` | `2f05ed4` |
+  | GĐ5 | `feature/phase5-ai-learning` | `0ecd6fc` |
+  | GĐ6 | `feature/phase6-ai-moderation` | `b638f88` |
+  | GĐ7 | `feature/phase7-backup-security` | `7e60198` … `92b6331` |
+  | GĐ8 | `feature/phase8-ui-theme` | `3ea88ac` |
+  | GĐ9 | `feature/phase9-regression-docs` | các commit hồi quy và tài liệu |
+
+- Nhánh `feature/phase9-regression-docs` chứa toàn bộ GĐ1–GĐ9.
+- **Chưa push, chưa merge vào `main`.** Push lên `main` sẽ kích hoạt CI tự triển khai Server lên VPS, nên chủ dự án tự
+  quyết định thời điểm.
+
+### Việc chủ dự án cần làm, theo thứ tự
+
+1. **Bảo mật VPS trước tiên:** kiểm tra MySQL cổng 3308 có mở ra Internet không, xem `docs/SECURITY_AUDIT.md` mục 1.
+2. Sao lưu database và `server-data` trên VPS.
+3. Áp dụng migration **V10 → V15** theo `docs/DATABASE_MIGRATION.md`. Mỗi bước có lệnh kiểm tra và cách hoàn tác.
+4. Merge nhánh GĐ9 vào `main` khi sẵn sàng (CI sẽ triển khai Server). Phát hành Client mới (giao thức v4) cho người
+   dùng.
+5. Đăng nhập GUI Server, tạo SUPER_ADMIN đầu tiên (chỉ làm được trên GUI Server), kiểm tra vai trò theo
+   `docs/RBAC_GUIDE.md`.
+6. Máy AI:
+   - Xuất (backup) các workflow đang chạy.
+   - Import workflow v3 01–08 theo `docs/N8N_WORKFLOWS.md`, gán credential bằng tay, đặt biến `NEXORA_*`.
+   - Đổi secret AI nội bộ, đặt `ai.http.bind.host` = IP Tailscale của Server.
+   - Build extractor (`docs/OCR_GUIDE.md`).
+   - Không chạy container Ollama nào (kể cả `studyconnect-ollama` nếu máy AI có sẵn) khi Ollama Windows đang dùng cổng
+     11434. Compose `deploy/ai-stack` cố ý không có service Ollama.
+7. Sao lưu và TLS:
+   - Cấu hình DB khôi phục thử và thư mục chép ngoài máy chủ, chạy "Sao lưu ngay" rồi "Khôi phục thử"
+     (`docs/BACKUP_RESTORE.md`).
+   - Tạo keystore TLS, bật `optional`; khi mọi Client đã cập nhật thì chuyển sang `required` (`docs/SECURITY_GUIDE.md`).
+     Health check của CI đã tự thử lại qua TLS (GĐ9), nhưng chưa thử trên VPS: lần deploy đầu sau khi bật `required` cần
+     theo dõi.
+8. Nghiệm thu tay theo `docs/TESTING_GUIDE.md` mục 7: nhiều máy, micro/camera, Nexora với máy AI thật, giao diện ở
+   125%/150%.
+
+### Kiểm thử
+
+Kiểm thử lần cuối (GĐ9, máy phát triển, MySQL thử nghiệm cổng 3399, không phải DB thật):
+- Java: mọi test đều chạy và đạt, kể cả các test E2E và test chỉ đọc database trước đây luôn bị bỏ qua.
+- Node (n8n), Python (extractor) và test script triển khai: đều đạt.
+
+Số liệu và phần chưa kiểm được (máy AI thật, OCR thật, nhiều máy, DB thật) ở `docs/TESTING_GUIDE.md` mục 6 và
+`IMPLEMENTATION_PROGRESS.md`.
+
+Cần chủ dự án quyết định (chi tiết ở phần GĐ9 của `IMPLEMENTATION_PROGRESS.md`):
+- Bốn quyền chưa có hiệu lực: `DASHBOARD_VIEW`, `NETWORK_MONITOR`, `SYSTEM_CONFIG`, `GROUP_MANAGE` (`docs/RBAC_GUIDE.md`).
+- Model chat: `qwen2.5:3b` (mặc định workflow) hay Qwen 3.5 9B đang cài trên máy AI (`NEXORA_CHAT_MODEL`).
+- Timeout của workflow 01/02 dài hơn timeout của Server (`docs/N8N_WORKFLOWS.md`).
+
+### Tài liệu của đợt nâng cấp
+
+`docs/ARCHITECTURE.md`, `DEPLOYMENT_GUIDE.md`, `SECURITY_GUIDE.md`, `SECURITY_AUDIT.md`, `BACKUP_RESTORE.md`,
+`DATABASE_MIGRATION.md`, `RBAC_GUIDE.md`, `MODERATION_GUIDE.md`, `NEXORA_AI_GUIDE.md`, `AI_LEARNING_GUIDE.md`,
+`AI_ADMIN_GUIDE.md`, `N8N_WORKFLOWS.md`, `OCR_GUIDE.md`, `DOCUMENT_STATS_GUIDE.md`, `UI_GUIDE.md`, `TESTING_GUIDE.md`,
+`UPGRADE_PLAN.md`.
 
 ## Bản tích hợp trên máy chính ngày 14/12/2026
 

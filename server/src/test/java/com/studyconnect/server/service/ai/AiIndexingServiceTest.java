@@ -123,6 +123,34 @@ class AiIndexingServiceTest {
     }
 
     @Test
+    void formatsTheExtractorCannotReadAreNeverSent() throws Exception {
+        AiIndexingService service = service("http://n8n.test/ingest");
+        DocumentDTO gif = document(11, DocumentDTO.ACTIVE);
+        gif.setOriginalName("so-do.gif");
+        gif.setMimeType("image/gif");
+        document(12, DocumentDTO.ACTIVE);
+        transport.then(body -> {
+            JsonObject json = new JsonObject();
+            json.addProperty("success", true);
+            json.addProperty("chunks", 1);
+            return json;
+        });
+
+        service.documentChanged(11);
+        Thread.sleep(100);
+        assertTrue(transport.bodies().isEmpty(), "Tệp GIF không được gửi tới máy AI");
+        assertTrue(jobs.indexState("document", 11).isEmpty(), "Không ghi trạng thái lỗi giả");
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> service.reindex(11));
+        assertTrue(refused.getMessage().contains("so-do.gif"), refused.getMessage());
+
+        jobs.setActiveDocuments(List.of(11L, 12L));
+        assertEquals(1, service.backfill(), "Nạp bù bỏ qua tệp không đọc được");
+        awaitIndex(12, AiJobStore.INDEX_INDEXED);
+        assertEquals(1, transport.bodies().size());
+        assertEquals(12, transport.bodies().get(0).get("documentId").getAsLong());
+    }
+
+    @Test
     void doesNothingWhenIngestionIsNotConfigured() throws Exception {
         AiIndexingService service = service("");
         document(10, DocumentDTO.ACTIVE);

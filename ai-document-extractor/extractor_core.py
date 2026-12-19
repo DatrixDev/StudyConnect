@@ -211,6 +211,7 @@ def _pdf(data, result, limits, ocr):
             result.warnings.append("Chỉ đọc %d/%d trang đầu" % (limits.max_pages, document.page_count))
         deadline = time.monotonic() + limits.ocr_seconds_budget
         ocr_skipped = 0
+        ocr_missing = 0
         for index in range(min(document.page_count, limits.max_pages)):
             page = document.load_page(index)
             text = page.get_text("text") or ""
@@ -223,12 +224,18 @@ def _pdf(data, result, limits, ocr):
                         text, used_ocr = recognized, True
                 elif ocr.available:
                     ocr_skipped += 1
+                else:
+                    ocr_missing += 1
             capped = _cap(result, text, limits)
             if capped is None:
                 break
             result.add_page(index + 1, capped, ocr=used_ocr)
         if ocr_skipped:
             result.warnings.append("%d trang quét chưa được OCR do vượt giới hạn" % ocr_skipped)
+            result.truncated = True
+        if ocr_missing and result.pages:
+            # PDF lẫn trang chữ và trang quét: báo rõ thay vì trả trang gần như rỗng mà không nói gì.
+            result.warnings.append("%d trang quét không đọc được vì máy chưa cài OCR" % ocr_missing)
             result.truncated = True
         if result.ocr_pages:
             result.analysis = "OCR"

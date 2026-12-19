@@ -6,6 +6,7 @@ import struct
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 from unittest.mock import patch, call
 import zipfile
 
@@ -154,6 +155,33 @@ class DeploymentTests(unittest.TestCase):
             runtime.ping()
         expected = runtime.utf("deploy-health") + runtime.utf("PING") + b"\0" + runtime.utf("") + struct.pack(">q", 1000)
         self.assertEqual(expected, peer.sent)
+
+    def test_ping_retries_over_tls_when_the_server_requires_it(self):
+        fields = ["RESPONSE", "deploy-health", "SUCCESS", "OK", "PONG"]
+        plain = self.ping_socket(b"")
+        raw = self.ping_socket(b"")
+        tls = self.ping_socket(b"".join(runtime.utf(f) for f in fields) + struct.pack(">q", 1000))
+        context = unittest.mock.Mock()
+        context.wrap_socket.return_value = tls
+        with patch.object(runtime.socket, "create_connection", side_effect=[plain, raw]), \
+                patch.object(runtime, "tls_context", return_value=context):
+            runtime.ping()
+        context.wrap_socket.assert_called_once_with(raw)
+        self.assertTrue(tls.sent.startswith(runtime.utf("deploy-health") + runtime.utf("PING")))
+
+    def test_ping_does_not_fall_back_to_tls_after_a_wrong_plain_answer(self):
+        fields = ["RESPONSE", "deploy-health", "SUCCESS", "OK", "NOT-PONG"]
+        peer = self.ping_socket(b"".join(runtime.utf(f) for f in fields) + struct.pack(">q", 1000))
+        with patch.object(runtime.socket, "create_connection", return_value=peer), \
+                patch.object(runtime, "tls_context") as context:
+            with self.assertRaisesRegex(RuntimeError, "PING failed"):
+                runtime.ping()
+        context.assert_not_called()
+
+    def test_tls_probe_accepts_only_tls_1_2_and_newer(self):
+        context = runtime.tls_context()
+        self.assertEqual(runtime.ssl.TLSVersion.TLSv1_2, context.minimum_version)
+        self.assertFalse(context.check_hostname)
 
     def test_ping_rejects_an_unrelated_service_response(self):
         fields = ["RESPONSE", "deploy-health", "SUCCESS", "OK", "NOT-PONG"]

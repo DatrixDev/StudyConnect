@@ -22,9 +22,12 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static java.util.UUID.randomUUID;
@@ -67,6 +70,9 @@ public class AiAsianPanel extends JPanel {
     private java.util.function.BiConsumer<AiConversationDTO, String> learningHandler;
     /** Trạng thái hàng đợi mới nhất của từng câu trả lời đang chờ (theo sự kiện AI_JOB_UPDATED). */
     private final Map<Long, String> jobProgress = new HashMap<>();
+    /** Mã các job đã có sự kiện kết thúc (giữ {@link #FINISHED_JOBS_KEPT} mã gần nhất), để nhận ra phản hồi chờ đến muộn. */
+    private final Set<Long> finishedJobs = new LinkedHashSet<>();
+    private static final int FINISHED_JOBS_KEPT = 200;
     private final AiMessageView.Actions messageActions = new AiMessageView.Actions() {
         @Override
         public void cancel(AiMessageDTO message) {
@@ -322,7 +328,10 @@ public class AiAsianPanel extends JPanel {
     /** Cập nhật từ sự kiện AI_JOB_UPDATED hoặc kết quả gửi/tạo lại/hủy. */
     public void applyJobEvent(AiJobEventDTO event) {
         if (event == null) return;
-        if (event.getMessage() != null && event.getStatus() != null) {
+        // Phản hồi QUEUED/RUNNING có thể đến sau sự kiện kết thúc của cùng job (ví dụ job lỗi ngay khi n8n đang bị ngắt
+        // mạch). Bỏ trạng thái chờ cũ đó, nếu không câu trả lời kẹt ở "đang chờ" và nút gửi bị khóa.
+        boolean stale = staleProgress(event);
+        if (event.getMessage() != null && event.getStatus() != null && !stale) {
             if (AiJobEventDTO.QUEUED.equals(event.getStatus()) || AiJobEventDTO.RUNNING.equals(event.getStatus())) {
                 jobProgress.put(event.getMessage().getId(), event.getStatus());
             } else {
@@ -343,10 +352,35 @@ public class AiAsianPanel extends JPanel {
                 activeServer.setContextId(summary.getContextId());
             }
             mergeMessage(event.getUserMessage());
-            mergeMessage(event.getMessage());
+            if (!stale) {
+                mergeMessage(event.getMessage());
+            } else if (!knownFinished(event.getMessage()) && serverActions != null) {
+                // Sự kiện kết thúc đến khi cuộc hội thoại chưa mở: tải lại bản cuối từ Server thay vì hiện "đang chờ".
+                serverActions.open(conversationId);
+            }
             renderServer(bottom, bottom ? -1 : oldValue);
         }
         redrawHistory();
+    }
+
+    private boolean staleProgress(AiJobEventDTO event) {
+        if (event.getJobId() <= 0 || event.getStatus() == null) return false;
+        if (AiJobEventDTO.QUEUED.equals(event.getStatus()) || AiJobEventDTO.RUNNING.equals(event.getStatus())) {
+            return finishedJobs.contains(event.getJobId());
+        }
+        finishedJobs.add(event.getJobId());
+        if (finishedJobs.size() > FINISHED_JOBS_KEPT) {
+            Iterator<Long> oldest = finishedJobs.iterator();
+            oldest.next();
+            oldest.remove();
+        }
+        return false;
+    }
+
+    private boolean knownFinished(AiMessageDTO message) {
+        if (message == null || activeServer == null) return true;
+        return activeServer.getMessages().stream()
+                .anyMatch(known -> known.getId() == message.getId() && !known.isPending());
     }
 
     /** Câu hỏi đã được Server nhận: xóa ô nhập và mở cuộc hội thoại (mới tạo hoặc đang mở). */

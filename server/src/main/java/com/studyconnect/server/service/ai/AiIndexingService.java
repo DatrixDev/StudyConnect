@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.studyconnect.common.dto.AiCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
+import com.studyconnect.common.util.AiFormats;
 import com.studyconnect.server.model.dao.AiJobStore;
 import com.studyconnect.server.security.AiRequestGrants;
 
@@ -63,7 +64,7 @@ public final class AiIndexingService {
                 if (current != null && !AiJobStore.INDEX_REMOVED.equals(current)) enqueue(documentId, null, true);
                 return;
             }
-            if (DocumentDTO.ACTIVE.equals(document.get().getStatus())
+            if (DocumentDTO.ACTIVE.equals(document.get().getStatus()) && readable(document.get())
                     && (current == null || AiJobStore.INDEX_FAILED.equals(current)
                     || AiJobStore.INDEX_REMOVED.equals(current))) {
                 enqueue(documentId, document.get(), false);
@@ -80,6 +81,10 @@ public final class AiIndexingService {
         DocumentDTO document = documents.find(documentId)
                 .filter(found -> DocumentDTO.ACTIVE.equals(found.getStatus()))
                 .orElseThrow(() -> new IllegalArgumentException("Chỉ nạp được tài liệu đang hiển thị"));
+        if (!readable(document)) {
+            throw new IllegalArgumentException("Máy AI chưa đọc được định dạng của tệp \"" + document.getOriginalName()
+                    + "\", nên không lập chỉ mục tài liệu này");
+        }
         enqueue(documentId, document, false);
     }
 
@@ -90,7 +95,7 @@ public final class AiIndexingService {
         int queued = 0;
         for (long id : ids) {
             Optional<DocumentDTO> document = documents.find(id);
-            if (document.isEmpty()) continue;
+            if (document.isEmpty() || !readable(document.get())) continue;
             try {
                 enqueue(id, document.get(), false);
                 queued++;
@@ -99,6 +104,14 @@ public final class AiIndexingService {
             }
         }
         return queued;
+    }
+
+    /**
+     * Thư viện nhận vài định dạng mà extractor của máy AI không đọc (ví dụ GIF). Không gửi những tệp đó đi để rồi nhận
+     * lỗi UNSUPPORTED_FORMAT: danh sách {@link AiFormats} đồng bộ với {@code ai-document-extractor/formats.py}.
+     */
+    static boolean readable(DocumentDTO document) {
+        return AiFormats.forFileName(document.getOriginalName()).isPresent();
     }
 
     private void enqueue(long documentId, DocumentDTO document, boolean remove) throws SQLException, AiException {

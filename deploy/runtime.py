@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import signal
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -129,12 +130,16 @@ def owned_ports(pid):
     return tcp, udp
 
 
+class IncompleteResponse(RuntimeError):
+    pass
+
+
 def read_exact(stream, length):
     data = bytearray()
     while len(data) < length:
         chunk = stream.recv(length - len(data))
         if not chunk:
-            raise RuntimeError("Incomplete TCP health response")
+            raise IncompleteResponse("Incomplete TCP health response")
         data.extend(chunk)
     return bytes(data)
 
@@ -144,16 +149,41 @@ def utf(value):
     return struct.pack(">H", len(data)) + data
 
 
+def ping_exchange(stream):
+    stream.sendall(utf("deploy-health") + utf("PING") + b"\0" + utf("") + struct.pack(">q", int(time.time() * 1000)))
+    def field():
+        length, = struct.unpack(">H", read_exact(stream, 2))
+        return read_exact(stream, length)
+    header, request_id, status, _message, data = [field() for _ in range(5)]
+    read_exact(stream, 8)
+    if (header, request_id, status, data) != (b"RESPONSE", b"deploy-health", b"SUCCESS", b"PONG"):
+        raise RuntimeError("TCP application PING failed")
+
+
+def tls_context():
+    # Only a liveness probe over loopback: no password or token is sent, so the (usually self-signed) certificate
+    # is not verified. The Server offers TLS 1.2/1.3 on the same port (server.tls.mode).
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def ping():
-    with socket.create_connection(("127.0.0.1", 2006), timeout=3) as stream:
-        stream.sendall(utf("deploy-health") + utf("PING") + b"\0" + utf("") + struct.pack(">q", int(time.time() * 1000)))
-        def field():
-            length, = struct.unpack(">H", read_exact(stream, 2))
-            return read_exact(stream, length)
-        header, request_id, status, _message, data = [field() for _ in range(5)]
-        read_exact(stream, 8)
-        if (header, request_id, status, data) != (b"RESPONSE", b"deploy-health", b"SUCCESS", b"PONG"):
-            raise RuntimeError("TCP application PING failed")
+    try:
+        with socket.create_connection(("127.0.0.1", 2006), timeout=3) as stream:
+            ping_exchange(stream)
+        return
+    except (IncompleteResponse, ConnectionResetError, BrokenPipeError):
+        # server.tls.mode=required closes plain connections without answering: retry the same PING over TLS.
+        pass
+    try:
+        with socket.create_connection(("127.0.0.1", 2006), timeout=3) as raw:
+            with tls_context().wrap_socket(raw) as stream:
+                ping_exchange(stream)
+    except ssl.SSLError as error:
+        raise RuntimeError("TCP application PING failed over plain TCP and TLS") from error
 
 
 def health(root, require_ai=False):

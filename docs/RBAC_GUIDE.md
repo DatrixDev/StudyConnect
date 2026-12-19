@@ -72,6 +72,17 @@ GUI Server phân biệt hai người:
 
 Một số thao tác trên các trang mở cho người vận hành vẫn cần đăng nhập quản trị, ví dụ ngắt kết nối Client trong Giám sát mạng cần `SESSION_MANAGE`.
 
+**Quyền đã khai báo nhưng chưa kiểm ở đâu (rà soát GĐ9).** Bốn quyền sau có trong `Permission.java` và bảng `permissions`
+(V10), gán được cho vai trò, nhưng hiện **không** mở hay chặn chức năng nào. Gán hoặc bỏ chúng không thay đổi gì:
+
+| Quyền | Lý do |
+|---|---|
+| `DASHBOARD_VIEW`, `NETWORK_MONITOR`, `SYSTEM_CONFIG` | Dashboard, Giám sát mạng và Cài đặt Server là trang của người vận hành (quyết định Q1 trong `UPGRADE_PLAN.md`): ai mở được GUI trên VPS đã có quyền sửa `server.properties` trực tiếp |
+| `GROUP_MANAGE` | Chưa có màn hình quản trị nhóm chat/nhóm học tập; chủ nhóm tự quản lý nhóm trong Client |
+
+Muốn các quyền này có hiệu lực (ví dụ bắt đăng nhập quản trị có `SYSTEM_CONFIG` mới được lưu cấu hình) là thay đổi thiết kế
+Q1, cần chủ dự án quyết định.
+
 Các quy tắc của phiên quản trị:
 - Đăng nhập dùng chung bộ giới hạn với đăng nhập TCP: 5 lần sai cho mỗi cặp IP và tài khoản, 20 cho mỗi IP, 50 cho mỗi tài khoản, trong 15 phút; sau đó khóa 15 phút.
 - Phiên quản trị tự đăng xuất sau 30 phút không thao tác.

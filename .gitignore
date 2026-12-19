@@ -41,6 +41,8 @@ build/
 /server-data/uploads/
 /server-data/config/
 /server-data/logs/
+# Bản sao lưu chứa dữ liệu người dùng (backup.dir mặc định server-data/backups, kể cả khi chạy từ thư mục module)
+**/server-data/backups/
 
 # Local handover and integration safety copies
 /Đạt Lỏ/
@@ -61,3 +63,7 @@ build/
 .env.*
 !.env.example
 !*.env.example
+# Keystore TLS chứa khóa riêng: đặt ngoài repo
+*.p12
+*.pfx
+*.jks

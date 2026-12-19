@@ -324,10 +324,13 @@ class AiChatServiceTest {
                 "Chỉ tạo lại câu trả lời mới nhất");
         assertThrows(IllegalArgumentException.class, () -> service.retry(AN, second.getUserMessage().getId()),
                 "Không tạo lại câu hỏi");
+        // Giữ câu trả lời mới lại để kiểm trạng thái chờ ngay sau khi tạo lại (transport giả trả lời tức thì).
+        transport.hold();
         AiJobEventDTO retried = service.retry(AN, second.getMessage().getId());
         assertEquals(second.getMessage().getId(), retried.getMessage().getId(), "Thay nội dung của chính tin đó");
         assertTrue(retried.getMessage().isPending());
         assertTrue(retried.getJobId() != second.getJobId());
+        transport.release();
         AiConversationStore.Message regenerated = awaitFinished(second.getMessage().getId());
         assertEquals("Trả lời 2 (bản mới)", regenerated.content());
 

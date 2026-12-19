@@ -55,7 +55,8 @@ Build Messages → Ollama /api/chat → Format Answer → Respond
 - **Phản hồi**: `{success, correlationId, answer, analysis: CHAT|RAG|OCR|VISION|FILE, model, sources[{sourceType,id,page,score}]}`.
   Lỗi trả `{success:false, error:{code,message}}` với mã HTTP: `400` yêu cầu sai, `422` lỗi không nên thử lại
   (grant hết hạn, thiếu OCR/LibreOffice, model chưa cài, ảnh quá lớn), `503` lỗi tạm thời (Ollama/Qdrant/extractor/Server
-  không phản hồi) – Server chỉ thử lại và tính vào bộ ngắt mạch với mã `503`.
+  không phản hồi). Server (`HttpAiTransport`, `AiGateway`) thử lại khi gặp `429`, `502`, `503`, `504` hoặc quá thời gian;
+  `401`, `403`, `404`, `500` và phản hồi sai định dạng không thử lại nhưng vẫn tính vào bộ ngắt mạch.
 - Lần chạy thành công **không lưu dữ liệu** (`saveDataSuccessExecution: none`) vì có nội dung tài liệu và grant.
 
 ### Document Ingestion & OCR
@@ -97,7 +98,7 @@ Sửa tệp trong `code/` hoặc `tools/build-workflows.mjs`, rồi:
 
 ```
 node n8n/tools/build-workflows.mjs
-node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs n8n/tests/learn.test.mjs
+node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs n8n/tests/learn.test.mjs n8n/tests/insight.test.mjs
 node n8n/tools/validate-workflows.mjs
 ```
 
