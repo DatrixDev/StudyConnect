@@ -137,6 +137,21 @@ public final class ServerConfig {
         requireHttpUrl("ai.moderation.url", "URL workflow gợi ý kiểm duyệt");
         requireHttpUrl("ai.security.url", "URL workflow phân tích bảo mật");
         requireRange(getAiInsightTimeoutSeconds(), 30, 1800, "Timeout phân tích kiểm duyệt/bảo mật");
+        if (text("backup.dir").isEmpty()) throw new IllegalArgumentException("Thư mục sao lưu không được để trống");
+        if (!text("backup.schedule.time").matches("([01]\\d|2[0-3]):[0-5]\\d")) {
+            throw new IllegalArgumentException("Giờ sao lưu tự động phải có dạng HH:mm (ví dụ 02:00)");
+        }
+        requireRange(number("backup.retention.days"), 1, 3650, "Số ngày giữ bản sao lưu");
+        requireRange(number("backup.retention.min.keep"), 1, 1000, "Số bản sao lưu tối thiểu luôn giữ lại");
+        requireRange(number("backup.min.free.mb"), 0, 1_048_576, "Dung lượng trống tối thiểu khi sao lưu (MB)");
+        requireRange(number("backup.remote.timeout.seconds"), 10, 7200, "Timeout tải snapshot Qdrant/n8n");
+        requireHttpUrl("backup.n8n.api.url", "URL API n8n");
+        String tlsMode = text("server.tls.mode");
+        if (!tlsMode.equals("off") && !tlsMode.equals("optional") && !tlsMode.equals("required")) {
+            throw new IllegalArgumentException("server.tls.mode chỉ nhận off, optional hoặc required");
+        }
+        requireRange(number("server.tcp.max.connections.per.ip"), 1, 10_000, "Số kết nối TCP đồng thời mỗi IP");
+        requireRange(number("server.tcp.connections.per.minute.per.ip"), 1, 100_000, "Số kết nối TCP mới mỗi phút mỗi IP");
         String vision = text("ai.vision.enabled");
         if (!vision.isEmpty() && !"true".equalsIgnoreCase(vision) && !"false".equalsIgnoreCase(vision)) {
             throw new IllegalArgumentException("ai.vision.enabled chỉ nhận true hoặc false");
@@ -215,6 +230,17 @@ public final class ServerConfig {
     public int getAiLearningMaxConcurrent() { return number("ai.learning.max.concurrent"); }
     public int getAiLearningQueueCapacity() { return number("ai.learning.queue.capacity"); }
     public int getAiInsightTimeoutSeconds() { return number("ai.insight.timeout.seconds"); }
+
+    /** Số nguyên cấu hình (đã kiểm tra khoảng trong {@link #validate()}). */
+    public int intSetting(String key) { return number(key); }
+
+    /** Cờ true/false; mọi giá trị khác "true" (không phân biệt hoa thường) là false. */
+    public boolean flag(String key) { return "true".equalsIgnoreCase(text(key)); }
+
+    // Giai đoạn 7 — TLS và giới hạn kết nối.
+    public String getTlsMode() { return text("server.tls.mode"); }
+    public int getMaxConnectionsPerIp() { return number("server.tcp.max.connections.per.ip"); }
+    public int getConnectionsPerMinutePerIp() { return number("server.tcp.connections.per.minute.per.ip"); }
 
     private void requireHttpUrl(String key, String label) {
         String value = text(key);
@@ -347,6 +373,24 @@ public final class ServerConfig {
         properties.setProperty("ai.moderation.url", "");
         properties.setProperty("ai.security.url", "");
         properties.setProperty("ai.insight.timeout.seconds", "300");
+        // Giai đoạn 7 — sao lưu: mặc định mỗi ngày 02:00, giữ 30 ngày (spec §27). Bí mật chỉ đọc từ biến môi trường.
+        properties.setProperty("backup.dir", Paths.get("server-data", "backups").toString());
+        properties.setProperty("backup.schedule.enabled", "true");
+        properties.setProperty("backup.schedule.time", "02:00");
+        properties.setProperty("backup.retention.days", "30");
+        properties.setProperty("backup.retention.min.keep", "3");
+        properties.setProperty("backup.min.free.mb", "1024");
+        properties.setProperty("backup.offsite.dir", "");
+        properties.setProperty("backup.qdrant.collection", "");
+        properties.setProperty("backup.n8n.api.url", "");
+        properties.setProperty("backup.remote.timeout.seconds", "600");
+        properties.setProperty("backup.verify.db.url", "");
+        properties.setProperty("backup.verify.db.username", "");
+        // TLS: off = như cũ; optional = nhận cả Client cũ (không mã hóa) và Client TLS; required = chỉ TLS.
+        properties.setProperty("server.tls.mode", "off");
+        properties.setProperty("server.tls.keystore", "");
+        properties.setProperty("server.tcp.max.connections.per.ip", "32");
+        properties.setProperty("server.tcp.connections.per.minute.per.ip", "120");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {
