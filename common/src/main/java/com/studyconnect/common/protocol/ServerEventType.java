@@ -27,7 +27,9 @@ public enum ServerEventType {
     STUDY_GROUP_UPDATED(ProtocolInfo.VERSION_GROUPS),
     DOCUMENT_UPDATED(ProtocolInfo.VERSION_GROUPS),
     /** Vai trò/quyền của người nhận vừa thay đổi; data là {@code AccessDTO} mới. */
-    PERMISSIONS_CHANGED(ProtocolInfo.VERSION_RBAC);
+    PERMISSIONS_CHANGED(ProtocolInfo.VERSION_RBAC),
+    /** Hàng chờ báo cáo thay đổi; gửi cho người có quyền REPORT_VIEW, data là số báo cáo đang mở. */
+    MODERATION_QUEUE_CHANGED(ProtocolInfo.VERSION_RBAC);
 
     private final int minProtocolVersion;
 

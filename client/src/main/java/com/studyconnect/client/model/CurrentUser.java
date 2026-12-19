@@ -2,12 +2,14 @@ package com.studyconnect.client.model;
 
 import com.studyconnect.common.dto.AccessDTO;
 import com.studyconnect.common.dto.AuthResponseDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.protocol.Permission;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public final class CurrentUser {
@@ -17,6 +19,8 @@ public final class CurrentUser {
     private static volatile String role;
     private static volatile Set<Permission> permissions = Set.of();
     private static volatile List<String> roles = List.of();
+    /** Hạn chế quyền đang hiệu lực (kiểm duyệt viên đặt); quyền tự khôi phục khi hết hạn. */
+    private static volatile List<RestrictionDTO> restrictions = List.of();
     /** False khi Server cũ (giao thức &lt; 3) không gửi danh sách quyền. */
     private static volatile boolean accessKnown;
 
@@ -44,12 +48,41 @@ public final class CurrentUser {
         if (access == null) {
             permissions = Set.of();
             roles = List.of();
+            restrictions = List.of();
             accessKnown = false;
             return;
         }
         permissions = Collections.unmodifiableSet(access.permissionSet());
         roles = List.copyOf(access.getRoles());
+        restrictions = List.copyOf(access.getRestrictions());
         accessKnown = true;
+    }
+
+    /** Các hạn chế còn hiệu lực tại thời điểm hiện tại. */
+    public static List<RestrictionDTO> activeRestrictions() {
+        long now = System.currentTimeMillis();
+        return restrictions.stream().filter(restriction -> restriction.isActiveAt(now)).toList();
+    }
+
+    /** Hạn chế đang chặn quyền này (hạn chế kéo dài nhất), nếu có. */
+    public static Optional<RestrictionDTO> restriction(Permission permission) {
+        if (permission == null) return Optional.empty();
+        long now = System.currentTimeMillis();
+        RestrictionDTO longest = null;
+        for (RestrictionDTO restriction : restrictions) {
+            if (!permission.name().equals(restriction.getPermission()) || !restriction.isActiveAt(now)) continue;
+            if (longest == null || restriction.isIndefinite()
+                    || (!longest.isIndefinite() && restriction.getExpiresAt() > longest.getExpiresAt())) {
+                longest = restriction;
+            }
+        }
+        return Optional.ofNullable(longest);
+    }
+
+    /** Câu giải thích khi quyền bị hạn chế, hoặc null. */
+    public static String restrictionMessage(Permission permission) {
+        return restriction(permission).map(restriction -> restriction.message(System.currentTimeMillis()))
+                .orElse(null);
     }
 
     /**
@@ -59,7 +92,7 @@ public final class CurrentUser {
      */
     public static boolean has(Permission permission) {
         if (permission == null) return false;
-        if (accessKnown) return permissions.contains(permission);
+        if (accessKnown) return permissions.contains(permission) && restriction(permission).isEmpty();
         if (permission.getCategory() == Permission.Category.USER) return true;
         return isAdmin() && permission.getCategory() != Permission.Category.SYSTEM;
     }

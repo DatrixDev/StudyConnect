@@ -1,6 +1,6 @@
 # Migration database
 
-Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V10).
+Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V11).
 
 ## Trạng thái
 
@@ -9,11 +9,13 @@ Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Serv
 | V2–V5 | Tin nhắn, lượt thích, tệp AI, theo dõi/thông báo/cuộc gọi | đã áp dụng |
 | V6–V9 | Chat nhóm, cuộc gọi nhóm, nhóm học tập, thư viện tài liệu | đã áp dụng 14/12/2026 |
 | **V10** | RBAC, nhật ký kiểm toán, sự kiện bảo mật, sổ `schema_migrations` | **chưa áp dụng** |
+| **V11** | Báo cáo vi phạm chung, lịch sử kiểm duyệt, hạn chế quyền có thời hạn | **chưa áp dụng** (cần V10 trước) |
 
 Từ V10 trở đi, mỗi migration ghi một dòng vào `schema_migrations`. Lúc khởi động, Server đọc phiên bản cao nhất và ghi vào Nhật ký hệ thống:
 
-- `Database ở migration V10.` nghĩa là database đã đủ.
-- `Database chưa áp dụng migration V10 ...` nghĩa là Server vẫn chạy, nhưng ở chế độ tương thích.
+- `Database ở migration V11.` nghĩa là database đã đủ cho mã hiện tại.
+- `Database đang ở migration V10, mã hiện tại cần V11. Chưa bật: V11: ...` nghĩa là Server vẫn chạy, chức năng của V11 ở chế độ tương thích.
+- `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho cả V10 và V11.
 
 ## V10 — RBAC, audit, security events
 
@@ -96,6 +98,51 @@ Hoàn tác V10 làm mất các thứ chỉ lưu trong bảng mới:
 
 Cột `users.role` vẫn còn, nên ADMIN cũ vẫn là ADMIN. Server mới tự quay về chế độ tương thích.
 
+## V11 — Báo cáo vi phạm, kiểm duyệt, hạn chế quyền
+
+Tệp: `V11__moderation.sql`. Chạy **sau V10** (bảng `user_restrictions` tham chiếu `permissions`).
+
+**Tạo mới:**
+- `content_reports`: báo cáo cho bài viết, bình luận, tài liệu và tài khoản; trạng thái PENDING → IN_REVIEW → RESOLVED/DISMISSED. Ràng buộc UNIQUE trên cột sinh `open_flag` bảo đảm mỗi người chỉ có một báo cáo **đang mở** cho cùng một đối tượng.
+- `moderation_actions`: lịch sử kiểm duyệt (ai, làm gì, với nội dung/người dùng nào, theo báo cáo nào). Chỉ ghi thêm.
+- `user_restrictions`: hạn chế một quyền của một người dùng đến `expires_at` (NULL = vô thời hạn).
+
+**Dữ liệu:** chép toàn bộ `document_reports` (V9) sang `content_reports` (OPEN → PENDING, WRONG_INFO → MISINFORMATION), giữ id gốc ở `legacy_document_report_id`. Chạy lại không chép trùng. **Không sửa và không xóa** `document_reports`.
+
+**Tương thích:**
+- Server mới trên database chưa có V11: báo cáo tài liệu vẫn ghi vào `document_reports`; báo cáo bài viết/bình luận/tài khoản và hạn chế quyền báo "Database chưa áp dụng migration V11"; không có hạn chế nào được áp.
+- Server bản cũ trên database đã có V11: vẫn đọc/ghi `document_reports` như trước (báo cáo mới của Server cũ không hiện trong Moderator Center).
+- Từ V11, số "báo cáo đang mở" của tài liệu đọc từ `content_reports`.
+- Thời điểm (gửi báo cáo, hết hạn hạn chế) do Server Java ghi và so sánh qua tham số, nên không phụ thuộc múi giờ phiên MySQL.
+
+### Áp dụng (chỉ khi chủ dự án xác nhận)
+
+Giống V10: sao lưu kèm SHA-256 (đặt tên `studyconnect-before-v11.sql`), chạy thử trên database nháp (hai lần), rồi:
+
+```bash
+docker exec -i <container> mysql -uroot -p studyconnect < V11__moderation.sql
+```
+
+Kiểm tra:
+
+```sql
+SELECT version, description FROM schema_migrations WHERE version = 11;          -- 1 dòng
+SELECT COUNT(*) FROM document_reports r JOIN documents d ON d.id = r.document_id; -- bằng dòng dưới
+SELECT COUNT(*) FROM content_reports WHERE legacy_document_report_id IS NOT NULL;
+SELECT status, COUNT(*) FROM content_reports GROUP BY status;
+```
+
+Khởi động lại Server; Nhật ký hệ thống phải có `Database ở migration V11.` V11 không cần trigger, nên không cần thêm quyền như V10.
+
+### Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu lại)
+
+```sql
+DROP TABLE IF EXISTS user_restrictions, moderation_actions, content_reports;
+DELETE FROM schema_migrations WHERE version = 11;
+```
+
+Mất: báo cáo gửi sau V11 (bài viết, bình luận, tài khoản và tài liệu mới), lịch sử kiểm duyệt, mọi hạn chế quyền (người bị hạn chế có lại quyền ngay). Báo cáo tài liệu cũ vẫn nằm trong `document_reports`.
+
 ## Kiểm thử trên MySQL thật
 
 `RbacMySqlTest` **ghi dữ liệu**: tạo tài khoản thử tên `rbt_*`, rồi xóa chúng khi kết thúc. Các dòng nó ghi vào `audit_logs` và `security_events` thì không xóa được, vì có trigger chặn. Vì vậy test chỉ chạy khi URL trỏ vào `localhost` hoặc `127.0.0.1`; **không trỏ vào database production**.
@@ -117,3 +164,9 @@ Test kiểm tra:
 - luồng đăng nhập quản trị GUI và thiết lập SUPER_ADMIN đầu tiên trên dữ liệu thật.
 
 Tài khoản thử dùng `PasswordUtils.hash` và mật khẩu viết sẵn trong test. Đó không phải mật khẩu thật của ai.
+
+`ModerationMySqlTest` (cùng tham số, `-Dtest=ModerationMySqlTest`) cần database đã có V10 + V11. Test tạo tài khoản `mdt_*` rồi xóa chúng cùng báo cáo, lịch sử và hạn chế của chúng. Test kiểm tra:
+- sổ migration ở V11 và mọi báo cáo tài liệu cũ đã được chép;
+- chống trùng báo cáo đang mở, tìm kiếm, nhận/trả/đóng/mở lại, đóng hàng loạt theo nội dung;
+- giới hạn tần suất và hạn chế quyền theo giờ của Server Java (chạy với `serverTimezone=UTC` trên máy +07 vẫn đúng);
+- `PermissionService` chặn đúng quyền bị hạn chế, hạn chế quá hạn hết tác dụng ngay, gỡ/hết hạn.

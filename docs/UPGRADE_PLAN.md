@@ -167,7 +167,7 @@ Mỗi giai đoạn: nhánh Git riêng từ `main`, commit cục bộ, **không p
 
 - [x] GĐ0: đọc repo, build baseline, phân loại, rủi ro, kế hoạch
 - [x] GĐ1: nền tảng RBAC, audit, bảo mật đăng nhập, sửa luồng token AI. Xong mã và test; chờ áp dụng V10 và nghiệm thu, xem `IMPLEMENTATION_PROGRESS.md`.
-- [ ] GĐ2: báo cáo vi phạm, Moderation Center, user restrictions
+- [x] GĐ2: báo cáo vi phạm, Moderation Center, user restrictions. Xong mã và test; chờ áp dụng V11 và nghiệm thu.
 - [ ] GĐ3: thống kê tài liệu, quota, bảng xếp hạng, quản lý tài liệu
 - [ ] GĐ4: AiGateway, hội thoại AI, RAG có phân quyền, extractor + OCR + Vision
 - [ ] GĐ5: Summary, Quiz, Flashcard, Recommendation

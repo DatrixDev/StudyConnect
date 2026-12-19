@@ -10,8 +10,13 @@ import java.sql.SQLException;
  * ở chế độ tương thích khi database cũ hơn, không tự chạy migration.
  */
 public final class SchemaStatus {
-    /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ RBAC và nhật ký kiểm toán. */
-    public static final int REQUIRED_VERSION = 10;
+    /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ các chức năng. */
+    public static final int REQUIRED_VERSION = 11;
+
+    /** Chức năng mỗi migration bật thêm; thiếu migration nào thì chức năng đó chạy chế độ tương thích. */
+    private static final java.util.Map<Integer, String> FEATURES = java.util.Map.of(
+            10, "phân quyền RBAC và nhật ký kiểm toán",
+            11, "báo cáo vi phạm, kiểm duyệt và hạn chế quyền");
 
     public record Result(int version, boolean ledgerMissing) {
         public boolean upToDate() {
@@ -20,13 +25,18 @@ public final class SchemaStatus {
 
         public String describe() {
             if (ledgerMissing) {
-                return "Database chưa áp dụng migration V" + REQUIRED_VERSION + " (chưa có bảng schema_migrations): "
-                        + "Server chạy chế độ tương thích, phân quyền theo cột users.role và không ghi audit_logs. "
-                        + "Xem docs/DATABASE_MIGRATION.md.";
+                return "Database chưa áp dụng migration V10 (chưa có bảng schema_migrations): "
+                        + "Server chạy chế độ tương thích, phân quyền theo cột users.role, không ghi audit_logs "
+                        + "và chưa có " + FEATURES.get(11) + ". Xem docs/DATABASE_MIGRATION.md.";
             }
             if (version < REQUIRED_VERSION) {
+                StringBuilder missing = new StringBuilder();
+                for (int next = Math.max(10, version + 1); next <= REQUIRED_VERSION; next++) {
+                    if (missing.length() > 0) missing.append("; ");
+                    missing.append("V").append(next).append(": ").append(FEATURES.getOrDefault(next, "--"));
+                }
                 return "Database đang ở migration V" + version + ", mã hiện tại cần V" + REQUIRED_VERSION
-                        + ". Xem docs/DATABASE_MIGRATION.md.";
+                        + ". Chưa bật: " + missing + ". Xem docs/DATABASE_MIGRATION.md.";
             }
             return "Database ở migration V" + version + ".";
         }

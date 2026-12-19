@@ -27,7 +27,7 @@ class ServerMenuSmokeTest {
                 List<JButton> buttons = new ArrayList<>();
                 collectButtons(frame.getContentPane(), buttons);
                 for (String title : List.of("Tổng quan hệ thống", "Giám sát mạng (TCP/UDP)",
-                        "Quản lý người dùng", "Quản lý nội dung", "Quản lý giao tiếp", "Quản lý tệp",
+                        "Quản lý người dùng", "Quản lý nội dung", "Kiểm duyệt", "Quản lý giao tiếp", "Quản lý tệp",
                         "Quản lý Nexora AI", "Vai trò & quyền", "Nhật ký kiểm toán", "Nhật ký hệ thống",
                         "Cài đặt Server")) {
                     List<JButton> matches = buttons.stream().filter(button -> title.equals(button.getText())).toList();
@@ -38,7 +38,7 @@ class ServerMenuSmokeTest {
                     Graphics2D graphics = image.createGraphics();
                     try { frame.paint(graphics); } finally { graphics.dispose(); }
                 }
-                assertEquals(List.of("dashboard", "network", "users", "content", "communication",
+                assertEquals(List.of("dashboard", "network", "users", "content", "moderation", "communication",
                         "files", "ai", "roles", "audit", "logs", "settings"), visited);
                 // Menu cuối vẫn nằm trong vùng nhìn thấy hoặc cuộn được ở 1280x720.
                 JButton settings = buttons.stream().filter(b -> "Cài đặt Server".equals(b.getText())).findFirst()
@@ -90,7 +90,11 @@ class ServerMenuSmokeTest {
             try {
                 assertTrue(tabTitles(frame.getUserPanel().getParent()).contains("Nhóm & vai trò"));
                 assertTrue(tabTitles(frame.getContentPanel()).containsAll(List.of("Bài viết", "Bình luận", "Lượt thích",
-                        "Nhóm học tập", "Thảo luận nhóm", "Tài liệu", "Báo cáo tài liệu")));
+                        "Nhóm học tập", "Thảo luận nhóm", "Tài liệu")));
+                assertFalse(tabTitles(frame.getContentPanel()).contains("Báo cáo tài liệu"),
+                        "báo cáo tài liệu đã chuyển sang trang Kiểm duyệt");
+                assertEquals(List.of("Báo cáo vi phạm", "Hạn chế quyền", "Lịch sử kiểm duyệt"),
+                        tabTitles(frame.getModerationPanel()));
                 assertTrue(tabTitles(frame.getCommunicationPanel()).containsAll(List.of("Tin nhắn", "Nhóm chat",
                         "Gọi thoại", "Gọi video", "Gọi nhóm")));
                 assertTrue(tabTitles(frame.getFilePanel()).containsAll(List.of("Danh sách tệp", "Thư viện tài liệu",

@@ -1,10 +1,45 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 19/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong phần mã và test của Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI); chưa áp dụng V10, chưa commit/push/triển khai**. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI) và Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền); chưa áp dụng V10/V11 lên database thật, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 2 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V11 VÀ NGHIỆM THU
+
+Nhánh `feature/phase2-moderation` tách từ commit Giai đoạn 1 (`818638c`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n hoặc database thật.** Hướng dẫn sử dụng: `docs/MODERATION_GUIDE.md`.
+
+### Đã làm
+- **Migration V11** (`V11__moderation.sql`, cũng thêm vào `database.sql`): `content_reports`, `moderation_actions`, `user_restrictions`; chép `document_reports` sang bảng mới, chạy lại không trùng, không sửa bảng cũ. `SchemaStatus` yêu cầu V11 và ghi rõ chức năng nào chưa bật.
+- **Báo cáo vi phạm** cho bài viết, bình luận, tài liệu, tài khoản: 8 lý do chuẩn, chống báo cáo trùng khi đang mở (ràng buộc UNIQUE), không báo cáo nội dung của mình hoặc nội dung mình không xem được, giới hạn 10/giờ và 30/ngày, ẩn danh với người bị báo cáo, thông báo kết quả cho người báo cáo.
+- **Xử lý báo cáo**: nhận/trả hàng chờ, ẩn hoặc xóa mềm nội dung và đóng mọi báo cáo về nội dung đó, đã xử lý/bỏ qua/mở lại, cảnh báo chủ sở hữu. Không tự xử lý báo cáo về mình; không cảnh báo/hạn chế tài khoản rank ngang hoặc cao hơn.
+- **Hạn chế quyền có thời hạn** (chỉ quyền nhóm Người dùng; 1 giờ–365 ngày; vô thời hạn cần `USER_LOCK`): `PermissionService` kiểm tra theo giờ Server ngay lúc thao tác, trả FORBIDDEN kèm lý do và thời gian còn lại; tác vụ nền đánh dấu hết hạn mỗi 60 giây; `PERMISSIONS_CHANGED` gửi kèm danh sách hạn chế.
+- **Giao thức** (vẫn v3, thêm `FEATURE_MODERATION`): 9 action mới, sự kiện `MODERATION_QUEUE_CHANGED` cho người có `REPORT_VIEW`. Báo cáo tài liệu cũ (`DOCUMENT_REPORT`) đi qua dịch vụ mới.
+- **Client**: nút Báo cáo ở bài viết, bình luận, tài liệu, hồ sơ; **Moderator Center** (menu "Kiểm duyệt" chỉ hiện khi có quyền, huy hiệu số báo cáo mở, 3 tab hàng chờ/hạn chế/lịch sử); băng đỏ báo quyền đang bị hạn chế, tự cập nhật mỗi phút.
+- **GUI Server**: trang mới **Kiểm duyệt** (báo cáo, hạn chế, lịch sử, tóm tắt); tab "Báo cáo tài liệu" cũ chuyển vào đây; nút Ẩn/Khôi phục/Xóa ở "Quản lý nội dung" hỏi lý do và đi qua cùng dịch vụ (đóng báo cáo, ghi lịch sử và `audit_logs`). Thao tác vẫn chạy khi Server đang dừng.
+- **Sửa lỗi phát hiện khi chạy MySQL thật**: thời điểm hết hạn/gửi báo cáo trước đây so với `CURRENT_TIMESTAMP` của MySQL, sai khi múi giờ phiên MySQL khác `serverTimezone` của JDBC. Nay mọi thời điểm do Server Java ghi và so sánh qua tham số.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **88/88** (thêm 8: `CurrentUserTest` +2, `ModeratorCenterPanelTest` 4, `ReportDialogTest` 2).
+  - Server **181 test, 172 đạt, 9 bỏ qua, 0 lỗi**. Thêm: `ModerationServiceTest` 8, `ModerationSocketTest` 2, `ModerationMySqlTest` 3; sửa `ActionPermissionsTest`, `ServerMenuSmokeTest` (12 menu, trang Kiểm duyệt).
+- MySQL 8.0.44 riêng (127.0.0.1:3399, database nháp có dữ liệu mẫu `document_reports`): chạy V11 hai lần, không chép trùng; `ModerationMySqlTest` **3/3** và `RbacMySqlTest` **7/7**. Kết nối dùng `serverTimezone=UTC` trên máy +07 để kiểm tra lỗi múi giờ nói trên.
+- `ModerationSocketTest` chạy Server thật trên cổng ngẫu nhiên: báo cáo → kiểm duyệt viên nhận sự kiện hàng chờ; báo trùng/thiếu quyền/không tồn tại; hạn chế → Client nhận `PERMISSIONS_CHANGED`, gửi tin nhắn bị từ chối kèm lý do; gỡ hạn chế; lịch sử.
+- Đã vẽ thử Moderator Center (Client) và trang Kiểm duyệt (Server) ra ảnh để kiểm tra bố cục và màu.
+- **Chưa chạy, và lý do:** 9 test opt-in như Giai đoạn 1 (cần database có dữ liệu thật hoặc Server E2E); không chạy V11 trên MySQL 3308 hoặc VPS (cần bạn xác nhận và sao lưu); chưa nghiệm thu GUI bằng tay nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Sau V10, áp dụng V11 theo `docs/DATABASE_MIGRATION.md` (sao lưu, chạy thử, áp dụng, kiểm tra).
+2. Nghiệm thu: một tài khoản USER báo cáo, một MODERATOR xử lý trên Client, một ADMIN xem trang Kiểm duyệt trên GUI Server.
+
+### Tệp thay đổi
+- `common`: thêm `ReportDTO`, `RestrictionDTO`, `ModerationActionDTO`, `ModerationCommandDTO`, `ModerationPageDTO`; sửa `AccessDTO`, `ActionType`, `ServerEventType`, `ProtocolInfo`.
+- `server` — thêm: `ModerationStore`, `ModerationDAO`, `ModerationService`, `ModerationContentGateway`, `LegacyDocumentReports`, `ModerationPanel`, `server-icons/flag.svg`, `V11__moderation.sql`.
+- `server` — sửa: `RequestRouter`, `PermissionService`, `UserAccess`, `PermissionDeniedException`, `ActionPermissions`, `DocumentDAO`, `SchemaStatus`, `ServerController`, `ServerFrame`, `ContentPanel`, `database.sql`.
+- `server` test: thêm `InMemoryModerationStore`, `ModerationServiceTest`, `ModerationSocketTest`, `ModerationMySqlTest`; sửa `ActionPermissionsTest`, `ServerMenuSmokeTest`.
+- `client`: thêm `ModerationClientService`, `ModerationController`, `ReportDialog`, `ModeratorCenterPanel`, `RestrictionForm`, `icons/flag.svg`; sửa `AuthController`, `DocumentLibraryController`, `CurrentUser`, `MainFrame`, `MainTheme`, `SidebarMenuButton`, `PostCard`, `CommentDialog`, `ProfilePanel`; test thêm `ModeratorCenterPanelTest`, `ReportDialogTest`, sửa `CurrentUserTest`.
+- `docs/`: thêm `MODERATION_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V11), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 1 (19/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V10 VÀ NGHIỆM THU
 
-Nhánh `feature/phase1-rbac-security` tách từ `main` `83866b8`. **Chưa commit, chưa push, chưa động tới VPS, n8n hoặc database thật.**
+Nhánh `feature/phase1-rbac-security` tách từ `main` `83866b8`, commit cục bộ `818638c`. **Chưa push, chưa động tới VPS, n8n hoặc database thật.**
 
 ### Đã làm
 - **RBAC.**

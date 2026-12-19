@@ -145,7 +145,13 @@ public class PostCard extends MainTheme.RoundedPanel {
 
     
     public void refreshPermissions() {
-        moreButton.setVisible(canEdit() || canDelete());
+        moreButton.setVisible(canEdit() || canDelete() || canReport());
+    }
+
+    private boolean canReport() {
+        long currentUserId = CurrentUser.getUserId();
+        return currentUserId > 0 && post.getAuthorId() != currentUserId && post.getId() > 0
+                && ReportDialog.isAvailable();
     }
 
     private boolean canEdit() {
@@ -176,6 +182,12 @@ public class PostCard extends MainTheme.RoundedPanel {
                 if (deleteListener != null) deleteListener.accept(post);
             });
             menu.add(delete);
+        }
+        if (canReport()) {
+            if (menu.getComponentCount() > 0) menu.addSeparator();
+            JMenuItem report = new JMenuItem("Báo cáo bài viết");
+            report.addActionListener(event -> ReportDialog.open(this, "POST", post.getId(), post.getTitle(), null));
+            menu.add(report);
         }
         if (menu.getComponentCount() > 0) {
             menu.show(moreButton, 0, moreButton.getHeight());

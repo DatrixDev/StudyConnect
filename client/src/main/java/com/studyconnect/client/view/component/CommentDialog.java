@@ -439,6 +439,15 @@ public class CommentDialog extends JDialog {
 
         metadata.add(timeLabel);
         metadata.add(replyButton);
+        if (canReport(comment)) {
+            JButton reportButton = createLinkButton("Báo cáo");
+            reportButton.addActionListener(event -> ReportDialog.open(this, "COMMENT", comment.getId(),
+                    comment.getContent(), () -> {
+                        reportButton.setText("Đã báo cáo");
+                        reportButton.setEnabled(false);
+                    }));
+            metadata.add(reportButton);
+        }
         if (canDelete(comment)) {
             JButton deleteButton = createLinkButton("Xóa");
             deleteButton.setForeground(MainTheme.DANGER);
@@ -536,6 +545,12 @@ public class CommentDialog extends JDialog {
     }
 
     
+    private boolean canReport(CommentDTO comment) {
+        long currentUserId = CurrentUser.getUserId();
+        return currentUserId > 0 && !postRemoved && comment.getId() > 0 && comment.getAuthorId() != currentUserId
+                && ReportDialog.isAvailable();
+    }
+
     private boolean canDelete(CommentDTO comment) {
         long currentUserId = CurrentUser.getUserId();
         if (deleteHandler == null || postRemoved || currentUserId <= 0) {

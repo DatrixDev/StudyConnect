@@ -39,24 +39,62 @@ public class DocumentDAO {
                                  String status, String resolutionNote, long createdAt, long resolvedAt) {
     }
 
-    private static final String COLUMNS = """
+    private static final String COLUMNS_HEAD = """
             SELECT d.id, d.uploader_id, d.title, d.description, d.subject, d.file_kind, d.original_name,
                    d.extension, d.mime_type, d.size_bytes, d.visibility, d.study_group_id, d.status,
                    d.download_count, d.created_at, d.updated_at, d.stored_name,
                    COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS uploader_name, u.avatar_url,
                    g.name AS group_name, s.chat_group_id,
-                   EXISTS (SELECT 1 FROM document_reports r
-                            WHERE r.document_id = d.id AND r.reporter_id = ? AND r.status = 'OPEN') AS reported_by_me
+            """;
+    private static final String COLUMNS_TAIL = """
               FROM documents d
               JOIN users u ON u.id = d.uploader_id
               LEFT JOIN study_groups s ON s.id = d.study_group_id
               LEFT JOIN chat_groups g ON g.id = s.chat_group_id
             """;
+    private static final long REPORT_SOURCE_RECHECK_MILLIS = 60_000L;
+    private static volatile boolean contentReports;
+    private static volatile long contentReportsRecheckAt;
+
+    /**
+     * Từ V11 báo cáo tài liệu nằm trong content_reports (đã chép dữ liệu cũ);
+     * trước V11 vẫn đọc document_reports. Chưa có V11 thì kiểm tra lại sau mỗi phút.
+     */
+    static boolean useContentReports() {
+        if (contentReports) return true;
+        long now = System.currentTimeMillis();
+        if (now < contentReportsRecheckAt) return false;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM content_reports LIMIT 1");
+             ResultSet ignored = statement.executeQuery()) {
+            contentReports = true;
+        } catch (SQLException exception) {
+            contentReportsRecheckAt = now + REPORT_SOURCE_RECHECK_MILLIS;
+        }
+        return contentReports;
+    }
+
+    private static String columns() {
+        String reportedByMe = useContentReports()
+                ? "EXISTS (SELECT 1 FROM content_reports r WHERE r.target_type = 'DOCUMENT' AND r.target_id = d.id"
+                + " AND r.reporter_id = ? AND r.status IN ('PENDING', 'IN_REVIEW')) AS reported_by_me\n"
+                : "EXISTS (SELECT 1 FROM document_reports r WHERE r.document_id = d.id AND r.reporter_id = ?"
+                + " AND r.status = 'OPEN') AS reported_by_me\n";
+        return COLUMNS_HEAD + "       " + reportedByMe + COLUMNS_TAIL;
+    }
+
+    private static String openReportsColumn() {
+        return useContentReports()
+                ? "(SELECT COUNT(*) FROM content_reports r WHERE r.target_type = 'DOCUMENT' AND r.target_id = d.id"
+                + " AND r.status IN ('PENDING', 'IN_REVIEW')) AS open_reports"
+                : "(SELECT COUNT(*) FROM document_reports r WHERE r.document_id = d.id AND r.status = 'OPEN')"
+                + " AS open_reports";
+    }
 
 
     public Optional<DocumentDTO> findById(long documentId, long viewerId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(COLUMNS + " WHERE d.id = ?")) {
+             PreparedStatement statement = connection.prepareStatement(columns() + " WHERE d.id = ?")) {
             statement.setLong(1, viewerId);
             statement.setLong(2, documentId);
             try (ResultSet result = statement.executeQuery()) {
@@ -131,7 +169,7 @@ public class DocumentDAO {
 
     public List<DocumentDTO> search(long viewerId, String scope, long studyGroupId, String query, String subject,
                                     String fileKind, int offset, int limit) throws SQLException {
-        StringBuilder sql = new StringBuilder(COLUMNS).append("""
+        StringBuilder sql = new StringBuilder(columns()).append("""
                   LEFT JOIN chat_group_members me
                          ON me.group_id = s.chat_group_id AND me.user_id = ? AND me.status = 'ACTIVE'
                  WHERE (d.visibility = 'PUBLIC' OR (me.user_id IS NOT NULL AND g.status = 'ACTIVE'))
@@ -265,14 +303,13 @@ public class DocumentDAO {
                        d.stored_name, d.uploader_id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS uploader_name,
                        d.visibility, d.study_group_id, g.name AS group_name, d.status, d.download_count,
                        d.created_at, d.updated_at,
-                       (SELECT COUNT(*) FROM document_reports r
-                         WHERE r.document_id = d.id AND r.status = 'OPEN') AS open_reports
+                       %s
                   FROM documents d
                   JOIN users u ON u.id = d.uploader_id
                   LEFT JOIN study_groups s ON s.id = d.study_group_id
                   LEFT JOIN chat_groups g ON g.id = s.chat_group_id
                  ORDER BY d.id DESC LIMIT ?
-                """;
+                """.formatted(openReportsColumn());
         List<AdminDocumentRow> rows = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -356,7 +393,9 @@ public class DocumentDAO {
     }
 
     public long countOpenReports() throws SQLException {
-        return count("SELECT COUNT(*) FROM document_reports WHERE status = 'OPEN'");
+        return count(useContentReports()
+                ? "SELECT COUNT(*) FROM content_reports WHERE target_type = 'DOCUMENT' AND status IN ('PENDING', 'IN_REVIEW')"
+                : "SELECT COUNT(*) FROM document_reports WHERE status = 'OPEN'");
     }
 
     private long count(String sql) throws SQLException {

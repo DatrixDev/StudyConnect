@@ -52,7 +52,8 @@ public final class MainTheme {
         PHONE("phone.svg"),
         CALENDAR("calendar-days.svg"),
         SUN("sun.svg"),
-        GRADUATION_CAP("graduation-cap.svg");
+        GRADUATION_CAP("graduation-cap.svg"),
+        FLAG("flag.svg");
 
         private final String fileName;
 

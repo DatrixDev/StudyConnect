@@ -9,7 +9,7 @@ Có 43 quyền, chia thành 4 nhóm. Danh sách đầy đủ ở `common/.../pro
 | Nhóm | Ví dụ quyền |
 |---|---|
 | Người dùng | đăng bài, bình luận, nhắn tin, gọi, nhóm học tập, tài liệu, Nexora AI |
-| Kiểm duyệt | `CONTENT_MODERATE`, `REPORT_VIEW`, `REPORT_HANDLE`, `USER_WARN`, `USER_RESTRICT` |
+| Kiểm duyệt | `CONTENT_MODERATE`, `REPORT_VIEW`, `REPORT_HANDLE`, `USER_WARN`, `USER_RESTRICT`, `MODERATION_HISTORY_VIEW` |
 | Quản trị | `USER_VIEW`, `USER_LOCK`, `SESSION_MANAGE`, `DOCUMENT_MANAGE`, `CALL_MANAGE`, `AI_MONITOR`, `SECURITY_VIEW` |
 | Hệ thống | `ROLE_MANAGE`, `PERMISSION_MANAGE`, `ADMIN_ACCOUNT_MANAGE`, `SYSTEM_CONFIG`, `BACKUP_MANAGE`, `AUDIT_LOG_VIEW` |
 
@@ -33,6 +33,7 @@ Có thể tạo vai trò tùy chỉnh, ví dụ một vai trò chỉ xem audit. 
 - Quyền được cache 30 giây cho mỗi người dùng. Khi vai trò thay đổi, cache được xóa ngay. Server gửi sự kiện `PERMISSIONS_CHANGED` tới Client giao thức v3, và Client cập nhật giao diện ngay, không cần đăng nhập lại.
 - Client chỉ dùng quyền để ẩn hoặc hiện nút. Server luôn kiểm tra lại mọi thao tác.
 - Lần bị từ chối qua TCP được ghi vào `security_events` (`PERMISSION_DENIED`, kèm action và IP). Lần bị từ chối trên GUI Server được ghi vào `audit_logs` (kết quả `DENIED`).
+- Từ V11, kiểm duyệt viên có thể **hạn chế tạm thời** một quyền nhóm Người dùng của một tài khoản (ví dụ cấm bình luận 1 ngày). Quyền bị hạn chế bị từ chối kèm lý do và thời gian còn lại, và không ghi `security_events`. Xem [MODERATION_GUIDE.md](MODERATION_GUIDE.md).
 
 ### Chống leo thang quyền
 
@@ -52,7 +53,8 @@ GUI Server phân biệt hai người:
 | Trang | Quyền cần có (một trong) |
 |---|---|
 | Người dùng | `USER_VIEW` (khóa/mở khóa thêm `USER_LOCK`; đổi vai trò thêm `ROLE_MANAGE`) |
-| Bài viết & bình luận | `CONTENT_MODERATE`, `REPORT_VIEW` |
+| Quản lý nội dung | `CONTENT_MODERATE`, `REPORT_VIEW` |
+| Kiểm duyệt | `REPORT_VIEW`, `MODERATION_HISTORY_VIEW` |
 | Gọi thoại & video | `CALL_MANAGE` |
 | Quản lý tệp | `DOCUMENT_MANAGE` |
 | Nexora AI | `AI_MONITOR` |

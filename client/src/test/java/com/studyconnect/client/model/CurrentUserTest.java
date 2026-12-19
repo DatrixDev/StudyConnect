@@ -2,6 +2,7 @@ package com.studyconnect.client.model;
 
 import com.studyconnect.common.dto.AccessDTO;
 import com.studyconnect.common.dto.AuthResponseDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.protocol.Permission;
 import org.junit.jupiter.api.AfterEach;
@@ -64,5 +65,39 @@ class CurrentUserTest {
         assertFalse(CurrentUser.isAccessKnown());
         assertFalse(CurrentUser.canModerateContent());
         assertTrue(CurrentUser.getRoles().isEmpty());
+    }
+
+    @Test
+    void activeRestrictionsBlockOnlyThatPermissionAndExplainWhy() {
+        AccessDTO access = new AccessDTO(7, List.of("USER"), List.of("POST_CREATE", "COMMENT_CREATE"));
+        long now = System.currentTimeMillis();
+        access.setRestrictions(List.of(
+                new RestrictionDTO(1, "COMMENT_CREATE", "Spam bình luận", now - 1000, now + 90 * 60_000L),
+                new RestrictionDTO(2, "POST_CREATE", "Đã hết hạn", now - 10_000, now - 1000)));
+        CurrentUser.setSession(session(access));
+
+        assertFalse(CurrentUser.has(Permission.COMMENT_CREATE));
+        assertTrue(CurrentUser.has(Permission.POST_CREATE), "hạn chế đã hết hạn không còn tác dụng");
+        assertEquals(1, CurrentUser.activeRestrictions().size());
+        String message = CurrentUser.restrictionMessage(Permission.COMMENT_CREATE);
+        assertNotNull(message);
+        assertTrue(message.contains("Spam bình luận") && message.contains("còn 1 giờ"), message);
+        assertNull(CurrentUser.restrictionMessage(Permission.POST_CREATE));
+
+        AccessDTO lifted = new AccessDTO(7, List.of("USER"), List.of("POST_CREATE", "COMMENT_CREATE"));
+        CurrentUser.setAccess(lifted);
+        assertTrue(CurrentUser.has(Permission.COMMENT_CREATE));
+        assertTrue(CurrentUser.activeRestrictions().isEmpty());
+    }
+
+    @Test
+    void indefiniteRestrictionWinsOverATimedOne() {
+        AccessDTO access = new AccessDTO(7, List.of("USER"), List.of("MESSAGE_SEND"));
+        long now = System.currentTimeMillis();
+        access.setRestrictions(List.of(new RestrictionDTO(1, "MESSAGE_SEND", "Lần 1", now, now + 60_000L),
+                new RestrictionDTO(2, "MESSAGE_SEND", "Lần 2", now, 0)));
+        CurrentUser.setSession(session(access));
+        assertEquals(2, CurrentUser.restriction(Permission.MESSAGE_SEND).orElseThrow().getId());
+        assertTrue(CurrentUser.restrictionMessage(Permission.MESSAGE_SEND).contains("vô thời hạn"));
     }
 }

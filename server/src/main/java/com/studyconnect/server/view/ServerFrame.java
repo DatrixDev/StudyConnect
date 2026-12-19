@@ -27,6 +27,7 @@ public class ServerFrame extends JFrame {
     public static final String SETTINGS_PAGE = "settings";
     public static final String ROLES_PAGE = "roles";
     public static final String AUDIT_PAGE = "audit";
+    public static final String MODERATION_PAGE = "moderation";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageDeck = new JPanel(pageLayout);
@@ -57,6 +58,7 @@ public class ServerFrame extends JFrame {
     private final SettingsPanel settingsPanel = new SettingsPanel();
     private final RolesPanel rolesPanel = new RolesPanel();
     private final AuditPanel auditPanel = new AuditPanel();
+    private final ModerationPanel moderationPanel = new ModerationPanel();
     private final JLabel adminIdentity = new JLabel("Người vận hành  •  chưa đăng nhập quản trị");
     private final JButton adminButton = new JButton("Đăng nhập quản trị");
     private java.util.function.Predicate<String> pageGuard = page -> true;
@@ -137,6 +139,7 @@ public class ServerFrame extends JFrame {
         pageDeck.add(settingsPanel, SETTINGS_PAGE);
         pageDeck.add(rolesPanel, ROLES_PAGE);
         pageDeck.add(auditPanel, AUDIT_PAGE);
+        pageDeck.add(moderationPanel, MODERATION_PAGE);
 
         application.add(
                 pageDeck,
@@ -272,6 +275,7 @@ public class ServerFrame extends JFrame {
         addMenu(upper, "Giám sát mạng (TCP/UDP)", "server", NETWORK_PAGE, false);
         addMenu(upper, "Quản lý người dùng", "user", USERS_PAGE, false);
         addMenu(upper, "Quản lý nội dung", "file", CONTENT_PAGE, false);
+        addMenu(upper, "Kiểm duyệt", "flag", MODERATION_PAGE, false);
         addMenu(upper, "Quản lý giao tiếp", "message", COMMUNICATION_PAGE, false);
         addMenu(upper, "Quản lý tệp", "folder", FILES_PAGE, false);
         addMenu(upper, "Quản lý Nexora AI", "sparkles", AI_PAGE, false);
@@ -448,6 +452,7 @@ public class ServerFrame extends JFrame {
             case SETTINGS_PAGE -> setHeader("Cài đặt Server", "Mạng, database, thread pool, timeout, lưu trữ, nhật ký");
             case ROLES_PAGE -> setHeader("Vai trò & quyền", "Vai trò, quyền và tài khoản quản trị (RBAC)");
             case AUDIT_PAGE -> setHeader("Nhật ký kiểm toán", "Thao tác quản trị (chỉ ghi thêm) và sự kiện bảo mật");
+            case MODERATION_PAGE -> setHeader("Kiểm duyệt", "Báo cáo vi phạm, hạn chế quyền và lịch sử kiểm duyệt");
             default -> setHeader("Tổng quan hệ thống", "Trạng thái dịch vụ và hoạt động của StudyConnect Server");
         }
         for (Consumer<String> listener : new ArrayList<>(pageListeners)) listener.accept(page);
@@ -654,6 +659,7 @@ public class ServerFrame extends JFrame {
     public SettingsPanel getSettingsPanel() { return settingsPanel; }
     public RolesPanel getRolesPanel() { return rolesPanel; }
     public AuditPanel getAuditPanel() { return auditPanel; }
+    public ModerationPanel getModerationPanel() { return moderationPanel; }
 
     /** Trang bị chặn khi guard trả về false (ví dụ chưa đăng nhập quản trị hoặc thiếu quyền). */
     public void setPageGuard(java.util.function.Predicate<String> guard) {

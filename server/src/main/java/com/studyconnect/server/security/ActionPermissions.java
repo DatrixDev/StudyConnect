@@ -99,6 +99,17 @@ public final class ActionPermissions {
         // Nexora AI.
         rules.put(ActionType.AI_RAG_QUERY, perm(Permission.AI_CHAT));
 
+        // Báo cáo vi phạm và Moderator Center. Hạn chế vô thời hạn cần thêm USER_LOCK (ModerationService).
+        rules.put(ActionType.CONTENT_REPORT, perm(Permission.CONTENT_REPORT));
+        rules.put(ActionType.MODERATION_REPORTS, perm(Permission.REPORT_VIEW));
+        rules.put(ActionType.MODERATION_REPORT_UPDATE, perm(Permission.REPORT_HANDLE));
+        rules.put(ActionType.MODERATION_SET_CONTENT_STATUS, perm(Permission.CONTENT_MODERATE));
+        rules.put(ActionType.MODERATION_WARN_USER, perm(Permission.USER_WARN));
+        rules.put(ActionType.MODERATION_RESTRICT_USER, perm(Permission.USER_RESTRICT));
+        rules.put(ActionType.MODERATION_LIFT_RESTRICTION, perm(Permission.USER_RESTRICT));
+        rules.put(ActionType.MODERATION_RESTRICTIONS, perm(Permission.MODERATION_HISTORY_VIEW));
+        rules.put(ActionType.MODERATION_HISTORY, perm(Permission.MODERATION_HISTORY_VIEW));
+
         RULES = Collections.unmodifiableMap(rules);
     }
 

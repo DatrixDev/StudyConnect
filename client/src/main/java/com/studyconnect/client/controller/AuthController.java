@@ -15,6 +15,8 @@ import com.studyconnect.client.view.component.CommentDialog;
 import com.studyconnect.client.view.message.MessagesPanel;
 import com.studyconnect.client.view.study.StudyGroupsPanel;
 import com.studyconnect.client.view.document.DocumentLibraryPanel;
+import com.studyconnect.client.view.component.ReportDialog;
+import com.studyconnect.client.view.moderation.ModeratorCenterPanel;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
@@ -52,6 +54,8 @@ public class AuthController {
     private StudyGroupController activeStudyGroupController;
     private DocumentLibraryController activeDocumentController;
     private DocumentLibraryController activeGroupDocumentController;
+    private ModerationController activeModerationController;
+    private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
     /** Server chờ n8n tối đa 60 giây (mặc định, cấu hình ai.rag.timeout.seconds) cộng thời gian xếp hàng. */
@@ -449,6 +453,7 @@ public class AuthController {
                 StudyGroupController studyGroups = activeStudyGroupController;
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
+                closeModerationController();
             }
 
             @Override
@@ -458,6 +463,7 @@ public class AuthController {
                 StudyGroupController studyGroups = activeStudyGroupController;
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
+                closeModerationController();
             }
         });
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
@@ -495,6 +501,16 @@ public class AuthController {
         studyGroupsPanel.getDocumentsTabHost().add(groupDocumentsPanel, java.awt.BorderLayout.CENTER);
         studyGroupsPanel.setDocumentsTabVisible(documentService.isAvailable());
         studyGroupsPanel.setSelectionListener(groupDocumentController::setStudyGroup);
+
+        moderationService = new ModerationClientService(tcpClient, CurrentUser::getToken);
+        ReportDialog.install(moderationService);
+        ModeratorCenterPanel moderationPanel = new ModeratorCenterPanel();
+        activeModerationController = new ModerationController(mainFrame, moderationPanel, moderationService,
+                tcpClient, mainFrame::setModerationQueueCount);
+        mainFrame.setModerationPanel(moderationPanel);
+        mainFrame.setModerationPageListener(activeModerationController::onPageShown);
+        updateModerationAccess();
+        mainFrame.refreshRestrictionBanner();
 
         mainFrame.setVisible(true);
         startSessionServices();
@@ -543,6 +559,28 @@ public class AuthController {
     }
 
 
+
+    private void closeModerationController() {
+        ModerationController moderation = activeModerationController;
+        activeModerationController = null;
+        moderationService = null;
+        ReportDialog.install(null);
+        if (moderation != null) moderation.close();
+    }
+
+    /** Hiện/ẩn Moderator Center theo quyền hiện tại; lấy số báo cáo đang mở cho huy hiệu. */
+    private void updateModerationAccess() {
+        if (mainFrame == null) return;
+        ModerationController moderation = activeModerationController;
+        boolean visible = moderation != null && ModerationController.canOpen(moderationService);
+        mainFrame.setModerationMenuVisible(visible);
+        if (visible) {
+            moderation.onPermissionsChanged();
+            moderation.loadQueueCount();
+        } else {
+            mainFrame.setModerationQueueCount(0);
+        }
+    }
 
     private void closeDocumentControllers() {
         DocumentLibraryController library = activeDocumentController;
@@ -631,6 +669,8 @@ public class AuthController {
         CurrentUser.setAccess(access);
         if (couldModerate != CurrentUser.canModerateContent()) mainFrame.refreshPostPermissions();
         mainFrame.refreshCurrentUser();
+        mainFrame.refreshRestrictionBanner();
+        updateModerationAccess();
         String reason = access.getReason() == null || access.getReason().isBlank()
                 ? "Quyền của tài khoản đã được cập nhật." : access.getReason();
         JOptionPane pane = new JOptionPane(reason + "\nVai trò hiện tại: " + CurrentUser.rolesText(),
@@ -656,6 +696,7 @@ public class AuthController {
             activeStudyGroupController = null;
         }
         closeDocumentControllers();
+        closeModerationController();
         if (activeCallController != null) {
             activeCallController.close();
             activeCallController = null;

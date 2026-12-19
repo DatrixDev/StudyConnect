@@ -9,6 +9,7 @@ import com.studyconnect.client.view.profile.ProfilePanel;
 import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.dto.UserDTO;
 
 import javax.imageio.ImageIO;
@@ -79,6 +80,12 @@ public class MainFrame extends JFrame {
     private Runnable documentsPageListener;
     private SidebarMenuButton messagesMenuButton;
     private Runnable messagesPageListener;
+    private final JPanel moderationHost = new JPanel(new BorderLayout());
+    private SidebarMenuButton moderationMenuButton;
+    private Runnable moderationPageListener;
+    private final JPanel restrictionBanner = new JPanel(new BorderLayout(10, 0));
+    private final JLabel restrictionText = new JLabel();
+    private final Timer restrictionTimer = new Timer(60_000, event -> refreshRestrictionBanner());
 
     private final MainTheme.SearchField searchField =
             new MainTheme.SearchField("Tìm bạn bè theo họ tên hoặc tên đăng nhập...");
@@ -179,7 +186,12 @@ public class MainFrame extends JFrame {
         root.add(createSidebar(), BorderLayout.WEST);
         JPanel application = new JPanel(new BorderLayout());
         application.setOpaque(false);
-        application.add(createTopBar(), BorderLayout.NORTH);
+        JPanel north = new JPanel();
+        north.setOpaque(false);
+        north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+        north.add(createTopBar());
+        north.add(createRestrictionBanner());
+        application.add(north, BorderLayout.NORTH);
         contentDeck.setOpaque(false);
         contentDeck.add(createFeedPage(), "feed");
         messagesHost.setOpaque(false);
@@ -205,6 +217,8 @@ public class MainFrame extends JFrame {
         contentDeck.add(documentsHost, "documents");
         nexoraPanel = new AiAsianPanel();
         contentDeck.add(nexoraPanel, "ai-asian");
+        moderationHost.setOpaque(false);
+        contentDeck.add(moderationHost, "moderation");
         contentDeck.add(profilePanel, "profile");
         profilePanel.setPostCardFactory(this::createPostCard);
         profilePanel.setUserOpenListener(this::openProfile);
@@ -237,6 +251,8 @@ public class MainFrame extends JFrame {
         addMenu(upper, "Tài liệu", MainTheme.IconType.DOCUMENT, null, "documents", false);
         addMenu(upper,"AI ASIAN", MainTheme.IconType.CHAT,null,"ai-asian",false);
         addMenu(upper, "Hồ sơ", MainTheme.IconType.USER, null, "profile", false);
+        moderationMenuButton = addMenu(upper, "Kiểm duyệt", MainTheme.IconType.FLAG, null, "moderation", false);
+        moderationMenuButton.setVisible(false);
         sidebar.add(upper, BorderLayout.NORTH);
         sidebar.add(new SidebarDecoration(), BorderLayout.SOUTH);
         return sidebar;
@@ -564,6 +580,9 @@ public class MainFrame extends JFrame {
             }
             if ("documents".equals(card) && documentsPageListener != null) {
                 documentsPageListener.run();
+            }
+            if ("moderation".equals(card) && moderationPageListener != null) {
+                moderationPageListener.run();
             }
         });
         menuButtons.add(button);
@@ -1306,6 +1325,84 @@ public class MainFrame extends JFrame {
 
     public void setDocumentsPageListener(Runnable listener) {
         this.documentsPageListener = listener;
+    }
+
+    public void setModerationPanel(JComponent panel) {
+        if (panel == null) throw new IllegalArgumentException("Panel kiểm duyệt không được null");
+        runOnEdt(() -> {
+            moderationHost.removeAll();
+            moderationHost.add(panel, BorderLayout.CENTER);
+            moderationHost.revalidate();
+            moderationHost.repaint();
+        });
+    }
+
+    public void setModerationPageListener(Runnable listener) {
+        this.moderationPageListener = listener;
+    }
+
+    /** Menu "Kiểm duyệt" chỉ hiện với người có quyền; mất quyền khi đang mở thì quay về Bảng tin. */
+    public void setModerationMenuVisible(boolean visible) {
+        runOnEdt(() -> {
+            if (moderationMenuButton == null) return;
+            if (!visible && moderationMenuButton.isActive()) showCard("feed");
+            moderationMenuButton.setVisible(visible);
+            moderationMenuButton.getParent().revalidate();
+        });
+    }
+
+    public boolean isModerationMenuVisible() {
+        return moderationMenuButton != null && moderationMenuButton.isVisible();
+    }
+
+    public void setModerationQueueCount(long count) {
+        runOnEdt(() -> {
+            if (moderationMenuButton != null) {
+                moderationMenuButton.setBadge(count <= 0 ? null : String.valueOf(Math.min(count, 99)));
+            }
+        });
+    }
+
+    private JComponent createRestrictionBanner() {
+        restrictionBanner.setBackground(new Color(254, 242, 242));
+        restrictionBanner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(252, 202, 202)),
+                new EmptyBorder(9, 24, 9, 22)));
+        restrictionBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+        restrictionText.setFont(MainTheme.font(Font.PLAIN, 13));
+        restrictionText.setForeground(new Color(153, 27, 27));
+        restrictionText.setIcon(MainTheme.svgIcon(MainTheme.IconType.FLAG, 16, MainTheme.DANGER));
+        restrictionText.setIconTextGap(8);
+        restrictionBanner.add(restrictionText, BorderLayout.CENTER);
+        restrictionBanner.setVisible(false);
+        restrictionTimer.setRepeats(true);
+        return restrictionBanner;
+    }
+
+    /** Hiện các hạn chế quyền đang hiệu lực (kèm lý do, thời gian còn lại); tự ẩn khi hết hạn. */
+    public void refreshRestrictionBanner() {
+        runOnEdt(() -> {
+            long now = System.currentTimeMillis();
+            List<RestrictionDTO> active = CurrentUser.activeRestrictions();
+            if (active.isEmpty()) {
+                restrictionBanner.setVisible(false);
+                restrictionTimer.stop();
+                return;
+            }
+            StringBuilder html = new StringBuilder("<html>");
+            for (int index = 0; index < active.size(); index++) {
+                if (index > 0) html.append("<br>");
+                html.append(escapeHtml(active.get(index).message(now)));
+            }
+            restrictionText.setText(html.append("</html>").toString());
+            restrictionBanner.setVisible(true);
+            if (!restrictionTimer.isRunning()) restrictionTimer.start();
+            restrictionBanner.revalidate();
+        });
+    }
+
+    private static String escapeHtml(String text) {
+        return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     public void setMessageUnreadCount(int count) {

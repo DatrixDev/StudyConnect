@@ -939,6 +939,15 @@ public class ProfilePanel extends JPanel {
             share.setToolTipText("Sao chép tên và tên đăng nhập");
             share.addActionListener(event -> shareProfile());
             panel.add(share);
+            if (!isOwnProfile() && com.studyconnect.client.view.component.ReportDialog.isAvailable()) {
+                JButton report = outlineButton("Báo cáo");
+                report.setForeground(MainTheme.DANGER);
+                report.setToolTipText("Báo cáo tài khoản vi phạm (quấy rối, lừa đảo, spam...)");
+                report.addActionListener(event -> com.studyconnect.client.view.component.ReportDialog.open(
+                        ProfilePanel.this, "USER", current.getUser().getId(), "@" + current.getUser().getUsername(),
+                        null));
+                panel.add(report);
+            }
             return panel;
         }
 

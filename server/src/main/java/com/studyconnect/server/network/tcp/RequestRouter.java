@@ -16,6 +16,8 @@ import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
 import com.studyconnect.server.model.dao.DocumentDAO;
 import com.studyconnect.server.model.dao.GroupCallHistoryDAO;
+import com.studyconnect.server.model.dao.ModerationDAO;
+import com.studyconnect.server.model.dao.ModerationStore;
 import com.studyconnect.server.model.dao.NotificationDAO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.model.dao.PostDAO;
@@ -60,6 +62,8 @@ public class RequestRouter {
     private final GroupMediaRouter groupMediaRouter;
     private final StudyGroupService studyGroupService;
     private final DocumentService documentService;
+    private volatile ModerationService moderationService;
+    private volatile ModerationStore moderationStore;
     private final AudioRelayServer audioRelayServer;
     private final VideoRelayServer videoRelayServer;
     private final RequestStatistics statistics;
@@ -320,6 +324,76 @@ public class RequestRouter {
         } else {
             this.documentService = null;
         }
+
+        if (defaultDatabaseFeatures) {
+            useModerationStore(new ModerationDAO());
+            moderationService.startExpirySweeper();
+        }
+    }
+
+    /** Bật báo cáo vi phạm/kiểm duyệt với nguồn dữ liệu cho trước (test dùng bản trong bộ nhớ). */
+    public void useModerationStore(ModerationStore store) {
+        ModerationService previous = moderationService;
+        if (previous != null) previous.stopExpirySweeper();
+        moderationStore = store;
+        moderationService = new ModerationService(store, permissionService, userDAO, auditService,
+                moderationContentGateway(), moderationNotifier(), legacyDocumentReports());
+    }
+
+    public ModerationService getModerationService() {
+        return moderationService;
+    }
+
+    /** Nội dung cho kiểm duyệt: đổi trạng thái qua moderatePost/Comment/Document để phát sự kiện và báo tác giả. */
+    public ModerationService.ContentGateway moderationContentGateway() {
+        return new ModerationContentGateway(new PostDAO(), commentDAO, documentService == null ? null : new DocumentDAO(),
+                documentService, userDAO, (type, id, status, note) -> {
+            switch (type) {
+                case ReportDTO.TARGET_POST -> moderatePost(id, status, note);
+                case ReportDTO.TARGET_COMMENT -> moderateComment(id, status, note);
+                case ReportDTO.TARGET_DOCUMENT -> moderateDocument(id, status, note);
+                default -> throw new IllegalArgumentException("Loại nội dung không hợp lệ");
+            }
+        });
+    }
+
+    private ModerationService.Notifier moderationNotifier() {
+        return new ModerationService.Notifier() {
+            @Override
+            public void notifyUser(long userId, String referenceType, String referenceId, String content) {
+                notificationService.notifyUser(userId, null, NotificationService.MODERATION, referenceType,
+                        referenceId, content);
+            }
+
+            @Override
+            public void queueChanged() {
+                pushModerationQueue();
+            }
+        };
+    }
+
+    private ModerationService.LegacyDocumentReports legacyDocumentReports() {
+        return documentService == null ? null
+                : new com.studyconnect.server.service.LegacyDocumentReports(documentService, new DocumentDAO());
+    }
+
+    /** Báo số báo cáo đang mở cho người có quyền REPORT_VIEW đang online (Client v3). */
+    private void pushModerationQueue() {
+        ModerationService service = moderationService;
+        if (service == null) return;
+        try {
+            long open = service.countOpenReports();
+            ServerEvent<String> event = new ServerEvent<>(ServerEventType.MODERATION_QUEUE_CHANGED,
+                    JsonUtils.toJson(open));
+            event.setTimestamp(System.currentTimeMillis());
+            for (Long userId : connectionManager.getOnlineUserIds()) {
+                if (userId != null && permissionService.has(userId, Permission.REPORT_VIEW)) {
+                    connectionManager.sendToUser(userId, event);
+                }
+            }
+        } catch (SQLException | RuntimeException exception) {
+            System.err.println("[MODERATION] Không thể báo hàng chờ thay đổi: " + exception.getMessage());
+        }
     }
 
     private void pushOnlineUsers() {
@@ -501,6 +575,9 @@ public class RequestRouter {
                      STUDY_GROUP_POST_CREATE, STUDY_GROUP_POST_DELETE -> handleStudyGroup(request, sourceConnection);
                 case DOCUMENT_SEARCH, DOCUMENT_GET, DOCUMENT_UPDATE, DOCUMENT_DELETE, DOCUMENT_REPORT ->
                         handleDocument(request, sourceConnection);
+                case CONTENT_REPORT, MODERATION_REPORTS, MODERATION_REPORT_UPDATE, MODERATION_SET_CONTENT_STATUS,
+                     MODERATION_WARN_USER, MODERATION_RESTRICT_USER, MODERATION_LIFT_RESTRICTION,
+                     MODERATION_RESTRICTIONS, MODERATION_HISTORY -> handleModeration(request, sourceConnection);
                 default -> Response.error(
                         request.getRequestId(),
                         StatusCode.BAD_REQUEST,
@@ -567,6 +644,7 @@ public class RequestRouter {
         if (previous != null) previous.clearChangeListener(permissionListener);
         this.permissionService = Objects.requireNonNull(service, "permissionService");
         this.permissionService.setChangeListener(permissionListener);
+        if (moderationStore != null) useModerationStore(moderationStore);
     }
 
     public PermissionService getPermissionService() {
@@ -583,10 +661,14 @@ public class RequestRouter {
 
     private void requirePermission(long userId, Permission permission, Request<String> request,
                                    ClientHandler connection) throws SQLException {
-        if (permissionService.has(userId, permission)) return;
-        auditService.securityEvent("PERMISSION_DENIED", AuditService.SEVERITY_LOW, userId, null,
-                clientIp(connection), request.getAction() + " cần " + permission.name());
-        throw PermissionService.denied(permission);
+        com.studyconnect.server.security.UserAccess access = permissionService.getAccess(userId);
+        if (permissionService.allows(access, permission)) return;
+        PermissionDeniedException denial = permissionService.denial(access, permission);
+        if (!denial.isRestriction()) {
+            auditService.securityEvent("PERMISSION_DENIED", AuditService.SEVERITY_LOW, userId, null,
+                    clientIp(connection), request.getAction() + " cần " + permission.name());
+        }
+        throw denial;
     }
 
     private boolean hasPermission(long userId, Permission permission) throws SQLException {
@@ -1416,6 +1498,8 @@ public class RequestRouter {
             aiExecutor.shutdownNow();
             aiExecutor = null;
         }
+        ModerationService moderation = moderationService;
+        if (moderation != null) moderation.stopExpirySweeper();
     }
 
     private long requireUserId(
@@ -1660,7 +1744,10 @@ public class RequestRouter {
             if (studyGroupService != null) features.add(ProtocolInfo.FEATURE_STUDY_GROUPS);
             if (documentService != null) features.add(ProtocolInfo.FEATURE_DOCUMENT_LIBRARY);
         }
-        if (negotiatedVersion >= ProtocolInfo.VERSION_RBAC) features.add(ProtocolInfo.FEATURE_RBAC);
+        if (negotiatedVersion >= ProtocolInfo.VERSION_RBAC) {
+            features.add(ProtocolInfo.FEATURE_RBAC);
+            features.add(ProtocolInfo.FEATURE_MODERATION);
+        }
         hello.setFeatures(features);
         if (documentService != null) {
             hello.setMaxDocumentBytes(documentService.getMaxBytes());
@@ -1973,7 +2060,14 @@ public class RequestRouter {
                 return Response.success(requestId, "Đã xóa tài liệu", JsonUtils.toJson(change.event()));
             }
             case DOCUMENT_REPORT -> {
-                documentService.report(userId, command);
+                ModerationService moderation = moderationService;
+                if (moderation == null) {
+                    documentService.report(userId, command);
+                } else {
+                    moderation.report(userId, ModerationCommandDTO.report(ReportDTO.TARGET_DOCUMENT,
+                            command.getDocumentId(), ModerationService.fromLegacyReason(command.getReason()),
+                            command.getDetail()));
+                }
                 return Response.success(requestId, "Đã gửi báo cáo, quản trị viên sẽ xem xét", null);
             }
             default -> throw new IllegalArgumentException("Thao tác tài liệu không hợp lệ");
@@ -1990,6 +2084,43 @@ public class RequestRouter {
         else connectionManager.sendToUsers(change.recipients(), event);
     }
 
+
+    private Response<String> handleModeration(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        ModerationService moderation = moderationService;
+        if (moderation == null) throw new IllegalStateException("Server chưa bật chức năng kiểm duyệt");
+        ModerationCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? new ModerationCommandDTO() : JsonUtils.fromJson(request.getData(), ModerationCommandDTO.class);
+        if (command == null) command = new ModerationCommandDTO();
+        String requestId = request.getRequestId();
+        AuditService.Actor who = actor(userId, sourceConnection);
+        com.studyconnect.server.security.UserAccess access = permissionService.getAccess(userId);
+        return switch (request.getAction()) {
+            case CONTENT_REPORT -> {
+                long id = moderation.report(userId, command);
+                yield Response.success(requestId, "Đã gửi báo cáo. Kiểm duyệt viên sẽ xem xét.", JsonUtils.toJson(id));
+            }
+            case MODERATION_REPORTS -> Response.success(requestId, "Lấy danh sách báo cáo thành công",
+                    JsonUtils.toJson(moderation.reports(command)));
+            case MODERATION_REPORT_UPDATE -> Response.success(requestId,
+                    moderation.updateReport(access, who, command), null);
+            case MODERATION_SET_CONTENT_STATUS -> Response.success(requestId,
+                    moderation.setContentStatus(access, who, command), null);
+            case MODERATION_WARN_USER -> Response.success(requestId, moderation.warnUser(access, who, command), null);
+            case MODERATION_RESTRICT_USER -> {
+                long id = moderation.restrictUser(access, who, command);
+                yield Response.success(requestId, "Đã hạn chế quyền", JsonUtils.toJson(id));
+            }
+            case MODERATION_LIFT_RESTRICTION -> Response.success(requestId,
+                    moderation.liftRestriction(access, who, command), null);
+            case MODERATION_RESTRICTIONS -> Response.success(requestId, "Lấy danh sách hạn chế thành công",
+                    JsonUtils.toJson(moderation.restrictions(command)));
+            case MODERATION_HISTORY -> Response.success(requestId, "Lấy lịch sử kiểm duyệt thành công",
+                    JsonUtils.toJson(moderation.history(command)));
+            default -> throw new IllegalArgumentException("Thao tác kiểm duyệt không hợp lệ");
+        };
+    }
 
     public void moderateDocument(long documentId, String status, String note) throws SQLException {
         if (documentService == null) throw new IllegalStateException("Thư viện tài liệu chưa bật");
@@ -2179,6 +2310,10 @@ public class RequestRouter {
 
     
     public void moderatePost(long postId, String status) throws SQLException {
+        moderatePost(postId, status, null);
+    }
+
+    public void moderatePost(long postId, String status, String note) throws SQLException {
         PostDAO.PostOwnership previous = postService.moderatePost(postId, status);
         if (status.equals(previous.status())) return;
         if ("VISIBLE".equals(status)) {
@@ -2188,12 +2323,16 @@ public class RequestRouter {
         }
         notificationService.notifyUser(previous.authorId(), null, NotificationService.MODERATION,
                 "POST", String.valueOf(postId),
-                "Bài viết “" + previous.title() + "” " + moderationText(status));
+                "Bài viết “" + previous.title() + "” " + moderationText(status) + reasonSuffix(note));
         System.out.println("[ADMIN] Bài viết #" + postId + ": " + previous.status() + " -> " + status);
     }
 
     
     public void moderateComment(long commentId, String status) throws SQLException {
+        moderateComment(commentId, status, null);
+    }
+
+    public void moderateComment(long commentId, String status, String note) throws SQLException {
         CommentDAO.CommentOwnership previous = commentService.moderateComment(commentId, status);
         if (status.equals(previous.status())) return;
         if ("VISIBLE".equals(status)) {
@@ -2203,8 +2342,12 @@ public class RequestRouter {
         }
         notificationService.notifyUser(previous.authorId(), null, NotificationService.MODERATION,
                 "POST", String.valueOf(previous.postId()),
-                "Một bình luận của bạn " + moderationText(status));
+                "Một bình luận của bạn " + moderationText(status) + reasonSuffix(note));
         System.out.println("[ADMIN] Bình luận #" + commentId + ": " + previous.status() + " -> " + status);
+    }
+
+    private static String reasonSuffix(String note) {
+        return note == null || note.isBlank() ? "" : ". Lý do: " + note.trim();
     }
 
     private String moderationText(String status) {

@@ -2,6 +2,7 @@ package com.studyconnect.server.controller;
 
 import com.studyconnect.common.dto.CallDTO;
 import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Permission;
 import com.studyconnect.server.model.dao.AuditLogDAO;
@@ -16,6 +17,18 @@ import com.studyconnect.server.security.RoleManagementService;
 import com.studyconnect.server.security.UserAccess;
 import com.studyconnect.server.view.AdminLoginDialog;
 import com.studyconnect.server.view.AuditPanel;
+import com.studyconnect.server.view.ModerationPanel;
+import com.studyconnect.common.dto.ModerationActionDTO;
+import com.studyconnect.common.dto.ModerationCommandDTO;
+import com.studyconnect.common.dto.ModerationPageDTO;
+import com.studyconnect.common.dto.ReportDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
+import com.studyconnect.server.model.dao.ModerationDAO;
+import com.studyconnect.server.model.dao.NotificationDAO;
+import com.studyconnect.server.service.LegacyDocumentReports;
+import com.studyconnect.server.service.ModerationContentGateway;
+import com.studyconnect.server.service.ModerationService;
+import com.studyconnect.server.service.NotificationService;
 import com.studyconnect.server.view.RoleEditorDialog;
 import com.studyconnect.server.view.RolesPanel;
 import com.studyconnect.server.event.ServerEventListener;
@@ -115,6 +128,7 @@ public class ServerController implements ServerEventListener {
     private final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
     private final PermissionService permissionService = PermissionService.getDefault();
     private final AuditService auditService = AuditService.getDefault();
+    private final ModerationDAO moderationDAO = new ModerationDAO();
     private final RoleManagementService roleService =
             new RoleManagementService(rbacDAO, userDAO, permissionService, auditService);
     private final AdminConsoleService adminConsole =
@@ -127,7 +141,8 @@ public class ServerController implements ServerEventListener {
             ServerFrame.FILES_PAGE, Set.of(Permission.DOCUMENT_MANAGE),
             ServerFrame.AI_PAGE, Set.of(Permission.AI_MONITOR),
             ServerFrame.ROLES_PAGE, Set.of(Permission.ROLE_MANAGE, Permission.PERMISSION_MANAGE),
-            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW, Permission.SECURITY_VIEW));
+            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW, Permission.SECURITY_VIEW),
+            ServerFrame.MODERATION_PAGE, Set.of(Permission.REPORT_VIEW, Permission.MODERATION_HISTORY_VIEW));
     private volatile AdminSession adminSession;
     private boolean loginInProgress;
     private final Timer adminIdleTimer;
@@ -267,6 +282,7 @@ public class ServerController implements ServerEventListener {
             case ServerFrame.SETTINGS_PAGE -> view.getSettingsPanel().setConfig(ServerConfig.current());
             case ServerFrame.ROLES_PAGE -> refreshRoles();
             case ServerFrame.AUDIT_PAGE -> refreshAudit();
+            case ServerFrame.MODERATION_PAGE -> refreshModeration();
             default -> {
             }
         }
@@ -323,14 +339,7 @@ public class ServerController implements ServerEventListener {
         documents.addAction("Ẩn tài liệu", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "HIDDEN"));
         documents.addAction("Hiện lại", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "ACTIVE"));
         documents.addAction("Xóa (mềm)", true, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "DELETED"));
-        DataTablePanel<DocumentDAO.AdminReportRow> reports = view.getContentPanel().reports();
-        reports.addAction("Làm mới", false, false, ignored -> refreshContent());
-        reports.addAction("Chi tiết", false, true, this::showReportDetail);
-        reports.setDoubleClickAction(this::showReportDetail);
-        reports.addAction("Ẩn tài liệu bị báo cáo", false, true,
-                report -> moderateDocument(report.documentId(), report.documentTitle(), report.documentStatus(), "HIDDEN"));
-        reports.addAction("Đánh dấu đã xử lý", false, true, report -> closeReport(report, false));
-        reports.addAction("Bỏ qua báo cáo", false, true, report -> closeReport(report, true));
+        initializeModerationActions();
 
         view.getCommunicationPanel().messages().addAction("Làm mới", false, false,
                 ignored -> refreshMessages());
@@ -801,7 +810,6 @@ public class ServerController implements ServerEventListener {
         load("study-groups", view.getContentPanel().studyGroups(), () -> studyGroupDAO.findForAdmin(LIST_LIMIT));
         load("study-posts", view.getContentPanel().studyPosts(), () -> studyGroupDAO.findPostsForAdmin(LIST_LIMIT));
         load("documents", view.getContentPanel().documents(), () -> documentDAO.findForAdmin(LIST_LIMIT));
-        load("document-reports", view.getContentPanel().reports(), () -> documentDAO.findReportsForAdmin(LIST_LIMIT));
     }
 
     private void refreshMemberships() {
@@ -823,20 +831,6 @@ public class ServerController implements ServerEventListener {
                         + "\nSửa lúc: " + ServerTheme.formatTime(doc.updatedAt()));
     }
 
-    private void showReportDetail(DocumentDAO.AdminReportRow report) {
-        ServerTheme.showDetail(view, "Báo cáo #" + report.id(),
-                "Tài liệu: #" + report.documentId() + " " + report.documentTitle()
-                        + " (" + com.studyconnect.server.view.ContentPanel.documentStatusText(report.documentStatus()) + ")"
-                        + "\nNgười báo cáo: " + report.reporterName() + " (#" + report.reporterId() + ")"
-                        + "\nLý do: " + com.studyconnect.common.dto.DocumentCommandDTO.reasonLabel(report.reason())
-                        + "\nTrạng thái: " + com.studyconnect.server.view.ContentPanel.reportStatusText(report.status())
-                        + "\nGửi lúc: " + ServerTheme.formatTime(report.createdAt())
-                        + "\nĐóng lúc: " + ServerTheme.formatTime(report.resolvedAt())
-                        + "\nGhi chú xử lý: " + valueOr(report.resolutionNote(), "--")
-                        + "\n\nMô tả của người báo cáo:\n" + valueOr(report.detail(), "(không có)"));
-    }
-
-    
     private DocumentService offlineDocumentService() {
         return new DocumentService(documentDAO, studyGroupDAO,
                 ServerConfig.current().getMaxLibraryMb() * 1024L * 1024L);
@@ -857,35 +851,11 @@ public class ServerController implements ServerEventListener {
                 + ("ACTIVE".equals(status) ? "" : "\nCác báo cáo đang mở của tài liệu sẽ được đánh dấu đã xử lý."))) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật tài liệu", Permission.CONTENT_MODERATE, "DOCUMENT_MODERATE", "DOCUMENT",
-                documentId, currentStatus + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderateDocument(documentId, status, null);
-                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
-            } else {
-                offlineDocumentService().moderate(documentId, status, null);
-                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
-    }
-
-    private void closeReport(DocumentDAO.AdminReportRow report, boolean dismissed) {
-        if (!"OPEN".equals(report.status())) {
-            view.showInfo("Báo cáo này đã được xử lý.");
-            return;
-        }
-        String note = JOptionPane.showInputDialog(view, (dismissed ? "Bỏ qua" : "Đánh dấu đã xử lý")
-                + " báo cáo #" + report.id() + ". Ghi chú (không bắt buộc):", "Báo cáo tài liệu",
-                JOptionPane.QUESTION_MESSAGE);
+        String note = askModerationNote("ACTIVE".equals(status));
         if (note == null) return;
-        runAudited("Không thể cập nhật báo cáo", Permission.REPORT_HANDLE, dismissed ? "REPORT_DISMISS" : "REPORT_RESOLVE",
-                "DOCUMENT_REPORT", report.id(), "Tài liệu #" + report.documentId(), () -> {
-            offlineDocumentService().closeReport(report.id(), dismissed, note);
-            adminLog("Báo cáo tài liệu #" + report.id() + " (tài liệu #" + report.documentId() + "): "
-                    + (dismissed ? "DISMISSED" : "RESOLVED"));
-        }, this::refreshContent);
+        changeContentStatus("Không thể cập nhật tài liệu", ReportDTO.TARGET_DOCUMENT, documentId,
+                "ACTIVE".equals(status) ? "VISIBLE" : status, note,
+                "Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
     }
 
     private void showPostDetail(AdminPostDTO post) {
@@ -922,17 +892,10 @@ public class ServerController implements ServerEventListener {
                 + "\nDữ liệu không bị xóa khỏi database và có thể khôi phục.")) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật bài viết", Permission.CONTENT_MODERATE, "POST_MODERATE", "POST", post.id(),
-                post.status() + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderatePost(post.id(), status);
-            } else {
-                postService.moderatePost(post.id(), status);
-                adminLog("Bài viết #" + post.id() + ": " + post.status() + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
+        String note = askModerationNote("VISIBLE".equals(status));
+        if (note == null) return;
+        changeContentStatus("Không thể cập nhật bài viết", ReportDTO.TARGET_POST, post.id(), status, note,
+                "Bài viết #" + post.id() + ": " + post.status() + " -> " + status);
     }
 
     private void moderateComment(AdminCommentDTO comment, String status) {
@@ -944,17 +907,10 @@ public class ServerController implements ServerEventListener {
                 + "\nDữ liệu không bị xóa khỏi database và có thể khôi phục.")) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật bình luận", Permission.CONTENT_MODERATE, "COMMENT_MODERATE", "COMMENT",
-                comment.id(), comment.status() + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderateComment(comment.id(), status);
-            } else {
-                commentService.moderateComment(comment.id(), status);
-                adminLog("Bình luận #" + comment.id() + ": " + comment.status() + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
+        String note = askModerationNote("VISIBLE".equals(status));
+        if (note == null) return;
+        changeContentStatus("Không thể cập nhật bình luận", ReportDTO.TARGET_COMMENT, comment.id(), status, note,
+                "Bình luận #" + comment.id() + ": " + comment.status() + " -> " + status);
     }
 
 
@@ -1668,6 +1624,324 @@ public class ServerController implements ServerEventListener {
             }
             auditService.success(actor, auditAction, targetType, targetId, detail);
         }, afterwards);
+    }
+
+    // ===== Kiểm duyệt =====
+
+    /** Dịch vụ kiểm duyệt của Server đang chạy (phát sự kiện tới Client), hoặc bản ngoại tuyến khi Server dừng. */
+    private ModerationService moderation() {
+        TCPServer current = server;
+        if (current != null && current.isRunning()) {
+            ModerationService live = current.getRequestRouter().getModerationService();
+            if (live != null) return live;
+        }
+        return offlineModeration();
+    }
+
+    private boolean serverRunning() {
+        TCPServer current = server;
+        return current != null && current.isRunning();
+    }
+
+    /**
+     * Server đang dừng: vẫn đổi trạng thái, ghi lịch sử và lưu thông báo vào database
+     * (người dùng thấy khi đăng nhập lại), chỉ không đẩy sự kiện thời gian thực.
+     */
+    private ModerationService offlineModeration() {
+        DocumentService documents = offlineDocumentService();
+        NotificationService notifications = new NotificationService(new NotificationDAO(), ignored -> { });
+        ModerationContentGateway gateway = new ModerationContentGateway(postDAO, commentDAO, documentDAO, documents,
+                userDAO, (type, id, status, note) -> {
+            String suffix = note == null || note.isBlank() ? "" : ". Lý do: " + note.trim();
+            String verb = switch (status) {
+                case "VISIBLE", "ACTIVE" -> "đã được quản trị viên khôi phục";
+                case "HIDDEN" -> "đã bị quản trị viên ẩn";
+                default -> "đã bị quản trị viên xóa";
+            };
+            switch (type) {
+                case ReportDTO.TARGET_POST -> {
+                    PostDAO.PostOwnership previous = postService.moderatePost(id, status);
+                    notifications.notifyUser(previous.authorId(), null, NotificationService.MODERATION, "POST",
+                            String.valueOf(id), "Bài viết “" + previous.title() + "” " + verb + suffix);
+                }
+                case ReportDTO.TARGET_COMMENT -> {
+                    CommentDAO.CommentOwnership previous = commentService.moderateComment(id, status);
+                    notifications.notifyUser(previous.authorId(), null, NotificationService.MODERATION, "POST",
+                            String.valueOf(previous.postId()), "Một bình luận của bạn " + verb + suffix);
+                }
+                case ReportDTO.TARGET_DOCUMENT -> documents.moderate(id, status, note);
+                default -> throw new IllegalArgumentException("Loại nội dung không hợp lệ");
+            }
+        });
+        return new ModerationService(moderationDAO, permissionService, userDAO, auditService, gateway,
+                new ModerationService.Notifier() {
+                    @Override
+                    public void notifyUser(long userId, String referenceType, String referenceId, String content) {
+                        notifications.notifyUser(userId, null, NotificationService.MODERATION, referenceType,
+                                referenceId, content);
+                    }
+
+                    @Override
+                    public void queueChanged() {
+                    }
+                }, new LegacyDocumentReports(documents, documentDAO));
+    }
+
+    /** Hỏi lý do kiểm duyệt; null = hủy. Khôi phục thì lý do không bắt buộc. */
+    private String askModerationNote(boolean restoring) {
+        String prompt = restoring ? "Ghi chú (không bắt buộc):"
+                : "Lý do (gửi kèm thông báo cho tác giả, không bắt buộc):";
+        String note = JOptionPane.showInputDialog(view, prompt, "Kiểm duyệt nội dung", JOptionPane.QUESTION_MESSAGE);
+        return note == null ? null : note.trim();
+    }
+
+    private void changeContentStatus(String errorTitle, String type, long id, String status, String note,
+                                     String logText) {
+        boolean running = serverRunning();
+        runPrivileged(errorTitle, Permission.CONTENT_MODERATE, (access, actor) -> {
+            ModerationCommandDTO command = new ModerationCommandDTO();
+            command.setTargetType(type);
+            command.setTargetId(id);
+            command.setContentStatus(status);
+            command.setNote(note);
+            moderation().setContentStatus(access, actor, command);
+            adminLog(logText + (running ? "" : " (Server đang dừng: thông báo được lưu, không đẩy tới Client)"));
+        }, () -> {
+            refreshContent();
+            if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
+        });
+    }
+
+    private void initializeModerationActions() {
+        ModerationPanel panel = view.getModerationPanel();
+        DataTablePanel<ReportDTO> reports = panel.reports();
+        reports.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        reports.addAction("Chi tiết", false, true, report -> ServerTheme.showDetail(view, "Báo cáo #" + report.getId(),
+                ModerationPanel.reportDetail(report)));
+        reports.setDoubleClickAction(report -> ServerTheme.showDetail(view, "Báo cáo #" + report.getId(),
+                ModerationPanel.reportDetail(report)));
+        reports.addAction("Nhận xử lý", false, true, report -> updateReport(report, ModerationCommandDTO.CLAIM, null));
+        reports.addAction("Trả về hàng chờ", false, true,
+                report -> updateReport(report, ModerationCommandDTO.RELEASE, null));
+        reports.addAction("Xử lý: ẩn nội dung", true, true, report -> updateReport(report,
+                ModerationCommandDTO.RESOLVE, "HIDDEN"));
+        reports.addAction("Xử lý: xóa nội dung", false, true, report -> updateReport(report,
+                ModerationCommandDTO.RESOLVE, "DELETED"));
+        reports.addAction("Đánh dấu đã xử lý", false, true,
+                report -> updateReport(report, ModerationCommandDTO.RESOLVE, null));
+        reports.addAction("Bỏ qua", false, true, report -> updateReport(report, ModerationCommandDTO.DISMISS, null));
+        reports.addAction("Mở lại", false, true, report -> updateReport(report, ModerationCommandDTO.REOPEN, null));
+        reports.addAction("Cảnh báo chủ sở hữu", false, true, report -> warnUser(report.getTargetOwnerId(),
+                report.getTargetOwnerName(), report.getId()));
+        reports.addAction("Hạn chế chủ sở hữu", false, true, report -> restrictUser(report.getTargetOwnerId(),
+                report.getTargetOwnerName(), report.getId()));
+
+        DataTablePanel<RestrictionDTO> restrictions = panel.restrictions();
+        restrictions.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        restrictions.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Hạn chế #" + row.getId(),
+                ModerationPanel.restrictionDetail(row)));
+        restrictions.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Hạn chế #" + row.getId(),
+                ModerationPanel.restrictionDetail(row)));
+        restrictions.addAction("Hạn chế người dùng...", true, false, ignored -> restrictByAccount());
+        restrictions.addAction("Gỡ hạn chế", false, true, this::liftRestriction);
+
+        DataTablePanel<ModerationActionDTO> history = panel.history();
+        history.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        history.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Thao tác kiểm duyệt",
+                ModerationPanel.actionDetail(row)));
+        history.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Thao tác kiểm duyệt",
+                ModerationPanel.actionDetail(row)));
+    }
+
+    private void refreshModeration() {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        ModerationPanel panel = view.getModerationPanel();
+        if (access != null && access.has(Permission.REPORT_VIEW)) {
+            load("moderation-reports", panel.reports(), () -> {
+                adminConsole.require(session, Permission.REPORT_VIEW);
+                ModerationService service = moderation();
+                Map<Long, ReportDTO> merged = new java.util.LinkedHashMap<>();
+                ModerationCommandDTO open = new ModerationCommandDTO();
+                open.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                service.reports(open).getReports().forEach(report -> merged.put(report.getId(), report));
+                ModerationCommandDTO all = new ModerationCommandDTO();
+                all.setStatus(ModerationCommandDTO.STATUS_ALL);
+                all.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                service.reports(all).getReports().forEach(report -> merged.putIfAbsent(report.getId(), report));
+                return new ArrayList<>(merged.values());
+            });
+        } else {
+            panel.reports().setItems(List.of());
+            panel.reports().showError("Cần quyền REPORT_VIEW để xem báo cáo vi phạm.");
+        }
+        if (access != null && access.has(Permission.MODERATION_HISTORY_VIEW)) {
+            load("moderation-restrictions", panel.restrictions(), () -> {
+                adminConsole.require(session, Permission.MODERATION_HISTORY_VIEW);
+                ModerationCommandDTO command = new ModerationCommandDTO();
+                command.setStatus(ModerationCommandDTO.STATUS_ALL);
+                command.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                return moderation().restrictions(command).getRestrictions();
+            });
+            load("moderation-history", panel.history(), () -> {
+                adminConsole.require(session, Permission.MODERATION_HISTORY_VIEW);
+                ModerationCommandDTO command = new ModerationCommandDTO();
+                command.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                return moderation().history(command).getActions();
+            });
+        } else {
+            for (DataTablePanel<?> table : List.of(panel.restrictions(), panel.history())) {
+                table.setItems(List.of());
+                table.showError("Cần quyền MODERATION_HISTORY_VIEW để xem hạn chế và lịch sử kiểm duyệt.");
+            }
+        }
+        if (access == null) {
+            panel.setSummaryText("Đăng nhập quản trị để xem số liệu kiểm duyệt.");
+            return;
+        }
+        new SwingWorker<long[], Void>() {
+            @Override
+            protected long[] doInBackground() throws Exception {
+                ModerationService service = moderation();
+                return new long[]{service.countOpenReports(), service.countRestrictedUsers()};
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    long[] counts = get();
+                    panel.setSummary(counts[0], counts[1]);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.setSummaryText("Không thể tải số liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void updateReport(ReportDTO report, String operation, String contentStatus) {
+        boolean open = report.isOpen();
+        if (ModerationCommandDTO.REOPEN.equals(operation) ? open : !open) {
+            view.showInfo(open ? "Báo cáo đang mở." : "Báo cáo này đã được đóng.");
+            return;
+        }
+        if (contentStatus != null && ReportDTO.TARGET_USER.equals(report.getTargetType())) {
+            view.showInfo("Báo cáo về tài khoản: dùng \"Cảnh báo\" hoặc \"Hạn chế chủ sở hữu\".");
+            return;
+        }
+        String note = null;
+        if (!ModerationCommandDTO.CLAIM.equals(operation) && !ModerationCommandDTO.RELEASE.equals(operation)) {
+            String what = switch (operation) {
+                case ModerationCommandDTO.DISMISS -> "Bỏ qua báo cáo #" + report.getId();
+                case ModerationCommandDTO.REOPEN -> "Mở lại báo cáo #" + report.getId();
+                default -> contentStatus == null ? "Đánh dấu báo cáo #" + report.getId() + " đã xử lý"
+                        : ("HIDDEN".equals(contentStatus) ? "Ẩn " : "Xóa (mềm) ")
+                        + ReportDTO.targetLabel(report.getTargetType()).toLowerCase() + " "
+                        + ModerationPanel.targetText(report) + " và đóng mọi báo cáo về nội dung này";
+            };
+            note = JOptionPane.showInputDialog(view, what + ".\nGhi chú xử lý (không bắt buộc):", "Báo cáo vi phạm",
+                    JOptionPane.QUESTION_MESSAGE);
+            if (note == null) return;
+        }
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setReportId(report.getId());
+        command.setOperation(operation);
+        command.setContentStatus(contentStatus);
+        command.setNote(note == null ? null : note.trim());
+        runPrivileged("Không thể cập nhật báo cáo", Permission.REPORT_HANDLE, (access, actor) ->
+                adminLog("Báo cáo #" + report.getId() + ": " + moderation().updateReport(access, actor, command)),
+                () -> {
+                    refreshModeration();
+                    if (contentStatus != null) refreshContent();
+                });
+    }
+
+    private void warnUser(long userId, String name, long reportId) {
+        if (userId <= 0) {
+            view.showInfo("Báo cáo này không gắn với người dùng nào.");
+            return;
+        }
+        String note = JOptionPane.showInputDialog(view, "Nội dung cảnh báo gửi tới " + valueOr(name, "#" + userId)
+                + " (bắt buộc):", "Cảnh báo người dùng", JOptionPane.WARNING_MESSAGE);
+        if (note == null) return;
+        if (note.isBlank()) {
+            view.showError("Cần nhập nội dung cảnh báo.");
+            return;
+        }
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setUserId(userId);
+        command.setReportId(reportId);
+        command.setNote(note.trim());
+        runPrivileged("Không thể cảnh báo người dùng", Permission.USER_WARN, (access, actor) ->
+                adminLog("Người dùng #" + userId + ": " + moderation().warnUser(access, actor, command)),
+                this::refreshModeration);
+    }
+
+    private void restrictUser(long userId, String name, long reportId) {
+        if (userId <= 0) {
+            view.showInfo("Báo cáo này không gắn với người dùng nào.");
+            return;
+        }
+        AdminSession session = adminSession;
+        UserAccess known = session == null ? null : session.lastKnownAccess();
+        Object[] form = ModerationPanel.askRestriction(view, valueOr(name, "--") + " (#" + userId + ")",
+                known != null && known.has(Permission.USER_LOCK));
+        if (form == null) return;
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setUserId(userId);
+        command.setReportId(reportId);
+        command.setPermission((String) form[0]);
+        command.setDurationMinutes((Long) form[1]);
+        command.setNote((String) form[2]);
+        runPrivileged("Không thể hạn chế quyền", Permission.USER_RESTRICT, (access, actor) -> {
+            long id = moderation().restrictUser(access, actor, command);
+            adminLog("Hạn chế #" + id + ": người dùng #" + userId + " — " + RestrictionDTO.permissionLabel(
+                    command.getPermission()) + (serverRunning() ? "" : " (Server đang dừng: áp dụng khi Server chạy)"));
+        }, this::refreshModeration);
+    }
+
+    private void restrictByAccount() {
+        String account = JOptionPane.showInputDialog(view, "Tên đăng nhập hoặc email của người dùng:",
+                "Hạn chế quyền", JOptionPane.QUESTION_MESSAGE);
+        if (account == null || account.isBlank()) return;
+        new SwingWorker<UserDTO, Void>() {
+            @Override
+            protected UserDTO doInBackground() throws Exception {
+                com.studyconnect.server.model.entity.User user = userDAO.findByUsernameOrEmail(account.trim())
+                        .orElseThrow(() -> new java.util.NoSuchElementException("Không tìm thấy người dùng"));
+                return userDAO.findById(user.getId()).orElseThrow();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    UserDTO user = get();
+                    restrictUser(user.getId(), user.getUsername(), 0L);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.showError(rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void liftRestriction(RestrictionDTO row) {
+        if (!RestrictionDTO.ACTIVE.equals(row.getStatus())) {
+            view.showInfo("Hạn chế này không còn hiệu lực.");
+            return;
+        }
+        String note = JOptionPane.showInputDialog(view, "Gỡ hạn chế \"" + RestrictionDTO.permissionLabel(
+                row.getPermission()) + "\" của " + valueOr(row.getUserName(), "#" + row.getUserId())
+                + ".\nLý do gỡ (không bắt buộc):", "Gỡ hạn chế", JOptionPane.QUESTION_MESSAGE);
+        if (note == null) return;
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setRestrictionId(row.getId());
+        command.setNote(note.trim());
+        runPrivileged("Không thể gỡ hạn chế", Permission.USER_RESTRICT, (access, actor) ->
+                adminLog("Hạn chế #" + row.getId() + ": " + moderation().liftRestriction(access, actor, command)),
+                this::refreshModeration);
     }
 
     private void refreshRoles() {

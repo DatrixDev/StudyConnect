@@ -43,6 +43,10 @@ public class SidebarMenuButton extends JButton {
         repaint();
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
     public void setBadge(String badge) {
         this.badge = badge;
         repaint();

@@ -20,6 +20,7 @@ public class AccessDTO implements Serializable {
     private List<String> roles = new ArrayList<>();
     private List<String> permissions = new ArrayList<>();
     private String reason;
+    private List<RestrictionDTO> restrictions = new ArrayList<>();
 
     public AccessDTO() {
     }
@@ -39,6 +40,12 @@ public class AccessDTO implements Serializable {
     public List<String> getPermissions() { return permissions == null ? List.of() : permissions; }
     public void setPermissions(List<String> permissions) {
         this.permissions = permissions == null ? new ArrayList<>() : new ArrayList<>(permissions);
+    }
+
+    /** Hạn chế quyền đang hiệu lực (quyền vẫn nằm trong permissions; Client tự so thời hạn). */
+    public List<RestrictionDTO> getRestrictions() { return restrictions == null ? List.of() : restrictions; }
+    public void setRestrictions(List<RestrictionDTO> restrictions) {
+        this.restrictions = restrictions == null ? new ArrayList<>() : new ArrayList<>(restrictions);
     }
 
     /** Lý do thay đổi (chỉ có trong sự kiện PERMISSIONS_CHANGED). */

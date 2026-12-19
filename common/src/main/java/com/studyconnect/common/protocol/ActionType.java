@@ -108,5 +108,16 @@ public enum ActionType {
     DOCUMENT_DELETE,
     DOCUMENT_REPORT,
     /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
-    GET_MY_PERMISSIONS
+    GET_MY_PERMISSIONS,
+
+    // Protocol v3, Giai đoạn 2: báo cáo vi phạm và Moderator Center (dữ liệu: ModerationCommandDTO).
+    CONTENT_REPORT,
+    MODERATION_REPORTS,
+    MODERATION_REPORT_UPDATE,
+    MODERATION_SET_CONTENT_STATUS,
+    MODERATION_WARN_USER,
+    MODERATION_RESTRICT_USER,
+    MODERATION_LIFT_RESTRICTION,
+    MODERATION_RESTRICTIONS,
+    MODERATION_HISTORY
 }
