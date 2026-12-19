@@ -48,6 +48,29 @@ class DocumentLibraryPanelTest {
     }
 
     @Test
+    void askNexoraShowsOnlyWhenSupportedAndForVisibleDocuments() {
+        DocumentLibraryPanel library = panel(false);
+        DocumentDTO hidden = document(2, "pdf", 1000);
+        hidden.setStatus(DocumentDTO.HIDDEN);
+        library.setDocuments(List.of(document(1, "pdf", 1000), hidden), 0);
+        library.documentList().setSelectedIndex(0);
+        assertFalse(library.askButton().isVisible(), "Server cũ không có Nexora v3 thì không hiện nút");
+
+        List<DocumentDTO> asked = new ArrayList<>();
+        library.setAskNexoraHandler(asked::add);
+        assertTrue(library.askButton().isVisible());
+        library.askButton().doClick();
+        assertEquals(1, asked.size());
+        assertEquals(1, asked.get(0).getId());
+
+        library.documentList().setSelectedIndex(1);
+        assertFalse(library.askButton().isVisible(), "Tài liệu bị ẩn không hỏi được");
+        library.setAskNexoraHandler(null);
+        library.documentList().setSelectedIndex(0);
+        assertFalse(library.askButton().isVisible());
+    }
+
+    @Test
     void queriesFollowMode() {
         DocumentLibraryPanel library = panel(false);
         DocumentCommandDTO all = library.buildQuery(0);

@@ -59,6 +59,7 @@ public class AuthController {
     private DocumentLibraryController activeGroupDocumentController;
     private DocumentStatsController activeDocumentStatsController;
     private ModerationController activeModerationController;
+    private NexoraController activeNexoraController;
     private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
@@ -458,6 +459,7 @@ public class AuthController {
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
                 closeModerationController();
+                closeNexoraController();
             }
 
             @Override
@@ -468,6 +470,7 @@ public class AuthController {
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
                 closeModerationController();
+                closeNexoraController();
             }
         });
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
@@ -520,6 +523,19 @@ public class AuthController {
         updateModerationAccess();
         mainFrame.refreshRestrictionBanner();
 
+        // Server có lịch sử Nexora AI (giao thức v3, đã chạy V13): dùng lịch sử lưu ở Server;
+        // Server cũ: giữ luồng hỏi đáp cũ ở trên.
+        NexoraController nexora = new NexoraController(mainFrame.getNexoraPanel(),
+                new NexoraClientService(tcpClient, fileTransferClient, CurrentUser.getToken()), tcpClient);
+        if (nexora.start()) {
+            activeNexoraController = nexora;
+            mainFrame.setNexoraPageListener(nexora::onPageShown);
+            documentsPanel.setAskNexoraHandler(mainFrame::openNexoraWithLibraryDocument);
+            groupDocumentsPanel.setAskNexoraHandler(mainFrame::openNexoraWithLibraryDocument);
+        } else {
+            nexora.close();
+        }
+
         mainFrame.setVisible(true);
         startSessionServices();
 
@@ -567,6 +583,12 @@ public class AuthController {
     }
 
 
+
+    private void closeNexoraController() {
+        NexoraController nexora = activeNexoraController;
+        activeNexoraController = null;
+        if (nexora != null) nexora.close();
+    }
 
     private void closeModerationController() {
         ModerationController moderation = activeModerationController;
@@ -708,6 +730,7 @@ public class AuthController {
         }
         closeDocumentControllers();
         closeModerationController();
+        closeNexoraController();
         if (activeCallController != null) {
             activeCallController.close();
             activeCallController = null;

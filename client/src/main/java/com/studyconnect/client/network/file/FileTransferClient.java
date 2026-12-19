@@ -551,30 +551,28 @@ public class FileTransferClient {
         }
     }
 
-    public long uploadAiPdf(File file, String authToken)
-            throws IOException {
-
-        if (file == null || !file.isFile()
-                || !file.getName().toLowerCase(
-                java.util.Locale.ROOT
-        ).endsWith(".pdf")) {
-            throw new IllegalArgumentException(
-                    "Vui lòng chọn file PDF hợp lệ"
-            );
+    /** Đường cũ (Server chưa có lịch sử Nexora AI): chỉ gửi PDF. */
+    public long uploadAiPdf(File file, String authToken) throws IOException {
+        if (file == null || !file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+            throw new IllegalArgumentException("Vui lòng chọn file PDF hợp lệ");
         }
+        return uploadAiAttachment(file, authToken, 25L * 1024 * 1024);
+    }
 
-        if (authToken == null || authToken.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Bạn chưa đăng nhập"
-            );
-        }
-
+    /**
+     * Gửi một tệp cho Nexora AI (PDF, Office, ảnh, văn bản, mã nguồn theo {@link com.studyconnect.common.util.AiFormats}).
+     * Server tự kiểm tra lại định dạng, nội dung và dung lượng; giới hạn ở đây chỉ để báo lỗi sớm.
+     */
+    public long uploadAiAttachment(File file, String authToken, long maxBytes) throws IOException {
+        if (file == null || !file.isFile()) throw new IllegalArgumentException("Hãy chọn một tệp");
+        com.studyconnect.common.util.AiFormats.Format format = com.studyconnect.common.util.AiFormats
+                .forFileName(file.getName())
+                .orElseThrow(() -> new IllegalArgumentException("Nexora AI chưa hỗ trợ định dạng tệp này"));
+        if (authToken == null || authToken.isBlank()) throw new IllegalArgumentException("Bạn chưa đăng nhập");
         long fileSize = file.length();
-
-        if (fileSize <= 0 || fileSize > 25L * 1024 * 1024) {
-            throw new IllegalArgumentException(
-                    "PDF phải có dung lượng tối đa 25 MB"
-            );
+        if (fileSize <= 0) throw new IllegalArgumentException("Tệp không có dữ liệu");
+        if (maxBytes > 0 && fileSize > maxBytes) {
+            throw new IllegalArgumentException("Tệp gửi Nexora AI tối đa " + (maxBytes / (1024 * 1024)) + " MB");
         }
 
         Socket socket = new Socket();
@@ -601,7 +599,7 @@ public class FileTransferClient {
             output.writeUTF("UPLOAD_AI_ATTACHMENT");
             output.writeUTF(authToken);
             output.writeUTF(file.getName());
-            output.writeUTF("application/pdf");
+            output.writeUTF(format.mimeType());
             output.writeLong(fileSize);
 
             byte[] buffer = new byte[8192];
@@ -616,7 +614,7 @@ public class FileTransferClient {
 
                 if (read < 0) {
                     throw new EOFException(
-                            "Không thể đọc đủ dữ liệu PDF"
+                            "Không thể đọc đủ dữ liệu tệp"
                     );
                 }
 

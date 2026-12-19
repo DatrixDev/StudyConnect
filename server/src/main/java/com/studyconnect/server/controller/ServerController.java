@@ -33,6 +33,7 @@ import com.studyconnect.server.view.RoleEditorDialog;
 import com.studyconnect.server.view.RolesPanel;
 import com.studyconnect.server.event.ServerEventListener;
 import com.studyconnect.server.model.dao.AiMonitorDAO;
+import com.studyconnect.server.model.database.SchemaFeatures;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
 import com.studyconnect.server.model.dao.DocumentDAO;
@@ -376,6 +377,10 @@ public class ServerController implements ServerEventListener {
         view.getAiPanel().documents().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().services().addAction("Kiểm tra lại", false, false, ignored -> refreshAi());
         view.getAiPanel().logs().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().jobs().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().jobs().addAction("Lập chỉ mục lại tài liệu", false, true, this::reindexFromJob);
+        view.getAiPanel().errors().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().errors().addAction("Nạp tài liệu chưa có chỉ mục", true, false, ignored -> backfillIndex());
 
         DataTablePanel<ServerLog.Entry> logs = view.getLogPanel().entries();
         logs.addAction("Chi tiết", false, true, entry -> ServerTheme.showDetail(view, "Nhật ký",
@@ -504,7 +509,20 @@ public class ServerController implements ServerEventListener {
                 fileTransferServer = fileServer;
                 startedAt = System.currentTimeMillis();
                 try {
-                    InternalAiHttpServer aiServer = new InternalAiHttpServer(config);
+                    com.studyconnect.server.model.dao.DocumentDAO libraryDao = new com.studyconnect.server.model.dao.DocumentDAO();
+                    InternalAiHttpServer aiServer = new InternalAiHttpServer(config,
+                            tcpServer.getRequestRouter().getAiAccess(), new InternalAiHttpServer.LibrarySource() {
+                                @Override
+                                public java.util.Optional<com.studyconnect.common.dto.DocumentDTO> document(long id)
+                                        throws SQLException {
+                                    return libraryDao.findById(id, 0);
+                                }
+
+                                @Override
+                                public java.util.Optional<String> storedName(long id) throws SQLException {
+                                    return libraryDao.findStoredName(id);
+                                }
+                            });
                     aiServer.start();
                     aiHttpServer = aiServer;
                     aiHttpError = null;
@@ -1424,9 +1442,29 @@ public class ServerController implements ServerEventListener {
 
     private void refreshAi() {
         refreshAiOverview();
+        refreshAiGateway();
         TCPServer current = server;
-        view.getAiPanel().requests().setItems(current == null ? List.of()
-                : current.getRequestRouter().getStatistics().recent(ActionType.AI_RAG_QUERY));
+        List<RequestStatistics.RequestRecord> aiRequests = new ArrayList<>();
+        if (current != null) {
+            for (ActionType action : new ActionType[]{ActionType.AI_RAG_QUERY, ActionType.AI_CHAT_SEND,
+                    ActionType.AI_CHAT_RETRY}) {
+                aiRequests.addAll(current.getRequestRouter().getStatistics().recent(action));
+            }
+            aiRequests.sort((a, b) -> Long.compare(b.time(), a.time()));
+        }
+        view.getAiPanel().requests().setItems(aiRequests);
+        com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                : current.getRequestRouter().getAiChatService();
+        if (chat == null) {
+            view.getAiPanel().errors().setItems(List.of());
+        } else {
+            List<com.studyconnect.server.service.ai.AiGateway.ErrorEntry> errors =
+                    new ArrayList<>(chat.gateway().snapshot().recentErrors());
+            Collections.reverse(errors);
+            view.getAiPanel().errors().setItems(errors);
+        }
+        load("ai-jobs", view.getAiPanel().jobs(), () -> SchemaFeatures.nexoraAi()
+                ? new com.studyconnect.server.model.dao.AiJobDAO().recent(LIST_LIMIT) : List.of());
         load("ai-documents", view.getAiPanel().documents(), () -> aiMonitorDAO.findAiDocuments(LIST_LIMIT));
         load("ai-services", view.getAiPanel().services(), this::aiServices);
         List<ServerLog.Entry> aiLogs = new ArrayList<>();
@@ -1497,8 +1535,155 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
+    /** Hàng đợi, circuit, khả năng model và tình trạng chỉ mục: chỉ số liệu đo được, không ước lượng. */
+    private void refreshAiGateway() {
+        if (!loading.add("ai-gateway")) return;
+        TCPServer current = server;
+        new SwingWorker<Map<String, String>, Void>() {
+            @Override
+            protected Map<String, String> doInBackground() {
+                Map<String, String> values = new LinkedHashMap<>();
+                com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                        : current.getRequestRouter().getAiChatService();
+                if (chat == null) {
+                    values.put("Hội thoại Nexora AI", current == null ? "TCP Server đang dừng"
+                            : "Chưa bật (database chưa chạy V13 hoặc không kết nối được)");
+                    return values;
+                }
+                var settings = chat.settings();
+                values.put("Workflow hỏi đáp (NEXORA_CHAT_URL)", settings.chatConfigured()
+                        ? stripQuery(settings.chatUrl()) : "Chưa cấu hình");
+                values.put("Workflow nạp tài liệu (NEXORA_INGEST_URL)", settings.ingestConfigured()
+                        ? stripQuery(settings.ingestUrl()) : "Chưa cấu hình");
+                var snapshot = chat.gateway().snapshot();
+                values.put("Yêu cầu đã nhận / hoàn tất / lỗi / hủy / từ chối",
+                        snapshot.submitted() + " / " + snapshot.completed() + " / " + snapshot.failed() + " / "
+                                + snapshot.cancelled() + " / " + snapshot.rejected());
+                values.put("Đang xử lý / chờ (hỏi đáp) / chờ (nạp tài liệu)", snapshot.running() + " / "
+                        + snapshot.queuedInteractive() + " / " + snapshot.queuedBackground());
+                values.put("Thời gian xử lý trung bình / gần nhất", snapshot.completed() == 0 ? "Chưa có dữ liệu"
+                        : snapshot.averageLatencyMs() + " ms / " + snapshot.lastLatencyMs() + " ms");
+                snapshot.circuits().forEach((target, state) -> {
+                    long wait = snapshot.retryAfterMillis().getOrDefault(target, 0L);
+                    values.put("Circuit " + target, switch (state) {
+                        case CLOSED -> "Bình thường";
+                        case HALF_OPEN -> "Đang thử lại";
+                        case OPEN -> "Tạm ngắt, thử lại sau " + Math.max(1, wait / 1000) + " giây";
+                    });
+                });
+                var health = chat.health();
+                if (health != null) {
+                    var capabilities = health.capabilities();
+                    values.put("Model trả lời", valueOr(capabilities.model(), "Chưa cấu hình NEXORA_CHAT_MODEL")
+                            + (capabilities.modelInstalled() == null ? "" : capabilities.modelInstalled()
+                            ? " (đã cài)" : " (chưa có trong Ollama)"));
+                    values.put("Đọc ảnh trực tiếp (Vision)", yesNoUnknown(capabilities.vision()));
+                    values.put("OCR", capabilities.ocr() == null ? "Chưa kiểm tra được"
+                            : capabilities.ocr() ? "Có (" + String.join(", ", capabilities.ocrLanguages()) + ")" : "Không");
+                    values.put("Đọc DOC/XLS/PPT (LibreOffice)", yesNoUnknown(capabilities.legacyOffice()));
+                }
+                try {
+                    if (SchemaFeatures.nexoraAi()) {
+                        var index = new com.studyconnect.server.model.dao.AiJobDAO().indexSummary();
+                        values.put("Tài liệu đã lập chỉ mục / đang chờ / lỗi / đã gỡ", index.indexed() + " / "
+                                + (index.pending() + index.indexing()) + " / " + index.failed() + " / " + index.removed());
+                        values.put("Số đoạn trong Qdrant (theo kết quả workflow) / trang OCR",
+                                index.chunks() + " / " + index.ocrPages());
+                    }
+                } catch (SQLException exception) {
+                    values.put("Lập chỉ mục tài liệu", "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
+                }
+                return values;
+            }
+
+            @Override
+            protected void done() {
+                loading.remove("ai-gateway");
+                try {
+                    view.getAiPanel().gateway().setValues(get());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.getAiPanel().gateway().setNote("Không thể đọc hàng đợi AI: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private static String yesNoUnknown(Boolean value) {
+        return value == null ? "Chưa kiểm tra được" : value ? "Có" : "Không";
+    }
+
+    private static String stripQuery(String url) {
+        int query = url.indexOf('?');
+        return query < 0 ? url : url.substring(0, query);
+    }
+
+    private void reindexFromJob(com.studyconnect.server.model.dao.AiJobStore.Job job) {
+        TCPServer current = server;
+        var indexing = current == null ? null : current.getRequestRouter().getAiIndexingService();
+        if (indexing == null || !indexing.configured()) {
+            view.showError("Chưa cấu hình workflow nạp tài liệu (NEXORA_INGEST_URL).");
+            return;
+        }
+        if (!"document".equals(job.targetType()) || job.targetId() == null) {
+            view.showError("Hãy chọn một yêu cầu lập chỉ mục tài liệu.");
+            return;
+        }
+        long documentId = job.targetId();
+        runPrivileged("Không lập chỉ mục lại được", Permission.AI_MONITOR, (access, actor) -> {
+            try {
+                indexing.reindex(documentId);
+            } catch (Exception exception) {
+                auditService.record(actor, "AI_DOCUMENT_REINDEX", "DOCUMENT", documentId, AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "AI_DOCUMENT_REINDEX", "DOCUMENT", documentId, "Lập chỉ mục lại cho Nexora AI");
+            adminLog("Yêu cầu lập chỉ mục lại tài liệu #" + documentId);
+        }, this::refreshAi);
+    }
+
+    private void backfillIndex() {
+        TCPServer current = server;
+        var indexing = current == null ? null : current.getRequestRouter().getAiIndexingService();
+        if (indexing == null || !indexing.configured()) {
+            view.showError("Chưa cấu hình workflow nạp tài liệu (NEXORA_INGEST_URL).");
+            return;
+        }
+        if (JOptionPane.showConfirmDialog(view, "Đưa mọi tài liệu đang hiển thị chưa có chỉ mục (hoặc lần trước lỗi) "
+                        + "vào hàng đợi nạp Qdrant? Việc này chạy nền và có thể tốn nhiều thời gian trên máy AI.",
+                "Nạp tài liệu vào Nexora AI", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE)
+                != JOptionPane.OK_OPTION) {
+            return;
+        }
+        runPrivileged("Không nạp được tài liệu", Permission.AI_MONITOR, (access, actor) -> {
+            int count;
+            try {
+                count = indexing.backfill();
+            } catch (Exception exception) {
+                auditService.record(actor, "AI_INDEX_BACKFILL", "AI", null, AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "AI_INDEX_BACKFILL", "AI", null, "Đưa " + count + " tài liệu vào hàng đợi");
+            adminLog("Đưa " + count + " tài liệu vào hàng đợi lập chỉ mục Nexora AI");
+        }, this::refreshAi);
+    }
+
     private List<ServiceStatusDTO> aiServices() {
         List<ServiceStatusDTO> services = new ArrayList<>();
+        TCPServer running = server;
+        var chat = running == null ? null : running.getRequestRouter().getAiChatService();
+        if (chat != null && chat.health() != null) {
+            chat.health().checkNow();
+            chat.health().statuses().values().forEach(status -> services.add(new ServiceStatusDTO(
+                    status.service().label(), Boolean.TRUE.equals(status.up()),
+                    !status.configured() ? "Chưa cấu hình địa chỉ kiểm tra"
+                            : status.up() == null ? "Chưa kiểm tra"
+                            : (status.up() ? "Phản hồi sau " + status.latencyMs() + " ms" : "Lỗi")
+                            + (status.detail() == null ? "" : " — " + status.detail()))));
+        }
         services.add(new ServiceStatusDTO("AI HTTP nội bộ (" + aiHttpAddress() + ")", aiHttpServer != null,
                 aiHttpServer != null ? "Nhận yêu cầu xác thực phiên từ n8n" : valueOr(aiHttpError, "Không chạy")));
         TCPServer current = server;

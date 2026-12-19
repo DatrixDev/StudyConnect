@@ -49,3 +49,7 @@ build/
 /.verification-build/
 /.runtime/
 /deploy/**/__pycache__/
+
+# Python
+**/__pycache__/
+*.pyc

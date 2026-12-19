@@ -99,6 +99,11 @@ public final class ActionPermissions {
 
         // Nexora AI.
         rules.put(ActionType.AI_RAG_QUERY, perm(Permission.AI_CHAT));
+        for (ActionType action : new ActionType[]{ActionType.AI_STATUS, ActionType.AI_CONVERSATION_LIST,
+                ActionType.AI_CONVERSATION_GET, ActionType.AI_CONVERSATION_RENAME, ActionType.AI_CONVERSATION_DELETE,
+                ActionType.AI_CHAT_SEND, ActionType.AI_CHAT_CANCEL, ActionType.AI_CHAT_RETRY}) {
+            rules.put(action, perm(Permission.AI_CHAT));
+        }
 
         // Báo cáo vi phạm và Moderator Center. Hạn chế vô thời hạn cần thêm USER_LOCK (ModerationService).
         rules.put(ActionType.CONTENT_REPORT, perm(Permission.CONTENT_REPORT));

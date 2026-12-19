@@ -447,7 +447,7 @@ public class ServerFrame extends JFrame {
             case COMMUNICATION_PAGE -> setHeader("Quản lý giao tiếp",
                     "Metadata tin nhắn, cuộc gọi thoại và video đang diễn ra/lịch sử");
             case FILES_PAGE -> setHeader("Quản lý tệp", "Tệp đính kèm và phiên truyền tải của File Server");
-            case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái chỉ đọc của dịch vụ AI, không thay đổi logic AI");
+            case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái dịch vụ, hàng đợi và chỉ mục tài liệu của Nexora AI");
             case LOGS_PAGE -> setHeader("Nhật ký hệ thống", "Nhật ký Server, kết nối, xác thực, quản trị, lỗi và AI");
             case SETTINGS_PAGE -> setHeader("Cài đặt Server", "Mạng, database, thread pool, timeout, lưu trữ, nhật ký");
             case ROLES_PAGE -> setHeader("Vai trò & quyền", "Vai trò, quyền và tài khoản quản trị (RBAC)");

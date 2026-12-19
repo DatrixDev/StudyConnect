@@ -110,6 +110,15 @@ public enum ActionType {
     // v3 + FEATURE_DOCUMENT_STATS (Giai đoạn 3): thống kê đóng góp của chính mình và bảng xếp hạng công khai.
     DOCUMENT_MY_STATS,
     DOCUMENT_LEADERBOARD,
+    // v3 + FEATURE_AI_CONVERSATIONS (Giai đoạn 4): Nexora AI có lịch sử lưu ở Server (dữ liệu: AiCommandDTO).
+    AI_STATUS,
+    AI_CONVERSATION_LIST,
+    AI_CONVERSATION_GET,
+    AI_CONVERSATION_RENAME,
+    AI_CONVERSATION_DELETE,
+    AI_CHAT_SEND,
+    AI_CHAT_CANCEL,
+    AI_CHAT_RETRY,
     /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
     GET_MY_PERMISSIONS,
 

@@ -110,6 +110,26 @@ public final class ServerConfig {
         if (!ragUrl.isEmpty() && !ragUrl.startsWith("http://") && !ragUrl.startsWith("https://")) {
             throw new IllegalArgumentException("URL Nexora RAG phải bắt đầu bằng http:// hoặc https://");
         }
+        requireHttpUrl("ai.chat.url", "URL workflow Nexora Chat");
+        requireHttpUrl("ai.ingest.url", "URL workflow nạp tài liệu");
+        requireHttpUrl("ai.health.n8n.url", "URL kiểm tra n8n");
+        requireHttpUrl("ai.health.ollama.url", "URL Ollama");
+        requireHttpUrl("ai.health.qdrant.url", "URL Qdrant");
+        requireHttpUrl("ai.health.extractor.url", "URL Document Extractor");
+        requireRange(getAiIngestTimeoutSeconds(), 30, 1800, "Timeout nạp tài liệu AI");
+        requireRange(getAiRetryMax(), 0, 3, "Số lần thử lại yêu cầu AI");
+        requireRange(getAiCircuitFailures(), 1, 50, "Số lỗi liên tiếp trước khi ngắt Nexora AI");
+        requireRange(getAiCircuitOpenSeconds(), 5, 600, "Thời gian ngắt Nexora AI");
+        requireRange(getAiQueueCapacity(), 1, 500, "Sức chứa hàng đợi AI");
+        requireRange(getAiMaxPendingPerUser(), 1, 10, "Số yêu cầu AI đang chờ của mỗi người");
+        requireRange(getAiDailyRequestsPerUser(), 1, 100_000, "Số yêu cầu AI mỗi người mỗi ngày");
+        requireRange(getAiHistoryMessages(), 0, 40, "Số tin nhắn trước gửi kèm làm ngữ cảnh");
+        requireRange(getAiHistoryChars(), 0, 32_000, "Số ký tự ngữ cảnh hội thoại");
+        requireRange(getAiHealthIntervalSeconds(), 10, 3600, "Chu kỳ kiểm tra dịch vụ AI");
+        String vision = text("ai.vision.enabled");
+        if (!vision.isEmpty() && !"true".equalsIgnoreCase(vision) && !"false".equalsIgnoreCase(vision)) {
+            throw new IllegalArgumentException("ai.vision.enabled chỉ nhận true hoặc false");
+        }
     }
 
     public String getBindHost() { return text("server.bind.host"); }
@@ -159,6 +179,32 @@ public final class ServerConfig {
         if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment.trim();
         String configured = text("ai.rag.url");
         return configured.isEmpty() ? DEFAULT_AI_RAG_URL : configured;
+    }
+
+    /** Biến môi trường (nếu có) rồi đến server.properties; chuỗi rỗng = chưa cấu hình. */
+    public String aiSetting(String key, String environmentName) {
+        String fromEnvironment = environmentName == null ? null : System.getenv(environmentName);
+        if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment.trim();
+        return text(key);
+    }
+
+    public int getAiIngestTimeoutSeconds() { return number("ai.ingest.timeout.seconds"); }
+    public int getAiRetryMax() { return number("ai.retry.max"); }
+    public int getAiCircuitFailures() { return number("ai.circuit.failures"); }
+    public int getAiCircuitOpenSeconds() { return number("ai.circuit.open.seconds"); }
+    public int getAiQueueCapacity() { return number("ai.queue.capacity"); }
+    public int getAiMaxPendingPerUser() { return number("ai.max.pending.per.user"); }
+    public int getAiDailyRequestsPerUser() { return number("ai.daily.requests.per.user"); }
+    public int getAiHistoryMessages() { return number("ai.history.messages"); }
+    public int getAiHistoryChars() { return number("ai.history.chars"); }
+    public int getAiHealthIntervalSeconds() { return number("ai.health.interval.seconds"); }
+    public boolean isAiVisionEnabled() { return !"false".equalsIgnoreCase(text("ai.vision.enabled")); }
+
+    private void requireHttpUrl(String key, String label) {
+        String value = text(key);
+        if (!value.isEmpty() && !value.startsWith("http://") && !value.startsWith("https://")) {
+            throw new IllegalArgumentException(label + " phải bắt đầu bằng http:// hoặc https://");
+        }
     }
 
     public boolean isAiRagUrlDefault() {
@@ -254,6 +300,25 @@ public final class ServerConfig {
         properties.setProperty("ai.rag.url", "");
         properties.setProperty("ai.rag.timeout.seconds", "60");
         properties.setProperty("ai.max.concurrent.requests", "4");
+        // Giai đoạn 4 — Nexora AI có lịch sử. URL để trống = chưa cấu hình; biến môi trường được ưu tiên.
+        properties.setProperty("ai.chat.url", "");
+        properties.setProperty("ai.ingest.url", "");
+        properties.setProperty("ai.health.n8n.url", "");
+        properties.setProperty("ai.health.ollama.url", "");
+        properties.setProperty("ai.health.qdrant.url", "");
+        properties.setProperty("ai.health.extractor.url", "");
+        properties.setProperty("ai.chat.model", "");
+        properties.setProperty("ai.vision.enabled", "true");
+        properties.setProperty("ai.ingest.timeout.seconds", "300");
+        properties.setProperty("ai.retry.max", "1");
+        properties.setProperty("ai.circuit.failures", "5");
+        properties.setProperty("ai.circuit.open.seconds", "30");
+        properties.setProperty("ai.queue.capacity", "32");
+        properties.setProperty("ai.max.pending.per.user", "2");
+        properties.setProperty("ai.daily.requests.per.user", "200");
+        properties.setProperty("ai.history.messages", "10");
+        properties.setProperty("ai.history.chars", "8000");
+        properties.setProperty("ai.health.interval.seconds", "30");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {

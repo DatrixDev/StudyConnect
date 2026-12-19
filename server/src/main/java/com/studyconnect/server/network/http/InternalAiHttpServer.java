@@ -5,6 +5,13 @@ import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.AiAttachmentDAO;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.security.AiRequestGrants;
+import com.studyconnect.server.service.ai.AiAccess;
+import com.studyconnect.common.dto.AiCommandDTO;
+import com.studyconnect.common.dto.DocumentDTO;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import com.studyconnect.server.util.ServerConfig;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -37,6 +44,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>{@code GET /internal/ai/attachments/{id}/metadata|content} — tệp đính kèm bài viết đang hiển thị.</li>
  *   <li>{@code GET /internal/ai/ai-attachments/{id}/metadata|content} — tệp người dùng tải lên riêng cho AI;
  *       cần thêm header {@code X-StudyConnect-AI-Grant} là grant của đúng câu hỏi đang xử lý tệp đó.</li>
+ *   <li>{@code POST /internal/ai/rag/filter} — body {@code {"grantToken": "...", "candidates": [{"sourceType", "id"}]}}:
+ *       Server trả về các nguồn người hỏi được phép xem (kèm tên lấy từ database). Workflow phải gọi bước này
+ *       với kết quả tìm kiếm Qdrant trước khi đưa đoạn tài liệu cho model.</li>
+ *   <li>{@code GET /internal/ai/documents/{id}/metadata|content} — tài liệu thư viện đang hiển thị; cần header
+ *       {@code X-StudyConnect-AI-Grant} là grant cấp cho đúng tài liệu đó (nạp tài liệu hoặc hỏi về tài liệu).</li>
  * </ul>
  */
 public class InternalAiHttpServer {
@@ -44,6 +56,8 @@ public class InternalAiHttpServer {
     static final String SECRET_HEADER = "X-StudyConnect-Internal-Secret";
     static final String GRANT_HEADER = "X-StudyConnect-AI-Grant";
     private static final int MAX_AUTHORIZE_BODY = 4096;
+    static final int MAX_FILTER_BODY = 64 * 1024;
+    static final int MAX_FILTER_CANDIDATES = 50;
 
     /** Nguồn dữ liệu tệp; tách ra để kiểm thử không cần MySQL. */
     public interface AttachmentSource {
@@ -60,7 +74,31 @@ public class InternalAiHttpServer {
         }
     }
 
-    private record RagAuthorizeResponse(boolean authorized, long userId, Long attachmentId, Long aiAttachmentId) {
+    private record RagAuthorizeResponse(boolean authorized, long userId, Long attachmentId, Long aiAttachmentId,
+                                        Long documentId, String purpose, boolean openScope) {
+    }
+
+    /** Tài liệu thư viện cho workflow nạp tài liệu; tách ra để kiểm thử không cần MySQL. */
+    public interface LibrarySource {
+        Optional<DocumentDTO> document(long id) throws SQLException;
+
+        Optional<String> storedName(long id) throws SQLException;
+    }
+
+    private record FilterCandidate(String sourceType, Long id) {
+    }
+
+    private record FilterRequest(String grantToken, List<FilterCandidate> candidates) {
+    }
+
+    private record AllowedSource(String sourceType, long id, String title) {
+    }
+
+    private record FilterResponse(List<AllowedSource> allowed) {
+    }
+
+    private record LibraryMetadata(long documentId, String title, String fileName, String mimeType, long sizeBytes,
+                                   String subject) {
     }
 
     private record AiAttachmentMetadata(long aiAttachmentId, long userId, String fileName, String mimeType,
@@ -83,20 +121,44 @@ public class InternalAiHttpServer {
     private final long maxBytes;
     private final AiRequestGrants grants;
     private final AttachmentSource attachments;
+    private final AiAccess access;
+    private final Path libraryDirectory;
+    private final LibrarySource library;
     private HttpServer server;
     private ExecutorService executor;
 
     /** Cấu hình từ server.properties, secret từ biến môi trường. */
     public InternalAiHttpServer(ServerConfig config) {
+        this(config, null, null);
+    }
+
+    /**
+     * @param access  kiểm tra quyền nguồn tài liệu (null: chưa bật lọc RAG, endpoint trả 503)
+     * @param library tài liệu thư viện (null: endpoint tài liệu trả 404)
+     */
+    public InternalAiHttpServer(ServerConfig config, AiAccess access, LibrarySource library) {
         this(config.getAiHttpBindHost(), config.getAiHttpPort(), System.getenv(SECRET_ENV),
                 Paths.get(config.getUploadDirectory()), Paths.get(config.getAiUploadDirectory()),
-                Math.max(config.getAiMaxPdfMb(), config.getMaxDocumentMb()) * 1024L * 1024L,
-                AiRequestGrants.getDefault(), defaultSource());
+                Math.max(Math.max(config.getAiMaxPdfMb(), config.getMaxDocumentMb()), config.getMaxLibraryMb())
+                        * 1024L * 1024L,
+                AiRequestGrants.getDefault(), defaultSource(), access, Paths.get(config.getLibraryDirectory()),
+                library);
     }
 
     public InternalAiHttpServer(String bindHost, int port, String internalSecret, Path postDirectory,
                                 Path aiDirectory, long maxBytes, AiRequestGrants grants,
                                 AttachmentSource attachments) {
+        this(bindHost, port, internalSecret, postDirectory, aiDirectory, maxBytes, grants, attachments, null,
+                aiDirectory, null);
+    }
+
+    public InternalAiHttpServer(String bindHost, int port, String internalSecret, Path postDirectory,
+                                Path aiDirectory, long maxBytes, AiRequestGrants grants,
+                                AttachmentSource attachments, AiAccess access, Path libraryDirectory,
+                                LibrarySource library) {
+        this.access = access;
+        this.libraryDirectory = libraryDirectory.toAbsolutePath().normalize();
+        this.library = library;
         this.bindHost = bindHost;
         this.port = port;
         this.internalSecret = internalSecret;
@@ -144,6 +206,8 @@ public class InternalAiHttpServer {
         created.createContext("/internal/ai/health", this::health);
         created.createContext("/internal/ai/auth-check", exchange -> guarded(exchange, "GET", this::authCheck));
         created.createContext("/internal/ai/rag/authorize", exchange -> guarded(exchange, "POST", this::authorize));
+        created.createContext("/internal/ai/rag/filter", exchange -> guarded(exchange, "POST", this::filter));
+        created.createContext("/internal/ai/documents/", exchange -> guarded(exchange, "GET", this::libraryDocument));
         created.createContext("/internal/ai/attachments/",
                 exchange -> guarded(exchange, "GET", this::postAttachment));
         created.createContext("/internal/ai/ai-attachments/",
@@ -249,12 +313,104 @@ public class InternalAiHttpServer {
         // Chỉ chấp nhận grant ngắn hạn; session token đăng nhập không còn được gửi ra ngoài và bị từ chối.
         Optional<AiRequestGrants.Grant> grant = grants.find(request.token());
         if (grant.isEmpty()) {
-            sendJson(exchange, 401, new RagAuthorizeResponse(false, 0, null, null));
+            sendJson(exchange, 401, new RagAuthorizeResponse(false, 0, null, null, null, null, false));
             return;
         }
         AiRequestGrants.Grant value = grant.get();
         sendJson(exchange, 200, new RagAuthorizeResponse(true, value.userId(), value.attachmentId(),
-                value.aiAttachmentId()));
+                value.aiAttachmentId(), value.documentId(), value.purpose(), value.openScope()));
+    }
+
+    /** Giữ lại các nguồn người hỏi được phép xem, theo phạm vi của grant. */
+    private void filter(HttpExchange exchange) throws IOException, SQLException {
+        if (access == null) {
+            exchange.sendResponseHeaders(503, -1);
+            return;
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(MAX_FILTER_BODY + 1);
+        if (body.length > MAX_FILTER_BODY) {
+            exchange.sendResponseHeaders(413, -1);
+            return;
+        }
+        FilterRequest request;
+        try {
+            request = JsonUtils.fromJson(new String(body, StandardCharsets.UTF_8), FilterRequest.class);
+        } catch (JsonSyntaxException exception) {
+            exchange.sendResponseHeaders(400, -1);
+            return;
+        }
+        if (request == null || request.grantToken() == null || request.candidates() == null
+                || request.candidates().size() > MAX_FILTER_CANDIDATES) {
+            exchange.sendResponseHeaders(400, -1);
+            return;
+        }
+        Optional<AiRequestGrants.Grant> found = grants.find(request.grantToken());
+        if (found.isEmpty() || !AiRequestGrants.PURPOSE_QUERY.equals(found.get().purpose())) {
+            sendJson(exchange, 401, new FilterResponse(List.of()));
+            return;
+        }
+        AiRequestGrants.Grant grant = found.get();
+        List<AllowedSource> allowed = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (FilterCandidate candidate : request.candidates()) {
+            if (candidate == null || candidate.sourceType() == null || candidate.id() == null || candidate.id() <= 0) {
+                continue;
+            }
+            String type = candidate.sourceType();
+            long id = candidate.id();
+            if (!seen.add(type + ":" + id) || !withinScope(grant, type, id)) continue;
+            Optional<AiAccess.Source> source = access.find(grant.userId(), type, id);
+            source.ifPresent(value -> allowed.add(new AllowedSource(type, id, value.name())));
+        }
+        sendJson(exchange, 200, new FilterResponse(allowed));
+    }
+
+    /** Grant gắn với một tệp chỉ cho phép đúng tệp đó; grant mở cho phép mọi nguồn người hỏi có quyền xem. */
+    static boolean withinScope(AiRequestGrants.Grant grant, String type, long id) {
+        if (grant.openScope()) return !AiCommandDTO.SOURCE_AI_ATTACHMENT.equals(type);
+        return switch (type) {
+            case AiCommandDTO.SOURCE_POST_ATTACHMENT -> grant.attachmentId() != null && grant.attachmentId() == id;
+            case AiCommandDTO.SOURCE_AI_ATTACHMENT -> grant.aiAttachmentId() != null && grant.aiAttachmentId() == id;
+            case AiCommandDTO.SOURCE_DOCUMENT -> grant.documentId() != null && grant.documentId() == id;
+            default -> false;
+        };
+    }
+
+    private void libraryDocument(HttpExchange exchange) throws IOException, SQLException {
+        Target target = parse(exchange.getRequestURI().getPath(), "/internal/ai/documents/");
+        if (target == null) {
+            exchange.sendResponseHeaders(400, -1);
+            return;
+        }
+        Optional<AiRequestGrants.Grant> grant = grants.find(exchange.getRequestHeaders().getFirst(GRANT_HEADER));
+        if (grant.isEmpty() || grant.get().documentId() == null || grant.get().documentId() != target.id()) {
+            exchange.sendResponseHeaders(403, -1);
+            return;
+        }
+        if (library == null) {
+            exchange.sendResponseHeaders(404, -1);
+            return;
+        }
+        Optional<DocumentDTO> document = library.document(target.id())
+                .filter(found -> DocumentDTO.ACTIVE.equals(found.getStatus()));
+        if (document.isEmpty()) {
+            exchange.sendResponseHeaders(404, -1);
+            return;
+        }
+        DocumentDTO value = document.get();
+        if (target.metadata()) {
+            sendJson(exchange, 200, new LibraryMetadata(value.getId(), value.getTitle(), value.getOriginalName(),
+                    value.getMimeType(), value.getSizeBytes(), value.getSubject()));
+            return;
+        }
+        Optional<String> storedName = library.storedName(target.id());
+        if (storedName.isEmpty() || storedName.get().contains("/") || storedName.get().contains("\\")
+                || storedName.get().contains("..")) {
+            exchange.sendResponseHeaders(404, -1);
+            return;
+        }
+        sendFile(exchange, libraryDirectory, libraryDirectory.resolve(storedName.get()).toString(),
+                value.getMimeType(), value.getOriginalName());
     }
 
     private void postAttachment(HttpExchange exchange) throws IOException, SQLException {

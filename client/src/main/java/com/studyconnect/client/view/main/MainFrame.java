@@ -83,6 +83,7 @@ public class MainFrame extends JFrame {
     private final JPanel moderationHost = new JPanel(new BorderLayout());
     private SidebarMenuButton moderationMenuButton;
     private Runnable moderationPageListener;
+    private Runnable nexoraPageListener;
     private final JPanel restrictionBanner = new JPanel(new BorderLayout(10, 0));
     private final JLabel restrictionText = new JLabel();
     private final Timer restrictionTimer = new Timer(60_000, event -> refreshRestrictionBanner());
@@ -149,6 +150,17 @@ public class MainFrame extends JFrame {
             );
         }
     }
+    /** Mở Nexora AI với một tài liệu thư viện (chỉ khi Server có Nexora AI v3). */
+    public void openNexoraWithLibraryDocument(com.studyconnect.common.dto.DocumentDTO document) {
+        if (document == null || nexoraPanel == null) return;
+        if (!nexoraPanel.openLibraryDocumentChat(document.getId(), document.getTitle())) return;
+        contentLayout.show(contentDeck, "ai-asian");
+        if (nexoraPageListener != null) nexoraPageListener.run();
+        for (int i = 0; i < menuButtons.size(); i++) {
+            menuButtons.get(i).setActive(i == 4);
+        }
+    }
+
     public void openNexoraWithDocument(PostAttachmentDTO attachmentDTO) {
         if(attachmentDTO == null ||  nexoraPanel  == null) {
             return;
@@ -158,6 +170,7 @@ public class MainFrame extends JFrame {
         contentLayout.show(
                 contentDeck,"ai-asian"
         );
+        if (nexoraPageListener != null) nexoraPageListener.run();
         for(int i = 0 ;  i< menuButtons.size() ; i++) {
             menuButtons.get(i).setActive(i == 4);
         }
@@ -583,6 +596,9 @@ public class MainFrame extends JFrame {
             }
             if ("moderation".equals(card) && moderationPageListener != null) {
                 moderationPageListener.run();
+            }
+            if ("ai-asian".equals(card) && nexoraPageListener != null) {
+                nexoraPageListener.run();
             }
         });
         menuButtons.add(button);
@@ -1325,6 +1341,15 @@ public class MainFrame extends JFrame {
 
     public void setDocumentsPageListener(Runnable listener) {
         this.documentsPageListener = listener;
+    }
+
+    /** Gọi mỗi khi mở trang Nexora AI (tải lại lịch sử hội thoại từ Server). */
+    public void setNexoraPageListener(Runnable listener) {
+        this.nexoraPageListener = listener;
+    }
+
+    public AiAsianPanel getNexoraPanel() {
+        return nexoraPanel;
     }
 
     public void setModerationPanel(JComponent panel) {

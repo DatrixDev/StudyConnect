@@ -2,7 +2,9 @@ package com.studyconnect.client.view.ai;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.client.view.message.MessageBubble;
+import com.studyconnect.common.dto.AiMessageDTO;
 import com.studyconnect.common.dto.MessageDTO;
+import com.studyconnect.common.util.AiFormats;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -35,6 +37,9 @@ public class AiChatPanel extends JPanel {
             new JPanel(new BorderLayout());
     private final JPanel composerPanel;
     private final Runnable onSend;
+    /** Định dạng được chọn; mặc định là PDF (luồng cũ), Server mới gửi danh sách đầy đủ qua AI_STATUS. */
+    private List<String> allowedExtensions = List.of("pdf");
+    private boolean singleFile;
 
     public AiChatPanel(Runnable onSend) {
         super(new BorderLayout());
@@ -96,30 +101,66 @@ public class AiChatPanel extends JPanel {
         return messagesScroll.getVerticalScrollBar().getValue();
     }
 
+    /** Định dạng tệp người dùng được chọn (theo khả năng thật của máy AI do Server báo). */
+    public void setAllowedExtensions(List<String> extensions) {
+        allowedExtensions = extensions == null || extensions.isEmpty() ? List.of("pdf") : List.copyOf(extensions);
+    }
+
+    List<String> getAllowedExtensions() {
+        return allowedExtensions;
+    }
+
+    /** Mỗi câu hỏi chỉ kèm một tệp (lịch sử lưu ở Server). */
+    public void setSingleFile(boolean singleFile) {
+        this.singleFile = singleFile;
+    }
+
+    public void setSendEnabled(boolean enabled) {
+        sendButton.setEnabled(enabled);
+        sendButton.setToolTipText(enabled ? "Gửi câu hỏi" : "Đang chờ Nexora AI trả lời");
+    }
+
+    boolean isSendEnabled() {
+        return sendButton.isEnabled();
+    }
+
+    JButton sendButton() {
+        return sendButton;
+    }
+
+    void addSelectedFileForTest(File file) {
+        selectedFiles.add(file);
+    }
+
+    private String[] extensionsOf(String... groups) {
+        return allowedExtensions.stream().filter(extension -> {
+            if (groups.length == 0) return true;
+            AiFormats.Format format = AiFormats.forExtension(extension).orElse(null);
+            if (format == null) return "pdf".equals(extension) && List.of(groups).contains(AiFormats.GROUP_OFFICE);
+            return List.of(groups).contains(format.group());
+        }).toArray(String[]::new);
+    }
+
     private void chooseFile(String type) {
 
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Chọn tệp đính kèm");
-        chooser.setMultiSelectionEnabled(true);
+        chooser.setMultiSelectionEnabled(!singleFile);
 
-        if ("image".equals(type)) {
-            chooser.setFileFilter(
-                    new FileNameExtensionFilter(
-                            "Ảnh (*.png, *.jpg, *.jpeg, *.webp)",
-                            "png", "jpg", "jpeg", "webp"
-                    )
-            );
-            chooser.setAcceptAllFileFilterUsed(false);
-
-        } else if ("document".equals(type)) {
-            chooser.setFileFilter(
-                    new FileNameExtensionFilter(
-                            "Tài liệu (*.pdf, *.doc, *.docx, *.txt)",
-                            "pdf", "doc", "docx", "txt"
-                    )
-            );
-            chooser.setAcceptAllFileFilterUsed(false);
+        String[] extensions = "image".equals(type) ? extensionsOf(AiFormats.GROUP_IMAGE)
+                : "document".equals(type) ? extensionsOf(AiFormats.GROUP_OFFICE, AiFormats.GROUP_LEGACY_OFFICE,
+                AiFormats.GROUP_TEXT, AiFormats.GROUP_CODE)
+                : extensionsOf();
+        if (extensions.length == 0) {
+            JOptionPane.showMessageDialog(this, "image".equals(type)
+                    ? "Máy AI hiện chưa đọc được ảnh (chưa có OCR hoặc model Vision)."
+                    : "Nexora AI hiện chưa nhận loại tệp này.", "Nexora AI", JOptionPane.INFORMATION_MESSAGE);
+            return;
         }
+        String label = "image".equals(type) ? "Ảnh" : "document".equals(type) ? "Tài liệu" : "Tệp được hỗ trợ";
+        chooser.setFileFilter(new FileNameExtensionFilter(label + " (" + String.join(", ", extensions) + ")",
+                extensions));
+        chooser.setAcceptAllFileFilterUsed(false);
 
         int result = chooser.showOpenDialog(this);
 
@@ -127,18 +168,20 @@ public class AiChatPanel extends JPanel {
             return;
         }
 
-        File[] files = chooser.getSelectedFiles();
+        File[] files = singleFile ? new File[]{chooser.getSelectedFile()} : chooser.getSelectedFiles();
+        if (singleFile) selectedFiles.clear();
 
         for (File file : files) {
+            if (file == null) continue;
             if (file.isFile() && !selectedFiles.contains(file)) {
                 selectedFiles.add(file);
             }
         }
 
         if (!selectedFiles.isEmpty()) {
-            selectedFileLabel.setText(
-                    "Đã chọn " + selectedFiles.size() + " tệp"
-            );
+            selectedFileLabel.setText(selectedFiles.size() == 1
+                    ? "Đính kèm: " + shorten(selectedFiles.get(0).getName(), 32)
+                    : "Đã chọn " + selectedFiles.size() + " tệp");
 
             selectedFileLabel.setToolTipText(
                     selectedFiles.stream()
@@ -373,6 +416,63 @@ public class AiChatPanel extends JPanel {
                 bar.setValue(oldScrollValue);
             }
         });
+    }
+
+    private static String shorten(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
+    }
+
+    /** Hội thoại lưu ở Server: câu trả lời hiển thị Markdown an toàn, nguồn, trạng thái và các nút thao tác. */
+    public void renderServerMessages(List<AiMessageDTO> messages, AiMessageView.Actions actions,
+                                     boolean scrollBottom, int oldScrollValue) {
+        showConversation();
+        messagesList.removeAll();
+        LocalDate previousDate = null;
+        int latest = -1;
+        for (int index = messages.size() - 1; index >= 0; index--) {
+            if (!messages.get(index).isUser()) {
+                if (index == messages.size() - 1) latest = index;
+                break;
+            }
+        }
+        for (int index = 0; index < messages.size(); index++) {
+            AiMessageDTO message = messages.get(index);
+            LocalDate date = Instant.ofEpochMilli(message.getCreatedAt()).atZone(ZoneId.systemDefault()).toLocalDate();
+            if (!date.equals(previousDate)) {
+                messagesList.add(dateSeparator(date));
+                previousDate = date;
+            }
+            messagesList.add(new AiMessageView(message, index == latest, actions));
+        }
+        messagesList.revalidate();
+        messagesList.repaint();
+        SwingUtilities.invokeLater(() -> {
+            messagesList.revalidate();
+            JScrollBar bar = messagesScroll.getVerticalScrollBar();
+            if (scrollBottom) bar.setValue(bar.getMaximum());
+            else if (oldScrollValue >= 0) bar.setValue(oldScrollValue);
+        });
+    }
+
+    List<AiMessageView> messageViews() {
+        List<AiMessageView> views = new ArrayList<>();
+        for (Component component : messagesList.getComponents()) {
+            if (component instanceof AiMessageView view) views.add(view);
+        }
+        return views;
+    }
+
+    private static JLabel dateSeparator(LocalDate date) {
+        String dateText = date.equals(LocalDate.now()) ? "Hôm nay"
+                : date.equals(LocalDate.now().minusDays(1)) ? "Hôm qua"
+                : DateTimeFormatter.ofPattern("dd/MM/yyyy").format(date);
+        JLabel separator = new JLabel(dateText, SwingConstants.CENTER);
+        separator.setFont(MainTheme.font(Font.PLAIN, 11));
+        separator.setForeground(MainTheme.MUTED);
+        separator.setBorder(new EmptyBorder(9, 0, 9, 0));
+        separator.setAlignmentX(Component.CENTER_ALIGNMENT);
+        separator.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        return separator;
     }
 
     private void moveComposer(JPanel target) {

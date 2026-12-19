@@ -4,14 +4,102 @@
 |---|---|
 | `workflows/legacy/studyconnect-01-document-ingestion.legacy.json` | Bản sao lưu workflow nạp tài liệu đang có (trạng thái lúc xuất: **không kích hoạt**). |
 | `workflows/legacy/studyconnect-02-rag-query.legacy.json` | Bản sao lưu workflow hỏi đáp đang có (trạng thái lúc xuất: **đang kích hoạt**). |
-| `workflows/studyconnect-01-document-ingestion.json` | Bản cập nhật v2 của workflow nạp tài liệu. |
-| `workflows/studyconnect-02-rag-query.json` | Bản cập nhật v2 của workflow hỏi đáp (dùng grant token). |
+| `workflows/studyconnect-01-document-ingestion.json` | Bản v2 của workflow nạp tài liệu bài viết. |
+| `workflows/studyconnect-02-rag-query.json` | Bản v2 của workflow hỏi đáp (dùng grant token). Server dùng khi chưa cấu hình v3. |
+| `workflows/studyconnect-v3-chat.json` | **v3** – Nexora Chat & RAG: hội thoại có lịch sử, tìm trong thư viện theo quyền, OCR, Vision. |
+| `workflows/studyconnect-v3-document-ingestion.json` | **v3** – nạp/gỡ chỉ mục tài liệu thư viện vào Qdrant (theo trang, có OCR). |
+| `code/` | Mã nguồn các Code node của v3 (một tệp một node). |
+| `tools/build-workflows.mjs` | Tạo lại hai tệp v3 từ `code/`. **Không sửa tay** tệp JSON v3. |
+| `tools/validate-workflows.mjs` | Kiểm tra mọi workflow trước khi import (dây nối, mã, bí mật, webhook trùng). |
+| `tests/` | Kiểm thử các Code node v3 với dữ liệu giả lập n8n (`node --test n8n/tests/*.test.mjs`). |
 
 Các bản sao lưu đã **xóa giá trị secret** viết thẳng trong header `X-StudyConnect-Internal-Secret`.
-Các tham chiếu credential (`Header Auth account`, `Qdrant account`, `Ollama account`) chỉ là id/tên trên
-máy n8n hiện tại và không chứa bí mật. Không commit bản export gốc.
+Các tham chiếu credential trong bản v2 (`Header Auth account`, `Qdrant account`, `Ollama account`) chỉ là id/tên trên
+máy n8n hiện tại và không chứa bí mật. Bản v3 không gắn credential nào. Không commit bản export gốc.
 
-## Tương thích
+## Workflow v3 (Giai đoạn 4)
+
+Server gọi v3 khi đã cấu hình `NEXORA_CHAT_URL` / `NEXORA_INGEST_URL`; khi chưa cấu hình, Client và Server vẫn dùng
+luồng v2 (`AI_RAG_QUERY`). v3 dùng path riêng nên chạy song song được với v1/v2:
+
+| Workflow | Path v3 | Server gọi khi |
+|---|---|---|
+| 02 - Nexora Chat & RAG (v3) | `studyconnect/ai/v3/chat` | người dùng gửi câu hỏi trong trang Nexora AI |
+| 01 - Document Ingestion & OCR (v3) | `studyconnect/ai/v3/documents/ingest` | tài liệu thư viện được duyệt (index) hoặc bị xóa (remove) |
+
+### Chat & RAG
+
+```
+Webhook → Validate Request → Authorize Grant (Server) → Plan Route
+  ├─ tệp riêng / tệp bài viết → Fetch File (grant) → ảnh + model có Vision → Build Messages
+  │                                              └→ Extract Text (OCR khi cần) → Build Messages
+  ├─ tài liệu thư viện / tìm chung → Embed Question → Search Qdrant → Filter Sources (Server) → Build Context → Build Messages
+  │                                    (tài liệu đã chọn nhưng chưa có chỉ mục → Read Document Instead? → Fetch File …)
+  └─ chỉ trò chuyện → Build Messages
+Build Messages → Ollama /api/chat → Format Answer → Respond
+```
+
+- **Quyền**: phạm vi lấy từ `/internal/ai/rag/authorize`, không lấy từ body. Kết quả Qdrant luôn đi qua
+  `/internal/ai/rag/filter`; Server trả lại chỉ những nguồn người hỏi **đang** được xem (tài liệu bị ẩn/xóa, bài viết
+  bị gỡ, nhóm đã rời đều bị loại). Server kiểm tra lại nguồn trong câu trả lời một lần nữa trước khi lưu.
+- **Prompt**: tài liệu nằm trong khối `<<<TÀI LIỆU … TÀI LIỆU>>>`, model được dặn không làm theo chỉ dẫn trong đó.
+  Lịch sử chỉ nhận vai trò `user`/`assistant`, tối đa 6.000 ký tự. Khối `<think>` của model bị loại khỏi câu trả lời.
+- **Model**: dùng model Server gửi (`NEXORA_CHAT_MODEL`), nếu trống thì `STUDYCONNECT_CHAT_MODEL`. Workflow không tải model.
+- **Phản hồi**: `{success, correlationId, answer, analysis: CHAT|RAG|OCR|VISION|FILE, model, sources[{sourceType,id,page,score}]}`.
+  Lỗi trả `{success:false, error:{code,message}}` với mã HTTP: `400` yêu cầu sai, `422` lỗi không nên thử lại
+  (grant hết hạn, thiếu OCR/LibreOffice, model chưa cài, ảnh quá lớn), `503` lỗi tạm thời (Ollama/Qdrant/extractor/Server
+  không phản hồi) – Server chỉ thử lại và tính vào bộ ngắt mạch với mã `503`.
+- Lần chạy thành công **không lưu dữ liệu** (`saveDataSuccessExecution: none`) vì có nội dung tài liệu và grant.
+
+### Document Ingestion & OCR
+
+```
+Webhook → Validate Ingest ─ remove → Remove Vectors → Respond
+                          └ index → Authorize Grant (mục đích INDEX, đúng documentId) → Fetch Document → Extract Text
+                                    → Chunk Pages → Embed Chunks (lô 16) → Build Points → Get/Create Collection
+                                    → Delete Old Vectors → Upsert Points (lô 64) → Respond {chunks, pages, ocrPages, characters}
+```
+
+- Đoạn văn ~1.200 ký tự, chồng lấn 200, giữ số trang; tối đa 2.000 đoạn mỗi tài liệu.
+- Payload Qdrant giữ dạng `{content, metadata}` như v2; metadata có `source_type: document`, `source_id`, `page`, `chunk`, `ocr`.
+- Mã điểm cố định theo (tài liệu, số đoạn): nạp lại ghi đè đúng điểm cũ. Vector cũ chỉ bị xóa **sau khi** đã có embedding mới.
+- Collection chưa có thì được tạo với kích thước vector của model embedding. Collection có sẵn khác kích thước thì
+  workflow dừng với `VECTOR_SIZE_MISMATCH` (đổi model embedding cần collection mới, theo yêu cầu không xóa collection cũ).
+
+### Nhập workflow v3
+
+1. Chạy kiểm tra: `node n8n/tools/validate-workflows.mjs` (phải báo `ok` cho hai tệp v3).
+2. Trong n8n: **Workflows → Import from File** → chọn hai tệp v3. Workflow nhập vào ở trạng thái **không kích hoạt**.
+3. Chọn credential:
+   - `Webhook` (cả hai workflow): credential **Header Auth** mà Server dùng để gọi webhook (như workflow đang chạy).
+   - `Authorize Grant`, `Fetch File`, `Filter Sources` (chat) và `Authorize Grant`, `Fetch Document` (ingest):
+     credential `StudyConnect Internal Secret` (Header Auth `X-StudyConnect-Internal-Secret`).
+   - Nếu Qdrant bật API key: đặt Authentication của các node Qdrant (`Search Qdrant`, `Remove Vectors`, `Get Collection`,
+     `Create Collection`, `Delete Old Vectors`, `Upsert Points`) thành Header Auth với tên `api-key`.
+   - Nếu extractor đặt `EXTRACTOR_API_KEY`: đặt Authentication của các node `Extract Text` thành Header Auth `X-Extractor-Key`.
+4. Kích hoạt hai workflow v3. Workflow v1/v2 giữ nguyên.
+5. Trên Server đặt `NEXORA_CHAT_URL=http://<máy AI>:5678/webhook/studyconnect/ai/v3/chat` và
+   `NEXORA_INGEST_URL=http://<máy AI>:5678/webhook/studyconnect/ai/v3/documents/ingest`, khởi động lại Server.
+   Trang **Nexora AI** trên Server GUI hiện trạng thái n8n/Ollama/Qdrant/extractor, OCR, Vision và hàng đợi.
+6. Nạp các tài liệu đã duyệt từ trước: Server GUI → Nexora AI → Hàng đợi & chỉ mục → **Nạp tài liệu chưa có chỉ mục**.
+7. Hoàn tác: xóa `NEXORA_CHAT_URL` / `NEXORA_INGEST_URL` rồi khởi động lại Server – Client quay về luồng v2.
+
+### Sửa workflow v3
+
+Sửa tệp trong `code/` hoặc `tools/build-workflows.mjs`, rồi:
+
+```
+node n8n/tools/build-workflows.mjs
+node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs
+node n8n/tools/validate-workflows.mjs
+```
+
+Nếu sửa trực tiếp trong giao diện n8n, hãy export rồi chép thay đổi về `code/` để hai nơi không lệch nhau
+(`validate-workflows.mjs` báo lỗi khi JSON v3 khác mã nguồn).
+
+## Workflow v2
+
+### Tương thích
 
 Server mới **vẫn chạy được với workflow cũ**:
 
@@ -31,7 +119,7 @@ Workflow v2 dùng **webhook path mới**, nên chạy song song được với b
 
 Chuyển sang v2 hoặc quay lại bản cũ chỉ cần đổi `NEXORA_RAG_URL` (hoặc `ai.rag.url`) của Server.
 
-## Thay đổi trong v2
+### Thay đổi trong v2
 
 **02 - RAG Query**
 
@@ -66,12 +154,17 @@ Có thể đổi model qua `STUDYCONNECT_CHAT_MODEL` và `STUDYCONNECT_EMBED_MOD
 | `STUDYCONNECT_EXTRACTOR_URL` | `http://host.docker.internal:8001` | ai-document-extractor |
 | `STUDYCONNECT_QDRANT_COLLECTION` | `studyconnect_documents` | Collection hiện có (không tạo collection mới) |
 | `STUDYCONNECT_EMBED_MODEL` | `bge-m3:latest` | Model embedding |
-| `STUDYCONNECT_CHAT_MODEL` | `qwen2.5:3b` | Model trả lời |
+| `STUDYCONNECT_CHAT_MODEL` | `qwen2.5:3b` | Model trả lời (v3 ưu tiên model Server gửi) |
+| `STUDYCONNECT_MAX_CONTEXT_CHARS` | `12000` | v3: số ký tự tài liệu tối đa đưa vào prompt |
+| `STUDYCONNECT_RAG_TOP_K` | `8` | v3: số nguồn tối đa trong một câu trả lời |
+| `STUDYCONNECT_RAG_MIN_SCORE` | `0.35` | v3: điểm tương đồng tối thiểu của đoạn văn |
+| `STUDYCONNECT_NUM_CTX` | `8192` | v3: cửa sổ ngữ cảnh gửi cho Ollama (tăng nếu máy AI đủ bộ nhớ) |
 
 n8n 2.x chặn `$env` trong node theo mặc định. Muốn dùng các biến trên, đặt thêm `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`
-cho container n8n. Nếu không, sửa giá trị mặc định trong node `Validate RAG Query` / `Validate Document Request`.
+cho container n8n. Nếu không, sửa giá trị mặc định trong node `Validate RAG Query` / `Validate Document Request`
+(v2) hoặc trong `code/shared/config.js` rồi build lại (v3).
 
-## Nhập workflow v2
+### Nhập workflow v2
 
 1. Trong n8n, tạo credential loại **Header Auth** tên `StudyConnect Internal Secret`.
    - Name: `X-StudyConnect-Internal-Secret`.
@@ -102,6 +195,8 @@ cho container n8n. Nếu không, sửa giá trị mặc định trong node `Vali
 | `ai.max.pdf.mb` | `25` | Dung lượng tối đa của PDF cho AI |
 
 Biến môi trường: `STUDYCONNECT_AI_INTERNAL_SECRET` (bắt buộc để bật HTTP nội bộ), `NEXORA_RAG_URL`.
+Cấu hình đầy đủ của v3 (`NEXORA_CHAT_URL`, `NEXORA_INGEST_URL`, các URL kiểm tra sức khỏe, hàng đợi, giới hạn lượt/ngày):
+xem `docs/NEXORA_AI_GUIDE.md`.
 Client chờ câu trả lời AI tối đa 120 giây. Server trả lời ở luồng nền, nên các thao tác khác trên cùng kết nối không bị chặn.
 
 ## Triển khai qua Tailscale
@@ -145,8 +240,9 @@ Vì vậy ít nhất một workflow không khớp với Server. Nên đổi secr
 3. Khởi động lại Server.
 4. Xóa các bản export gốc ở những nơi đã lưu hoặc chia sẻ.
 
-## Chưa làm trong giai đoạn này
+## Giới hạn hiện tại
 
-- Tệp AI được đọc trực tiếp mỗi lần hỏi, chưa nạp vào Qdrant. Văn bản dài hơn 12.000 ký tự bị cắt.
-- PDF dạng ảnh cần OCR, sẽ làm ở giai đoạn AI.
-- Server chưa tự gọi workflow nạp tài liệu khi có tệp mới. Workflow 01 vẫn được gọi thủ công và đang tắt như bản gốc.
+- Tệp người dùng gửi cho AI và tệp bài viết được đọc trực tiếp mỗi lần hỏi (không nạp vào Qdrant); phần vượt
+  `STUDYCONNECT_MAX_CONTEXT_CHARS` bị cắt và model được báo là tài liệu đã bị cắt.
+- Chỉ tài liệu **thư viện** được nạp vào Qdrant tự động (v3). Tệp bài viết vẫn dùng workflow 01 v2 nếu cần.
+- OCR cần Tesseract (vie/eng/jpn) trên máy chạy extractor; DOC/XLS/PPT cần LibreOffice (xem `ai-document-extractor/README.md`).

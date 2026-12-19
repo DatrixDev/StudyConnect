@@ -1,6 +1,6 @@
 # Migration database
 
-Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V12).
+Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Server **không tự chạy migration**: chủ dự án sao lưu rồi áp dụng thủ công, theo thứ tự số phiên bản. `server/src/main/resources/database.sql` là schema đầy đủ cho cài đặt mới (đã gồm V2–V13).
 
 ## Trạng thái
 
@@ -11,10 +11,11 @@ Các tệp migration nằm trong `server/src/main/resources/db/migration/`. Serv
 | **V10** | RBAC, nhật ký kiểm toán, sự kiện bảo mật, sổ `schema_migrations` | **chưa áp dụng** |
 | **V11** | Báo cáo vi phạm chung, lịch sử kiểm duyệt, hạn chế quyền có thời hạn | **chưa áp dụng** (cần V10 trước) |
 | **V12** | Thống kê lượt tải/xem, quota tải lên, phát hiện tài liệu trùng | **chưa áp dụng** (chạy sau V11) |
+| **V13** | Nexora AI: hội thoại lưu ở Server, hàng đợi yêu cầu AI, thống kê sử dụng, trạng thái lập chỉ mục | **chưa áp dụng** (chạy sau V12) |
 
 Từ V10 trở đi, mỗi migration ghi một dòng vào `schema_migrations`. Lúc khởi động, Server đọc phiên bản cao nhất và ghi vào Nhật ký hệ thống:
 
-- `Database ở migration V12.` nghĩa là database đã đủ cho mã hiện tại.
+- `Database ở migration V13.` nghĩa là database đã đủ cho mã hiện tại.
 - `Database đang ở migration V10, mã hiện tại cần V12. Chưa bật: V11: ...; V12: ...` nghĩa là Server vẫn chạy, chức năng của các migration còn thiếu chạy ở chế độ tương thích.
 - `Database chưa áp dụng migration V10 ...` nghĩa là Server chạy chế độ tương thích cho V10, V11 và V12.
 
@@ -209,6 +210,64 @@ Hoàn tác sẽ mất:
 - quota riêng (mọi người quay về quota mặc định).
 
 `download_count` vẫn giữ số đã tăng. Nếu đã có khóa ngoại khác dùng chỉ mục `idx_documents_uploader_stats`, MySQL sẽ báo lỗi khi xóa chỉ mục. Khi đó chỉ xóa bảng và cột.
+
+## V13 — Nexora AI
+
+Tệp: `V13__nexora_ai.sql`. Chạy **sau V12**. Hướng dẫn sử dụng: `docs/NEXORA_AI_GUIDE.md`.
+
+**Tạo mới** (chỉ thêm bảng, không sửa bảng hay dữ liệu cũ):
+
+| Bảng | Nội dung | Khóa ngoại |
+|---|---|---|
+| `ai_conversations` | Cuộc hội thoại của từng người (tên, nguồn tài liệu gắn kèm, thời điểm cập nhật) | `user_id → users` (xóa người dùng thì xóa theo) |
+| `ai_messages` | Tin nhắn hỏi/đáp: nội dung, trạng thái `PENDING/COMPLETED/FAILED/CANCELLED`, loại phân tích, model, nguồn trích dẫn (JSON), độ trễ, lỗi | `conversation_id → ai_conversations` (ON DELETE CASCADE) |
+| `ai_jobs` | Mỗi lời gọi n8n (trả lời, lập chỉ mục, gỡ chỉ mục): trạng thái `QUEUED → RUNNING → COMPLETED/FAILED/CANCELLED`, số lần gọi, thời gian xử lý, mã lỗi | người dùng, hội thoại, tin nhắn (SET NULL) |
+| `ai_usage` | Số yêu cầu theo người/ngày/loại (quota ngày và thống kê) | `user_id → users` |
+| `ai_document_index` | Trạng thái nạp từng tài liệu vào Qdrant `PENDING/INDEXING/INDEXED/FAILED/REMOVED`, số đoạn/trang/trang OCR/ký tự | không có (nguồn có thể đã bị xóa) |
+
+`ai_jobs` và `ai_usage` chỉ giữ số liệu, không giữ nội dung câu hỏi. Ngày trong `ai_usage` do Server tính theo múi giờ
+Server và truyền vào, nên không phụ thuộc múi giờ MySQL. Lịch sử cũ của luồng `AI_RAG_QUERY` không lưu ở đâu nên không
+có gì để chuyển đổi.
+
+**Tương thích:**
+- Server bản cũ trên database đã có V13: không đọc các bảng mới, chạy như trước.
+- Server mới trên database chưa có V13: Nexora AI dùng luồng cũ `AI_RAG_QUERY` (không bật cờ `FEATURE_AI_CONVERSATIONS`),
+  trang Nexora AI trên Server GUI ghi "database chưa chạy V13". Server tự phát hiện khi V13 được áp dụng, trong vòng 60 giây.
+
+**Phiên bản MySQL:** ghi `ai_usage`/`ai_document_index` dùng `INSERT ... VALUES (...) AS incoming ON DUPLICATE KEY UPDATE`,
+cần MySQL 8.0.19 trở lên. VPS chạy 8.4.
+
+### Áp dụng (chỉ khi chủ dự án xác nhận)
+
+1. Sao lưu kèm SHA-256, đặt tên `studyconnect-before-v13.sql`.
+2. Chạy thử trên database nháp hai lần (tệp chạy lại an toàn).
+3. Áp dụng:
+
+```bash
+docker exec -i <container> mysql -uroot -p studyconnect < V13__nexora_ai.sql
+```
+
+Kiểm tra:
+
+```sql
+SELECT version, description FROM schema_migrations WHERE version = 13;           -- 1 dòng
+SELECT table_name FROM information_schema.tables
+ WHERE table_schema = DATABASE() AND table_name LIKE 'ai\_%' ORDER BY table_name;  -- có 5 bảng mới ở trên
+SELECT COUNT(*) FROM ai_conversations;                                            -- 0 ngay sau khi áp dụng
+```
+
+Khởi động lại Server (hoặc chờ 60 giây). Nhật ký hệ thống phải có `Database ở migration V13.`
+
+### Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu lại)
+
+```sql
+DROP TABLE IF EXISTS ai_jobs, ai_messages, ai_conversations, ai_usage, ai_document_index;
+DELETE FROM schema_migrations WHERE version = 13;
+```
+
+Hoàn tác sẽ mất toàn bộ lịch sử hội thoại Nexora, thống kê sử dụng AI và trạng thái lập chỉ mục (vector trong Qdrant
+không bị xóa; nạp lại bằng nút **Nạp tài liệu chưa có chỉ mục** sau khi áp dụng lại). Phải xóa `ai_jobs` trước
+`ai_messages`/`ai_conversations` vì khóa ngoại.
 
 ## Kiểm thử trên MySQL thật
 

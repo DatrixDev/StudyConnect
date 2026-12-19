@@ -75,6 +75,9 @@ public class DocumentLibraryPanel extends JPanel {
     private final JButton editButton = MainTheme.textButton("Sửa thông tin", false);
     private final JButton deleteButton = MainTheme.textButton("Xóa", false);
     private final JButton reportButton = MainTheme.textButton("Báo cáo", false);
+    /** Chỉ hiện khi Server hỗ trợ Nexora AI có lịch sử (giao thức v3, V13). */
+    private final JButton askButton = MainTheme.textButton("Hỏi Nexora", false);
+    private java.util.function.Consumer<DocumentDTO> askNexora;
 
     private final JPanel transferBar = new JPanel(new BorderLayout(8, 0));
     private final JLabel transferLabel = new JLabel(" ");
@@ -432,8 +435,13 @@ public class DocumentLibraryPanel extends JPanel {
         editButton.addActionListener(event -> run(Actions::edit));
         deleteButton.addActionListener(event -> run(Actions::delete));
         reportButton.addActionListener(event -> run(Actions::report));
+        askButton.addActionListener(event -> {
+            if (askNexora != null && selected != null) askNexora.accept(selected);
+        });
+        askButton.setToolTipText("Mở cuộc trò chuyện mới với Nexora AI về tài liệu này");
+        askButton.setVisible(false);
         deleteButton.setForeground(MainTheme.DANGER);
-        for (JButton button : new JButton[]{downloadButton, previewButton, editButton, deleteButton, reportButton}) {
+        for (JButton button : new JButton[]{downloadButton, previewButton, askButton, editButton, deleteButton, reportButton}) {
             buttons.add(button);
         }
         top.add(buttons);
@@ -452,6 +460,20 @@ public class DocumentLibraryPanel extends JPanel {
         return detail;
     }
 
+    /** Bật nút "Hỏi Nexora" (null = ẩn, ví dụ Server cũ chưa có Nexora AI v3). */
+    public void setAskNexoraHandler(java.util.function.Consumer<DocumentDTO> handler) {
+        askNexora = handler;
+        askButton.setVisible(handler != null && selected != null && DocumentDTO.ACTIVE.equals(selected.getStatus()));
+    }
+
+    JButton askButton() {
+        return askButton;
+    }
+
+    JList<DocumentDTO> documentList() {
+        return list;
+    }
+
     private void run(java.util.function.BiConsumer<Actions, DocumentDTO> action) {
         if (actions != null && selected != null) action.accept(actions, selected);
     }
@@ -463,12 +485,14 @@ public class DocumentLibraryPanel extends JPanel {
             button.setVisible(has);
         }
         if (!has) {
+            askButton.setVisible(false);
             detailTitle.setText("Chưa chọn tài liệu");
             detailMeta.setText("<html>Chọn một tài liệu để xem thông tin, xem trước hoặc tải về.</html>");
             previewNote.setText(" ");
             detailDescription.setText("");
             return;
         }
+        askButton.setVisible(askNexora != null && DocumentDTO.ACTIVE.equals(document.getStatus()));
         detailTitle.setText("<html>" + escape(document.getTitle()) + "</html>");
         detailMeta.setText("<html>" + escape(metaText(document)) + "</html>");
         boolean previewable = document.isPreviewable();

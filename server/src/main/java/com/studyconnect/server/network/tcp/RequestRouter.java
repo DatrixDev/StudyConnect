@@ -101,6 +101,13 @@ public class RequestRouter {
             new java.util.concurrent.ConcurrentHashMap<>();
     private java.util.concurrent.ExecutorService aiExecutor;
     private volatile AiBackend aiBackend = AiBackend.defaultBackend();
+    /** Giai đoạn 4: hội thoại Nexora AI có lịch sử (null khi chạy không có database). */
+    private volatile com.studyconnect.server.service.ai.AiChatService aiChatService;
+    private volatile com.studyconnect.server.service.ai.AiIndexingService aiIndexingService;
+    private volatile com.studyconnect.server.service.ai.AiAccess aiAccess;
+    /** Database đã có V13 chưa; test dùng bộ nhớ thì luôn có. */
+    private volatile java.util.function.BooleanSupplier aiSchemaReady =
+            com.studyconnect.server.model.database.SchemaFeatures::nexoraAi;
 
     /** Phần gọi ra ngoài của Nexora AI (n8n + database), tách ra để kiểm thử. */
     public interface AiBackend {
@@ -336,7 +343,67 @@ public class RequestRouter {
         if (defaultDatabaseFeatures) {
             useModerationStore(new ModerationDAO());
             moderationService.startExpirySweeper();
+            startNexora(ServerConfig.current());
         }
+    }
+
+    /** Dựng Nexora AI với MySQL, n8n thật và kiểm tra sức khỏe dịch vụ định kỳ. */
+    private void startNexora(ServerConfig config) {
+        com.studyconnect.server.service.ai.AiSettings settings = com.studyconnect.server.service.ai.AiSettings.from(config);
+        com.studyconnect.server.service.ai.AiGateway gateway = new com.studyconnect.server.service.ai.AiGateway(settings,
+                new com.studyconnect.server.service.ai.HttpAiTransport(settings.authHeader(), settings.authValue()));
+        com.studyconnect.server.service.ai.AiHealthMonitor health =
+                new com.studyconnect.server.service.ai.AiHealthMonitor(settings);
+        com.studyconnect.server.service.ai.AiAccess access = com.studyconnect.server.service.ai.AiAccess.create(
+                new PostAttachmentDAO(), new com.studyconnect.server.model.dao.AiAttachmentDAO(), documentService);
+        com.studyconnect.server.model.dao.AiJobDAO jobs = new com.studyconnect.server.model.dao.AiJobDAO();
+        useAiChatService(new com.studyconnect.server.service.ai.AiChatService(settings,
+                new com.studyconnect.server.model.dao.AiConversationDAO(), jobs, gateway, health, access, aiGrants,
+                java.time.Clock.systemDefaultZone()), access);
+        aiSchemaReady = com.studyconnect.server.model.database.SchemaFeatures::nexoraAi;
+        if (documentService != null) {
+            DocumentDAO documents = documentService.getDao();
+            aiIndexingService = new com.studyconnect.server.service.ai.AiIndexingService(settings, gateway, jobs,
+                    aiGrants, id -> documents.findById(id, 0));
+        }
+        health.start();
+        System.out.println("[NEXORA] " + settings);
+    }
+
+    /** Bật hội thoại Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+    public void useAiChatService(com.studyconnect.server.service.ai.AiChatService service,
+                                 com.studyconnect.server.service.ai.AiAccess access) {
+        com.studyconnect.server.service.ai.AiChatService previous = aiChatService;
+        if (previous != null && previous != service) {
+            previous.gateway().shutdown();
+            if (previous.health() != null) previous.health().stop();
+        }
+        aiChatService = service;
+        aiAccess = access;
+        aiSchemaReady = () -> true;
+        if (service != null) service.setEventSink(this::publishAiJob);
+    }
+
+    public void useAiIndexing(com.studyconnect.server.service.ai.AiIndexingService service) {
+        aiIndexingService = service;
+    }
+
+    public com.studyconnect.server.service.ai.AiChatService getAiChatService() {
+        return aiChatService;
+    }
+
+    public com.studyconnect.server.service.ai.AiIndexingService getAiIndexingService() {
+        return aiIndexingService;
+    }
+
+    /** Kiểm tra quyền nguồn tài liệu cho HTTP nội bộ của n8n; null khi chưa bật Nexora AI. */
+    public com.studyconnect.server.service.ai.AiAccess getAiAccess() {
+        return aiAccess;
+    }
+
+    private void publishAiJob(long userId, com.studyconnect.common.dto.AiJobEventDTO job) {
+        ServerEvent<String> event = new ServerEvent<>(ServerEventType.AI_JOB_UPDATED, JsonUtils.toJson(job));
+        connectionManager.sendToUser(userId, event);
     }
 
     /** Bật báo cáo vi phạm/kiểm duyệt với nguồn dữ liệu cho trước (test dùng bản trong bộ nhớ). */
@@ -584,6 +651,9 @@ public class RequestRouter {
                 case DOCUMENT_SEARCH, DOCUMENT_GET, DOCUMENT_UPDATE, DOCUMENT_DELETE, DOCUMENT_REPORT,
                      DOCUMENT_MY_STATS, DOCUMENT_LEADERBOARD ->
                         handleDocument(request, sourceConnection);
+                case AI_STATUS, AI_CONVERSATION_LIST, AI_CONVERSATION_GET, AI_CONVERSATION_RENAME,
+                     AI_CONVERSATION_DELETE, AI_CHAT_SEND, AI_CHAT_CANCEL, AI_CHAT_RETRY ->
+                        handleNexora(request, sourceConnection);
                 case CONTENT_REPORT, MODERATION_REPORTS, MODERATION_REPORT_UPDATE, MODERATION_SET_CONTENT_STATUS,
                      MODERATION_WARN_USER, MODERATION_RESTRICT_USER, MODERATION_LIFT_RESTRICTION,
                      MODERATION_RESTRICTIONS, MODERATION_HISTORY -> handleModeration(request, sourceConnection);
@@ -1507,6 +1577,11 @@ public class RequestRouter {
             aiExecutor.shutdownNow();
             aiExecutor = null;
         }
+        com.studyconnect.server.service.ai.AiChatService chat = aiChatService;
+        if (chat != null) {
+            chat.gateway().shutdown();
+            if (chat.health() != null) chat.health().stop();
+        }
         ModerationService moderation = moderationService;
         if (moderation != null) moderation.stopExpirySweeper();
     }
@@ -1758,6 +1833,10 @@ public class RequestRouter {
             features.add(ProtocolInfo.FEATURE_MODERATION);
             if (documentService != null && documentService.getStats() != null) {
                 features.add(ProtocolInfo.FEATURE_DOCUMENT_STATS);
+            }
+            // Chỉ bật khi đã có workflow v3 và V13: nếu không, Client giữ luồng AI_RAG_QUERY đang chạy.
+            if (aiChatService != null && aiChatService.configured() && aiSchemaReady.getAsBoolean()) {
+                features.add(ProtocolInfo.FEATURE_AI_CONVERSATIONS);
             }
         }
         hello.setFeatures(features);
@@ -2105,6 +2184,8 @@ public class RequestRouter {
 
     public void publishDocumentChange(DocumentService.Change change) {
         if (change == null || change.event() == null) return;
+        com.studyconnect.server.service.ai.AiIndexingService indexing = aiIndexingService;
+        if (indexing != null && aiSchemaReady.getAsBoolean()) indexing.documentChanged(change.event().getDocumentId());
         ServerEvent<String> event = new ServerEvent<>(ServerEventType.DOCUMENT_UPDATED,
                 JsonUtils.toJson(change.event()));
         event.setTimestamp(change.event().getTimestamp());
@@ -2112,6 +2193,51 @@ public class RequestRouter {
         else connectionManager.sendToUsers(change.recipients(), event);
     }
 
+
+    private Response<String> handleNexora(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        if (sourceConnection != null && sourceConnection.getProtocolVersion() < ProtocolInfo.VERSION_RBAC) {
+            throw new IllegalArgumentException("Client chưa hỗ trợ lịch sử Nexora AI, hãy cập nhật ứng dụng");
+        }
+        com.studyconnect.server.service.ai.AiChatService service = aiChatService;
+        if (service == null) throw new IllegalStateException("Server chưa bật Nexora AI");
+        if (!aiSchemaReady.getAsBoolean()) {
+            throw new IllegalStateException("Database chưa áp dụng migration V13 (lịch sử Nexora AI)");
+        }
+        com.studyconnect.common.dto.AiCommandDTO command = request.getData() == null || request.getData().isBlank()
+                ? new com.studyconnect.common.dto.AiCommandDTO()
+                : JsonUtils.fromJson(request.getData(), com.studyconnect.common.dto.AiCommandDTO.class);
+        if (command == null) command = new com.studyconnect.common.dto.AiCommandDTO();
+        String requestId = request.getRequestId();
+        return switch (request.getAction()) {
+            case AI_STATUS -> Response.success(requestId, "Trạng thái Nexora AI",
+                    JsonUtils.toJson(service.status(userId)));
+            case AI_CONVERSATION_LIST -> Response.success(requestId, "Danh sách cuộc hội thoại",
+                    JsonUtils.toJson(service.list(userId, command)));
+            case AI_CONVERSATION_GET -> Response.success(requestId, "Nội dung cuộc hội thoại",
+                    JsonUtils.toJson(service.get(userId, requireId(command.getConversationId(), "cuộc hội thoại"))));
+            case AI_CONVERSATION_RENAME -> Response.success(requestId, "Đã đổi tên cuộc hội thoại",
+                    JsonUtils.toJson(service.rename(userId, requireId(command.getConversationId(), "cuộc hội thoại"),
+                            command.getTitle())));
+            case AI_CONVERSATION_DELETE -> {
+                service.delete(userId, requireId(command.getConversationId(), "cuộc hội thoại"));
+                yield Response.success(requestId, "Đã xóa cuộc hội thoại", null);
+            }
+            case AI_CHAT_SEND -> Response.success(requestId, "Nexora AI đã nhận câu hỏi",
+                    JsonUtils.toJson(service.send(userId, command)));
+            case AI_CHAT_CANCEL -> Response.success(requestId, "Đã gửi yêu cầu hủy",
+                    JsonUtils.toJson(service.cancel(userId, requireId(command.getJobId(), "yêu cầu"))));
+            case AI_CHAT_RETRY -> Response.success(requestId, "Đang tạo lại câu trả lời",
+                    JsonUtils.toJson(service.retry(userId, requireId(command.getMessageId(), "câu trả lời"))));
+            default -> throw new IllegalArgumentException("Action không hợp lệ");
+        };
+    }
+
+    private static long requireId(Long value, String label) {
+        if (value == null || value <= 0) throw new IllegalArgumentException("Mã " + label + " không hợp lệ");
+        return value;
+    }
 
     private Response<String> handleModeration(Request<String> request, ClientHandler sourceConnection)
             throws SQLException {

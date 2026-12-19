@@ -11,13 +11,14 @@ import java.sql.SQLException;
  */
 public final class SchemaStatus {
     /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ các chức năng. */
-    public static final int REQUIRED_VERSION = 12;
+    public static final int REQUIRED_VERSION = 13;
 
     /** Chức năng mỗi migration bật thêm; thiếu migration nào thì chức năng đó chạy chế độ tương thích. */
     private static final java.util.Map<Integer, String> FEATURES = java.util.Map.of(
             10, "phân quyền RBAC và nhật ký kiểm toán",
             11, "báo cáo vi phạm, kiểm duyệt và hạn chế quyền",
-            12, "thống kê tài liệu, quota tải lên và bảng xếp hạng");
+            12, "thống kê tài liệu, quota tải lên và bảng xếp hạng",
+            13, "lịch sử hội thoại Nexora AI, hàng đợi AI và lập chỉ mục tài liệu");
 
     public record Result(int version, boolean ledgerMissing) {
         public boolean upToDate() {
@@ -28,7 +29,7 @@ public final class SchemaStatus {
             if (ledgerMissing) {
                 return "Database chưa áp dụng migration V10 (chưa có bảng schema_migrations): "
                         + "Server chạy chế độ tương thích, phân quyền theo cột users.role, không ghi audit_logs "
-                        + "và chưa có " + FEATURES.get(11) + ", " + FEATURES.get(12)
+                        + "và chưa có " + FEATURES.get(11) + ", " + FEATURES.get(12) + ", " + FEATURES.get(13)
                         + ". Xem docs/DATABASE_MIGRATION.md.";
             }
             if (version < REQUIRED_VERSION) {

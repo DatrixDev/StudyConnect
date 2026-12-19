@@ -19,6 +19,9 @@ public final class SchemaFeatures {
             + " (SELECT COUNT(*) FROM document_quotas WHERE 1 = 0),"
             + " (SELECT MAX(view_count) FROM documents WHERE 1 = 0)";
     private static final String USER_RESTRICTIONS = "SELECT 1 FROM user_restrictions WHERE 1 = 0";
+    private static final String NEXORA_AI = "SELECT (SELECT COUNT(*) FROM ai_conversations WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM ai_messages WHERE 1 = 0), (SELECT COUNT(*) FROM ai_jobs WHERE 1 = 0),"
+            + " (SELECT COUNT(*) FROM ai_usage WHERE 1 = 0), (SELECT COUNT(*) FROM ai_document_index WHERE 1 = 0)";
 
     private static final Map<String, Boolean> present = new ConcurrentHashMap<>();
     private static final Map<String, Long> recheckAt = new ConcurrentHashMap<>();
@@ -39,6 +42,11 @@ public final class SchemaFeatures {
     /** V12: document_downloads, document_views, document_quotas, documents.view_count. */
     public static boolean documentStats() {
         return has(DOCUMENT_STATS);
+    }
+
+    /** V13: ai_conversations, ai_messages, ai_jobs, ai_usage, ai_document_index. */
+    public static boolean nexoraAi() {
+        return has(NEXORA_AI);
     }
 
     public static boolean has(String probeSql) {

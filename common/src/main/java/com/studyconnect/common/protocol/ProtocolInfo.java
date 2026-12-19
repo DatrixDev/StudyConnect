@@ -7,7 +7,8 @@ public final class ProtocolInfo {
     /**
      * v3: đợt nâng cấp toàn diện — phân quyền RBAC (vai trò/quyền trong AuthResponseDTO, GET_MY_PERMISSIONS,
      * PERMISSIONS_CHANGED), báo cáo vi phạm và kiểm duyệt, hạn chế quyền,
-     * thống kê tài liệu và bảng xếp hạng (FEATURE_DOCUMENT_STATS). Action/sự kiện mới chỉ gửi cho Client v3.
+     * thống kê tài liệu và bảng xếp hạng (FEATURE_DOCUMENT_STATS), hội thoại Nexora AI (FEATURE_AI_CONVERSATIONS).
+     * Action/sự kiện mới chỉ gửi cho Client v3.
      */
     public static final int VERSION_RBAC = 3;
     public static final int CURRENT = VERSION_RBAC;
@@ -19,6 +20,8 @@ public final class ProtocolInfo {
     public static final String FEATURE_RBAC = "RBAC";
     public static final String FEATURE_MODERATION = "MODERATION";
     public static final String FEATURE_DOCUMENT_STATS = "DOCUMENT_STATS";
+    /** Giai đoạn 4: hội thoại Nexora AI lưu ở Server, kết quả đẩy qua AI_JOB_UPDATED, hủy/tạo lại câu trả lời. */
+    public static final String FEATURE_AI_CONVERSATIONS = "AI_CONVERSATIONS";
 
     private ProtocolInfo() {
     }

@@ -1,6 +1,99 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền) và Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện); chưa áp dụng V10/V11/V12 lên database thật, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền) và Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện) và Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3); chưa áp dụng V10–V13 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 4 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V13, CẤU HÌNH MÁY AI VÀ NGHIỆM THU
+
+Nhánh `feature/phase4-ai` tách từ commit Giai đoạn 3 (`5dcc9ba`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n, Ollama, Qdrant
+hoặc database thật.** Hướng dẫn: `docs/NEXORA_AI_GUIDE.md`, `n8n/README.md`, `ai-document-extractor/README.md`.
+
+### Đã làm
+- **Migration V13** (`V13__nexora_ai.sql`, cũng thêm vào `database.sql`): `ai_conversations`, `ai_messages`, `ai_jobs`, `ai_usage`,
+  `ai_document_index`. Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V13; `SchemaFeatures.nexoraAi()` tự bật trong 60 giây.
+- **Server – `service/ai`:**
+  - `AiGateway`: 2 làn (câu hỏi ưu tiên hơn lập chỉ mục), giới hạn hàng đợi và số câu chờ mỗi người, thử lại có giới hạn chỉ cho lỗi
+    tạm thời, bộ ngắt mạch riêng CHAT/INGEST, hủy được cả khi đang gọi HTTP, ghi lỗi gần đây.
+  - `AiChatService`: hội thoại lưu ở Server (danh sách/tìm/xem/đổi tên/xóa), gửi/hủy/thử lại, quota ngày, lịch sử có giới hạn, grant
+    ngắn hạn theo đúng nguồn, kiểm tra lại nguồn trích dẫn trước khi lưu (chặn câu trả lời dựa trên nguồn không được xem), phục hồi
+    yêu cầu dở khi khởi động lại, đẩy kết quả bằng `AI_JOB_UPDATED`.
+  - `AiAccess`: một chỗ duy nhất quyết định nguồn AI được dùng (tệp AI riêng, tệp bài viết, tài liệu thư viện).
+  - `AiIndexingService`: đồng bộ thư viện ↔ Qdrant (duyệt → index, xóa → remove, ẩn → chặn lúc hỏi), nạp bù, lập chỉ mục lại.
+  - `AiHealthMonitor`: dò n8n/Ollama/Qdrant/extractor; đọc Vision từ `/api/show`, OCR/LibreOffice từ `/capabilities`.
+- **HTTP nội bộ:** `/internal/ai/rag/filter` (lọc kết quả Qdrant theo quyền hiện tại), `/internal/ai/documents/{id}/metadata|content`
+  (theo grant, chặn tài liệu ẩn và đường dẫn lạ).
+- **Tải tệp cho AI:** mọi định dạng của `AiFormats` (PDF, Office mới/cũ, văn bản, mã nguồn, ảnh); Server kiểm tra chữ ký nội dung
+  thật, UTF-8 cho văn bản, tên tệp, dung lượng; MIME do Server đặt; ghi qua tệp tạm, tệp bị từ chối được xóa.
+- **Giao thức v3** (`FEATURE_AI_CONVERSATIONS`): `AI_STATUS`, `AI_CONVERSATION_LIST/GET/RENAME/DELETE`, `AI_CHAT_SEND/CANCEL/RETRY`,
+  sự kiện `AI_JOB_UPDATED`. Cờ chỉ bật khi có V13 **và** đã cấu hình `NEXORA_CHAT_URL`; nếu không Client giữ luồng `AI_RAG_QUERY`
+  đang chạy (không hồi quy).
+- **Client:** trang Nexora AI dùng lịch sử trên Server (tìm kiếm, đổi tên, xóa, quota ngày, trạng thái máy AI), câu trả lời hiển thị
+  Markdown an toàn + bảng + code + **công thức** (LaTeX → Unicode, `MathText`), nhãn Tài liệu/Tệp đính kèm/OCR/Vision, nguồn tham khảo
+  có trang, Sao chép/Dừng/Thử lại/Tạo lại, trạng thái "Đang chờ đến lượt"/"Đang trả lời". Nút **Hỏi Nexora** trong thư viện tài liệu
+  (cả tab Tài liệu của nhóm), chỉ hiện khi Server hỗ trợ.
+- **GUI Server – Quản lý Nexora AI:** tab "Hàng đợi & chỉ mục" (số liệu đo thật của gateway, ngắt mạch, khả năng model/OCR, tổng hợp
+  chỉ mục, bảng lỗi), tab "Lịch sử xử lý" (`ai_jobs`, lọc loại/trạng thái), dịch vụ AI trong tab Dịch vụ. Thao tác **Nạp tài liệu
+  chưa có chỉ mục** và **Lập chỉ mục lại** cần `AI_MONITOR`, chạy trong phiên quản trị, ghi `audit_logs`.
+- **ai-document-extractor** (viết lại, giữ `/health` và `/extract`): `/capabilities`; PDF theo trang và **chỉ OCR trang thiếu chữ**
+  (giới hạn trang/thời gian), DOCX đoạn + bảng, PPTX theo slide + ghi chú, XLSX theo sheet có giới hạn ô, DOC/XLS/PPT qua LibreOffice
+  cô lập, ảnh qua Tesseract (xoay EXIF + OSD, chặn ảnh quá lớn), văn bản/mã chỉ UTF-8; `formats.py` khớp `AiFormats.java`;
+  Dockerfile (Tesseract vie/eng/jpn, LibreOffice tùy chọn, user không phải root); xóa `__pycache__` khỏi git.
+- **n8n v3** (`n8n/workflows/studyconnect-v3-*.json`, sinh từ `n8n/code` bằng `tools/build-workflows.mjs`, không chứa credential):
+  - Chat & RAG: trò chuyện / tệp (trích xuất, OCR, Vision) / tìm trong thư viện qua Qdrant + lọc quyền ở Server / tài liệu chưa lập chỉ mục
+    thì đọc thẳng; prompt tách dữ liệu tài liệu khỏi chỉ dẫn; mã lỗi 422/503 để Server không thử lại lỗi cấu hình.
+  - Document Ingestion & OCR: index/remove theo `documentId`, đoạn theo trang, embedding theo lô, mã điểm cố định, chỉ xóa vector cũ sau
+    khi có embedding mới, tạo collection nếu chưa có, dừng nếu khác kích thước vector (không xóa collection).
+  - Bản v1/v2 giữ nguyên. `tools/validate-workflows.mjs` kiểm tra dây nối, mã, bí mật, webhook trùng, lệch mã nguồn.
+- **CI:** thêm `.github/workflows/ai-ci.yml` (chỉ chạy test n8n + extractor, không build image, không triển khai).
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14, Python 3.13)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **106/106**. Mới: `SafeMarkdownTest` 6, `MathTextTest` 2, `AiAsianPanelTest` 6, `DocumentLibraryPanelTest` +1.
+  - Server **228 test, 219 đạt, 9 bỏ qua (opt-in như trước), 0 lỗi**. Mới: `CircuitBreakerTest` 2, `AiGatewayTest` 4, `AiChatServiceTest` 10,
+    `AiIndexingServiceTest` 3, `AiHealthMonitorTest` 2, `InternalAiRagFilterTest` 2, `NexoraConversationSocketTest` 5,
+    `AiFileUploadHandlerTest` 2, `AiMySqlTest` 3. `NexoraAiSocketTest`, `InternalAiHttpServerTest`, `ActionPermissionsTest`,
+    `ServerMenuSmokeTest` vẫn đạt.
+  - Sau lượt chạy đầy đủ chỉ sửa nhãn tab AI của GUI Server; chạy lại `ServerMenuSmokeTest` **3/3**.
+- `node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs`: **15/15**. `node n8n/tools/validate-workflows.mjs`: 4 workflow `ok`
+  (bản v2 có cảnh báo tham chiếu credential id của máy n8n hiện tại, như đã ghi ở Giai đoạn 1).
+- `python -m unittest discover -s ai-document-extractor/tests`: **16/16** (PyMuPDF, python-pptx, openpyxl, Pillow có sẵn; OCR giả lập).
+- MySQL 8.0.44 nháp (127.0.0.1:3399): chạy V13 hai lần; cài mới `database.sql` vào schema tạm (đã xóa) lên V13 với 38 bảng;
+  `AiMySqlTest` 3/3, `RbacMySqlTest` 7/7, `ModerationMySqlTest` 3/3, `DocumentStatsMySqlTest` 3/3.
+- Ảnh kiểm tra bố cục: trang Nexora AI của Client và 2 tab mới của GUI Server (đã sửa phụ đề trang và nhãn đối tượng).
+- **Chưa chạy, và lý do:**
+  - Workflow v3 trong n8n thật, Ollama, Qdrant: máy này không truy cập được máy AI (đã kiểm thử toàn bộ Code node bằng dữ liệu giả lập).
+  - OCR thật (Tesseract), LibreOffice: chưa cài trên máy này; test extractor dùng OCR giả lập, nhánh LibreOffice chỉ kiểm tra báo lỗi khi thiếu.
+  - Test extractor qua HTTP (`main.py`): máy này thiếu `fastapi`/`python-multipart`; phần xử lý nằm ở `extractor_core.py` đã có test.
+  - `python-docx` chưa cài nên chưa chạy test DOCX (mã đọc DOCX giống bản cũ đang chạy).
+  - Vision với model đang cài, chất lượng OCR tiếng Việt/Nhật trên ảnh thật, chữ viết tay/công thức trong ảnh.
+  - Không chạy V13 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V13 sau V10–V12 (`docs/DATABASE_MIGRATION.md`).
+2. Máy AI: chạy extractor mới (image Docker có Tesseract vie/eng/jpn; LibreOffice nếu cần DOC/XLS/PPT), giữ cổng chỉ trong mạng nội bộ.
+3. n8n: import 2 workflow v3, gán credential, kích hoạt (`n8n/README.md`). Không cần tắt workflow đang chạy.
+4. VPS: đặt `NEXORA_CHAT_URL`, `NEXORA_INGEST_URL`, `NEXORA_N8N_HEALTH_URL`, `NEXORA_OLLAMA_URL`, `NEXORA_QDRANT_URL`
+   (+ `NEXORA_QDRANT_API_KEY` nếu có), `NEXORA_EXTRACTOR_URL`, `NEXORA_CHAT_MODEL` (tên model thật trong `ollama list`).
+5. Còn từ trước: đổi secret nội bộ AI, đặt `ai.http.bind.host` = IP Tailscale của VPS, đối chiếu model (workflow cũ ghi `qwen2.5:3b`,
+   máy AI đang dùng Qwen 3.5 9B).
+6. Nghiệm thu theo mục "Triển khai" trong `docs/NEXORA_AI_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`: thêm `AiFormats`, `AiCommandDTO`, `AiConversationDTO`, `AiMessageDTO`, `AiSourceDTO`, `AiJobEventDTO`, `AiStatusDTO`;
+  sửa `ActionType`, `ServerEventType`, `ProtocolInfo`.
+- `server`:
+  - thêm `service/ai/*` (`AiSettings`, `AiException`, `CircuitBreaker`, `Cancellation`, `AiTransport`, `HttpAiTransport`, `AiGateway`,
+    `AiHealthMonitor`, `AiAccess`, `AiChatService`, `AiIndexingService`), `AiConversationStore/DAO`, `AiJobStore/DAO`, `V13__nexora_ai.sql`;
+  - sửa `AiFileUploadHandler`, `InternalAiHttpServer`, `RequestRouter`, `ActionPermissions`, `AiRequestGrants`, `SchemaFeatures`,
+    `SchemaStatus`, `ServerConfig`, `ServerController`, `ServerFrame`, `AiMonitorPanel`, `database.sql`;
+  - test: thêm `InMemoryAiConversationStore`, `InMemoryAiJobStore`, `FakeAiTransport` và các test ở trên.
+- `client`: thêm `NexoraClientService`, `NexoraController`, `AiMessageView`, `SafeMarkdown`, `MathText` và test; sửa `AiAsianPanel`,
+  `AiChatPanel`, `FileTransferClient`, `MainFrame`, `AuthController`, `DocumentLibraryPanel`.
+- `ai-document-extractor`: thêm `formats.py`, `extractor_core.py`, `requirements.txt`, `Dockerfile`, `.dockerignore`, `README.md`, `tests/`;
+  viết lại `main.py`; xóa `__pycache__/main.cpython-313.pyc` khỏi git.
+- `n8n`: thêm `code/`, `tools/`, `tests/`, `workflows/studyconnect-v3-chat.json`, `workflows/studyconnect-v3-document-ingestion.json`;
+  cập nhật `README.md`.
+- Khác: `.gitignore` (bỏ qua `__pycache__`), `.github/workflows/ai-ci.yml`; `docs/`: thêm `NEXORA_AI_GUIDE.md`, cập nhật
+  `DATABASE_MIGRATION.md` (V13), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 3 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V12 VÀ NGHIỆM THU
 

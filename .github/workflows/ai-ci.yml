@@ -1,0 +1,52 @@
+name: Nexora AI workflows and extractor tests
+
+# Chỉ kiểm thử; không build image, không triển khai, không gọi máy AI thật.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'n8n/**'
+      - 'ai-document-extractor/**'
+      - 'common/src/main/java/com/studyconnect/common/util/AiFormats.java'
+      - '.github/workflows/ai-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'n8n/**'
+      - 'ai-document-extractor/**'
+      - 'common/src/main/java/com/studyconnect/common/util/AiFormats.java'
+      - '.github/workflows/ai-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  n8n:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Validate workflow JSON (links, code, secrets, drift)
+        run: node n8n/tools/validate-workflows.mjs
+      - name: Test Code nodes
+        run: node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs
+
+  extractor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-document-extractor/requirements.txt
+      - name: Install dependencies
+        run: pip install -r ai-document-extractor/requirements.txt
+      - name: Unit tests (OCR is faked; formats must match AiFormats.java)
+        working-directory: ai-document-extractor
+        run: python -m unittest discover -s tests -v
