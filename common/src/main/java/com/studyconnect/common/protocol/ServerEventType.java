@@ -25,7 +25,9 @@ public enum ServerEventType {
     GROUP_REMOVED(ProtocolInfo.VERSION_GROUPS),
     GROUP_CALL_UPDATED(ProtocolInfo.VERSION_GROUPS),
     STUDY_GROUP_UPDATED(ProtocolInfo.VERSION_GROUPS),
-    DOCUMENT_UPDATED(ProtocolInfo.VERSION_GROUPS);
+    DOCUMENT_UPDATED(ProtocolInfo.VERSION_GROUPS),
+    /** Vai trò/quyền của người nhận vừa thay đổi; data là {@code AccessDTO} mới. */
+    PERMISSIONS_CHANGED(ProtocolInfo.VERSION_RBAC);
 
     private final int minProtocolVersion;
 

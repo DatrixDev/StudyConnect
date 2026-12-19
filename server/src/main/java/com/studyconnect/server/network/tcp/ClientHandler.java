@@ -114,6 +114,10 @@ public class ClientHandler implements Runnable {
                     Response<String> response =
                             requestRouter.route(request, this);
 
+                    if (response == RequestRouter.DEFERRED) {
+                        log("[" + getRemoteAddress() + "] " + request.getAction() + " đang xử lý nền");
+                        continue;
+                    }
                     sendResponse(response);
 
                     log(

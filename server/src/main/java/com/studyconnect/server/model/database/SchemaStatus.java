@@ -1,0 +1,52 @@
+package com.studyconnect.server.model.database;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+/**
+ * Đọc phiên bản schema từ bảng schema_migrations (có từ V10). Chỉ để cảnh báo lúc khởi động: Server vẫn chạy
+ * ở chế độ tương thích khi database cũ hơn, không tự chạy migration.
+ */
+public final class SchemaStatus {
+    /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ RBAC và nhật ký kiểm toán. */
+    public static final int REQUIRED_VERSION = 10;
+
+    public record Result(int version, boolean ledgerMissing) {
+        public boolean upToDate() {
+            return !ledgerMissing && version >= REQUIRED_VERSION;
+        }
+
+        public String describe() {
+            if (ledgerMissing) {
+                return "Database chưa áp dụng migration V" + REQUIRED_VERSION + " (chưa có bảng schema_migrations): "
+                        + "Server chạy chế độ tương thích, phân quyền theo cột users.role và không ghi audit_logs. "
+                        + "Xem docs/DATABASE_MIGRATION.md.";
+            }
+            if (version < REQUIRED_VERSION) {
+                return "Database đang ở migration V" + version + ", mã hiện tại cần V" + REQUIRED_VERSION
+                        + ". Xem docs/DATABASE_MIGRATION.md.";
+            }
+            return "Database ở migration V" + version + ".";
+        }
+    }
+
+    private SchemaStatus() {
+    }
+
+    public static Result read() throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations");
+             ResultSet result = statement.executeQuery()) {
+            result.next();
+            return new Result(result.getInt(1), false);
+        } catch (SQLException exception) {
+            if ("42S02".equals(exception.getSQLState()) || exception.getErrorCode() == 1146) {
+                return new Result(0, true);
+            }
+            throw exception;
+        }
+    }
+}

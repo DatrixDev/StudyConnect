@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
+import com.studyconnect.common.protocol.Permission;
 import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -24,6 +25,11 @@ import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.network.udp.AudioRelayServer;
 import com.studyconnect.server.network.udp.GroupMediaRouter;
 import com.studyconnect.server.network.udp.VideoRelayServer;
+import com.studyconnect.server.security.ActionPermissions;
+import com.studyconnect.server.security.AiRequestGrants;
+import com.studyconnect.server.security.AuditService;
+import com.studyconnect.server.security.PermissionDeniedException;
+import com.studyconnect.server.security.PermissionService;
 import com.studyconnect.server.service.*;
 
 import java.io.IOException;
@@ -36,6 +42,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 public class RequestRouter {
@@ -65,10 +72,72 @@ public class RequestRouter {
     private final CallHistoryDAO callHistoryDAO = new CallHistoryDAO();
     private final Consumer<PostDTO> postCreatedListener;
 
-    private final NexoraRagService nexoraRagService
-            = new NexoraRagService();
-    private final PostAttachmentDAO postAttachmentDAO
-            = new PostAttachmentDAO();
+    private volatile PermissionService permissionService;
+    private final AuditService auditService;
+    /** Người gọi đã được xác minh ở bước kiểm tra quyền, để handler không truy vấn database lần nữa. */
+    private final ThreadLocal<VerifiedCaller> verifiedCaller = new ThreadLocal<>();
+
+    private record VerifiedCaller(String token, long userId) {
+    }
+
+    private final java.util.function.BiConsumer<Collection<Long>, String> permissionListener =
+            this::pushPermissionsChanged;
+
+    /** Phản hồi sẽ được gửi sau (câu hỏi AI chạy nền); ClientHandler không gửi đối tượng này. */
+    public static final Response<String> DEFERRED = Response.success(null, "DEFERRED", null);
+    static final String AI_SOURCE_POST_ATTACHMENT = "post_attachment";
+    static final String AI_SOURCE_AI_ATTACHMENT = "ai_attachment";
+    private static final int MAX_AI_QUESTION_LENGTH = 4000;
+    private static final int MAX_AI_REQUESTS_PER_USER = 2;
+    private static final int AI_QUEUE_CAPACITY = 32;
+    private final AiRequestGrants aiGrants = AiRequestGrants.getDefault();
+    private final java.util.concurrent.ConcurrentHashMap<Long, AtomicInteger> aiRequestsPerUser =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private java.util.concurrent.ExecutorService aiExecutor;
+    private volatile AiBackend aiBackend = AiBackend.defaultBackend();
+
+    /** Phần gọi ra ngoài của Nexora AI (n8n + database), tách ra để kiểm thử. */
+    public interface AiBackend {
+        String ask(NexoraRagService.Query query) throws IOException;
+
+        boolean ownsAiAttachment(long aiAttachmentId, long userId) throws SQLException;
+
+        boolean canAccessPostAttachment(long attachmentId, long userId) throws SQLException;
+
+        boolean isVisiblePostDocument(long attachmentId) throws SQLException;
+
+        static AiBackend defaultBackend() {
+            NexoraRagService rag = new NexoraRagService();
+            PostAttachmentDAO posts = new PostAttachmentDAO();
+            com.studyconnect.server.model.dao.AiAttachmentDAO ai = new com.studyconnect.server.model.dao.AiAttachmentDAO();
+            return new AiBackend() {
+                @Override
+                public String ask(NexoraRagService.Query query) throws IOException {
+                    return rag.ask(query);
+                }
+
+                @Override
+                public boolean ownsAiAttachment(long aiAttachmentId, long userId) throws SQLException {
+                    return ai.findUsable(aiAttachmentId, userId).isPresent();
+                }
+
+                @Override
+                public boolean canAccessPostAttachment(long attachmentId, long userId) throws SQLException {
+                    return posts.canUserAccessAttachment(attachmentId, userId);
+                }
+
+                @Override
+                public boolean isVisiblePostDocument(long attachmentId) throws SQLException {
+                    return posts.isVisibleDocument(attachmentId);
+                }
+            };
+        }
+    }
+
+    /** Thay phần gọi n8n/database của Nexora AI (dùng trong test). */
+    public void useAiBackend(AiBackend backend) {
+        this.aiBackend = Objects.requireNonNull(backend, "backend");
+    }
 
     
     public RequestRouter(
@@ -229,6 +298,10 @@ public class RequestRouter {
         this.callService.setOtherCallBusy(this.groupCallService::isInCall);
         this.groupCallService.setUpdateListener(this::publishGroupCallUpdate);
 
+        this.auditService = defaultDatabaseFeatures ? AuditService.getDefault() : AuditService.logOnly();
+        usePermissionService(defaultDatabaseFeatures ? PermissionService.getDefault()
+                : new PermissionService(null, this.userDAO));
+
 
         if (studyGroupService != null) {
             this.studyGroupService = studyGroupService;
@@ -294,6 +367,7 @@ public class RequestRouter {
     ) {
         long startedAt = System.nanoTime();
         Response<String> response = dispatch(request, sourceConnection);
+        if (response == DEFERRED) return response;
         if (request != null && request.getAction() != null) {
             String token = request.getToken();
             statistics.record(
@@ -325,11 +399,24 @@ public class RequestRouter {
             );
         }
 
+        ActionPermissions.Rule rule = ActionPermissions.ruleFor(request.getAction());
+        if (rule == null) {
+            return Response.error(request.getRequestId(), StatusCode.BAD_REQUEST,
+                    "Server chưa hỗ trợ hành động: " + request.getAction());
+        }
+
         try {
+            if (rule.requiresLogin()) {
+                long userId = verifyCaller(request);
+                if (rule.kind() == ActionPermissions.Kind.PERMISSION) {
+                    requirePermission(userId, rule.permission(), request, sourceConnection);
+                }
+            }
             return switch (request.getAction()) {
                 case PING -> handlePing(request, sourceConnection);
-                case REGISTER -> authenticateResponse(handleRegister(request), sourceConnection);
-                case LOGIN -> authenticateResponse(handleLogin(request), sourceConnection);
+                case REGISTER -> authenticateResponse(handleRegister(request, sourceConnection), sourceConnection, true);
+                case LOGIN -> authenticateResponse(handleLogin(request, sourceConnection), sourceConnection, false);
+                case GET_MY_PERMISSIONS -> handleGetMyPermissions(request, sourceConnection);
                 case LOGOUT -> handleLogout(
                         request,
                         sourceConnection
@@ -421,6 +508,8 @@ public class RequestRouter {
                                 + request.getAction()
                 );
             };
+        } catch (PermissionDeniedException exception) {
+            return Response.error(request.getRequestId(), StatusCode.FORBIDDEN, exception.getMessage());
         } catch (SecurityException exception) {
             return Response.error(
                     request.getRequestId(),
@@ -467,6 +556,75 @@ public class RequestRouter {
                     request.getRequestId(),
                     StatusCode.SERVER_ERROR,
                     "Không thể kết nối NEXORA AI: " + exception.getMessage());
+        } finally {
+            verifiedCaller.remove();
+        }
+    }
+
+    /** Thay PermissionService (test dùng để giả lập người dùng thiếu quyền). */
+    public void usePermissionService(PermissionService service) {
+        PermissionService previous = this.permissionService;
+        if (previous != null) previous.clearChangeListener(permissionListener);
+        this.permissionService = Objects.requireNonNull(service, "permissionService");
+        this.permissionService.setChangeListener(permissionListener);
+    }
+
+    public PermissionService getPermissionService() {
+        return permissionService;
+    }
+
+    private long verifyCaller(Request<String> request) throws SQLException {
+        String token = request.getToken();
+        if (token == null || token.isBlank()) throw new SecurityException("Bạn chưa đăng nhập");
+        long userId = authService.requireActiveUser(token);
+        verifiedCaller.set(new VerifiedCaller(token, userId));
+        return userId;
+    }
+
+    private void requirePermission(long userId, Permission permission, Request<String> request,
+                                   ClientHandler connection) throws SQLException {
+        if (permissionService.has(userId, permission)) return;
+        auditService.securityEvent("PERMISSION_DENIED", AuditService.SEVERITY_LOW, userId, null,
+                clientIp(connection), request.getAction() + " cần " + permission.name());
+        throw PermissionService.denied(permission);
+    }
+
+    private boolean hasPermission(long userId, Permission permission) throws SQLException {
+        return permissionService.has(userId, permission);
+    }
+
+    private static String clientIp(ClientHandler connection) {
+        if (connection == null) return null;
+        InetAddress address = connection.getInetAddress();
+        return address == null ? null : address.getHostAddress();
+    }
+
+    private AuditService.Actor actor(long userId, ClientHandler connection) {
+        return new AuditService.Actor(userId, "USER", null, clientIp(connection));
+    }
+
+    private Response<String> handleGetMyPermissions(Request<String> request, ClientHandler sourceConnection)
+            throws SQLException {
+        long userId = requireUserId(request, sourceConnection);
+        return Response.success(request.getRequestId(), "Lấy quyền thành công",
+                JsonUtils.toJson(permissionService.getAccess(userId).toDTO()));
+    }
+
+    /** Đẩy PERMISSIONS_CHANGED tới các kết nối protocol v3 của người dùng. */
+    private void pushPermissionsChanged(Collection<Long> userIds, String reason) {
+        for (Long userId : userIds) {
+            if (userId == null) continue;
+            try {
+                AccessDTO access = permissionService.getAccess(userId).toDTO();
+                access.setReason(reason);
+                ServerEvent<String> event = new ServerEvent<>(ServerEventType.PERMISSIONS_CHANGED,
+                        JsonUtils.toJson(access));
+                event.setTimestamp(System.currentTimeMillis());
+                connectionManager.sendToUser(userId, event);
+            } catch (SQLException | RuntimeException exception) {
+                System.err.println("[RBAC] Không thể gửi PERMISSIONS_CHANGED cho #" + userId + ": "
+                        + exception.getMessage());
+            }
         }
     }
 
@@ -493,7 +651,8 @@ public class RequestRouter {
     }
 
     private Response<String> handleRegister(
-            Request<String> request
+            Request<String> request,
+            ClientHandler sourceConnection
     ) {
         requireData(request);
         RegisterDTO registerDTO = JsonUtils.fromJson(
@@ -502,12 +661,14 @@ public class RequestRouter {
         );
         return authService.register(
                 request.getRequestId(),
-                registerDTO
+                registerDTO,
+                clientIp(sourceConnection)
         );
     }
 
     private Response<String> handleLogin(
-            Request<String> request
+            Request<String> request,
+            ClientHandler sourceConnection
     ) {
         requireData(request);
         LoginDTO loginDTO = JsonUtils.fromJson(
@@ -516,7 +677,8 @@ public class RequestRouter {
         );
         return authService.login(
                 request.getRequestId(),
-                loginDTO
+                loginDTO,
+                clientIp(sourceConnection)
         );
     }
 
@@ -544,10 +706,12 @@ public class RequestRouter {
         UserDTO user = userDAO.findById(userId)
                 .orElseThrow(() -> new SecurityException("Tài khoản không còn tồn tại"));
         user.setOnline(true);
+        AuthResponseDTO auth = new AuthResponseDTO(request.getToken(), user);
+        auth.setAccess(accessOrNull(userId));
         return Response.success(
                 request.getRequestId(),
                 "Đã khôi phục phiên đăng nhập",
-                JsonUtils.toJson(new AuthResponseDTO(request.getToken(), user))
+                JsonUtils.toJson(auth)
         );
     }
 
@@ -792,7 +956,11 @@ public class RequestRouter {
         long userId = requireUserId(request, sourceConnection);
         requireData(request);
         UpdatePostDTO command = JsonUtils.fromJson(request.getData(), UpdatePostDTO.class);
-        PostDTO post = postService.updatePost(userId, userDAO.isAdmin(userId), command);
+        PostDTO post = postService.updatePost(userId, hasPermission(userId, Permission.CONTENT_MODERATE), command);
+        if (post.getAuthorId() != userId) {
+            auditService.success(actor(userId, sourceConnection), "POST_EDIT_BY_MODERATOR", "POST", post.getId(),
+                    "Sửa bài viết của người dùng #" + post.getAuthorId());
+        }
         broadcastPostUpdated(post, sourceConnection);
         return Response.success(
                 request.getRequestId(),
@@ -807,7 +975,12 @@ public class RequestRouter {
     ) throws SQLException {
         long userId = requireUserId(request, sourceConnection);
         long postId = requireId(request, "Mã bài viết không hợp lệ");
-        postService.deletePost(userId, userDAO.isAdmin(userId), postId);
+        PostDAO.PostOwnership deleted = postService.deletePost(userId,
+                hasPermission(userId, Permission.CONTENT_MODERATE), postId);
+        if (deleted.authorId() != userId) {
+            auditService.success(actor(userId, sourceConnection), "POST_DELETE_BY_MODERATOR", "POST", postId,
+                    "Xóa bài viết của người dùng #" + deleted.authorId());
+        }
         broadcastPostRemoved(postId, "DELETED", sourceConnection);
         return Response.success(
                 request.getRequestId(),
@@ -933,7 +1106,12 @@ public class RequestRouter {
     ) throws SQLException {
         long userId = requireUserId(request, sourceConnection);
         long commentId = requireId(request, "Mã bình luận không hợp lệ");
-        CommentDAO.CommentOwnership comment = commentService.deleteComment(userId, userDAO.isAdmin(userId), commentId);
+        CommentDAO.CommentOwnership comment = commentService.deleteComment(userId,
+                hasPermission(userId, Permission.CONTENT_MODERATE), commentId);
+        if (comment.authorId() != userId && comment.postAuthorId() != userId) {
+            auditService.success(actor(userId, sourceConnection), "COMMENT_DELETE_BY_MODERATOR", "COMMENT",
+                    commentId, "Xóa bình luận của người dùng #" + comment.authorId());
+        }
         ContentRemovedEventDTO removed = broadcastCommentRemoved(comment, "DELETED", sourceConnection);
         return Response.success(
                 request.getRequestId(),
@@ -1095,68 +1273,149 @@ public class RequestRouter {
         long userId = requireUserId(request, sourceConnection);
         requireData(request);
 
-        JsonObject payload =
-                JsonParser.parseString(request.getData())
-                        .getAsJsonObject();
+        JsonObject payload;
+        try {
+            payload = JsonParser.parseString(request.getData()).getAsJsonObject();
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Dữ liệu câu hỏi AI không hợp lệ");
+        }
 
-        if (!payload.has("question")
-                || payload.get("question").isJsonNull()) {
+        if (!payload.has("question") || payload.get("question").isJsonNull()) {
             throw new IllegalArgumentException("Thiếu câu hỏi AI");
         }
-
-        String question = payload.get("question")
-                .getAsString()
-                .trim();
-
+        String question = payload.get("question").getAsString().trim();
         if (question.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Câu hỏi AI không được để trống"
-            );
+            throw new IllegalArgumentException("Câu hỏi AI không được để trống");
         }
-        Long attachmentId = null;
+        if (question.length() > MAX_AI_QUESTION_LENGTH) {
+            throw new IllegalArgumentException("Câu hỏi AI tối đa " + MAX_AI_QUESTION_LENGTH + " ký tự");
+        }
 
-        if (payload.has("attachmentId")
-                && !payload.get("attachmentId").isJsonNull()) {
-
+        Long requestedId = null;
+        if (payload.has("attachmentId") && !payload.get("attachmentId").isJsonNull()) {
             try {
-                attachmentId = payload.get("attachmentId")
-                        .getAsLong();
+                requestedId = payload.get("attachmentId").getAsLong();
             } catch (RuntimeException e) {
-                throw new IllegalArgumentException(
-                        "attachmentId không hợp lệ"
-                );
+                throw new IllegalArgumentException("attachmentId không hợp lệ");
             }
-
-            if (attachmentId <= 0) {
-                throw new IllegalArgumentException(
-                        "attachmentId phải lớn hơn 0"
-                );
-            }
-            if (!postAttachmentDAO.canUserAccessAttachment(
-                    attachmentId, userId)) {
-                throw new SecurityException(
-                        "Bạn không có quyền truy cập tài liệu này"
-                );
-            }
-            if (!postAttachmentDAO.isVisibleDocument(attachmentId)) {
-                throw new IllegalArgumentException(
-                        "Tài liệu không phải PDF hợp lệ hoặc đã bị ẩn"
-                );
+            if (requestedId <= 0) {
+                throw new IllegalArgumentException("attachmentId phải lớn hơn 0");
             }
         }
-        String answer = nexoraRagService.ask(
-                question,
-                request.getToken(),
-                attachmentId
-        );
+        String sourceType = payload.has("sourceType") && !payload.get("sourceType").isJsonNull()
+                ? payload.get("sourceType").getAsString().trim().toLowerCase(java.util.Locale.ROOT) : null;
+
+        Long postAttachmentId = null;
+        Long aiAttachmentId = null;
+        if (requestedId != null) {
+            if (AI_SOURCE_AI_ATTACHMENT.equals(sourceType)) {
+                // Tệp tải lên riêng cho AI: chỉ chủ sở hữu được hỏi về tệp này.
+                if (!aiBackend.ownsAiAttachment(requestedId, userId)) {
+                    throw new PermissionDeniedException("Bạn không có quyền sử dụng tệp AI này");
+                }
+                aiAttachmentId = requestedId;
+            } else if (sourceType == null || AI_SOURCE_POST_ATTACHMENT.equals(sourceType)) {
+                if (!aiBackend.canAccessPostAttachment(requestedId, userId)) {
+                    throw new PermissionDeniedException("Bạn không có quyền truy cập tài liệu này");
+                }
+                if (!aiBackend.isVisiblePostDocument(requestedId)) {
+                    throw new IllegalArgumentException("Tài liệu không phải PDF hợp lệ hoặc đã bị ẩn");
+                }
+                postAttachmentId = requestedId;
+                sourceType = AI_SOURCE_POST_ATTACHMENT;
+            } else {
+                throw new IllegalArgumentException("sourceType không hợp lệ");
+            }
+        }
+
+        int timeoutSeconds = com.studyconnect.server.util.ServerConfig.current().getAiRagTimeoutSeconds();
+        AiRequestGrants.Grant grant = aiGrants.issue(userId, postAttachmentId, aiAttachmentId,
+                (timeoutSeconds + 30) * 1000L);
+        NexoraRagService.Query query = new NexoraRagService.Query(question, grant.token(), postAttachmentId,
+                aiAttachmentId, sourceType);
+
+        AiBackend backend = aiBackend;
+        if (sourceConnection == null) {
+            try {
+                return aiAnswer(request.getRequestId(), backend.ask(query));
+            } finally {
+                aiGrants.revoke(grant.token());
+            }
+        }
+
+        // Gọi n8n trên luồng riêng: kết nối của người dùng vẫn nhận/gửi tin nhắn trong lúc chờ AI.
+        AtomicInteger running = aiRequestsPerUser.computeIfAbsent(userId, id -> new AtomicInteger());
+        if (running.incrementAndGet() > MAX_AI_REQUESTS_PER_USER) {
+            running.decrementAndGet();
+            aiGrants.revoke(grant.token());
+            throw new IllegalStateException("Bạn đang có câu hỏi AI chưa trả lời, vui lòng đợi.");
+        }
+        long startedAt = System.nanoTime();
+        try {
+            aiExecutor().execute(() -> {
+                Response<String> response;
+                try {
+                    response = aiAnswer(request.getRequestId(), backend.ask(query));
+                } catch (IOException exception) {
+                    System.err.println("[NEXORA][SERVER] ERROR requestId=" + request.getRequestId() + " "
+                            + exception.getMessage());
+                    response = Response.error(request.getRequestId(), StatusCode.SERVER_ERROR,
+                            "Không thể kết nối NEXORA AI: " + exception.getMessage());
+                } catch (RuntimeException exception) {
+                    System.err.println("[NEXORA][SERVER] ERROR requestId=" + request.getRequestId() + " "
+                            + exception);
+                    response = Response.error(request.getRequestId(), StatusCode.SERVER_ERROR,
+                            "NEXORA AI gặp lỗi khi xử lý câu hỏi");
+                } finally {
+                    aiGrants.revoke(grant.token());
+                    running.decrementAndGet();
+                }
+                statistics.record(ActionType.AI_RAG_QUERY, userId, response.getStatusCode(),
+                        (System.nanoTime() - startedAt) / 1_000_000);
+                try {
+                    sourceConnection.sendResponse(response);
+                } catch (IOException | RuntimeException closed) {
+                    System.err.println("[NEXORA][SERVER] Client đã ngắt trước khi nhận câu trả lời: "
+                            + request.getRequestId());
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            running.decrementAndGet();
+            aiGrants.revoke(grant.token());
+            throw new IllegalStateException("Nexora AI đang bận, vui lòng thử lại sau ít phút.");
+        }
+        return DEFERRED;
+    }
+
+    private static Response<String> aiAnswer(String requestId, String answer) {
         JsonObject result = new JsonObject();
         result.addProperty("answer", answer);
+        return Response.success(requestId, "NEXORA AI đã trả lời", result.toString());
+    }
 
-        return Response.success(
-                request.getRequestId(),
-                "NEXORA AI đã trả lời",
-                result.toString()
-        );
+    private synchronized java.util.concurrent.ExecutorService aiExecutor() {
+        if (aiExecutor == null) {
+            int threads = com.studyconnect.server.util.ServerConfig.current().getAiMaxConcurrentRequests();
+            java.util.concurrent.atomic.AtomicInteger counter = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.ThreadPoolExecutor executor = new java.util.concurrent.ThreadPoolExecutor(
+                    threads, threads, 60, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(AI_QUEUE_CAPACITY), runnable -> {
+                Thread thread = new Thread(runnable, "nexora-ai-" + counter.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
+            });
+            executor.allowCoreThreadTimeOut(true);
+            aiExecutor = executor;
+        }
+        return aiExecutor;
+    }
+
+    /** Dừng luồng chờ Nexora AI khi tắt Server. */
+    public synchronized void shutdownAi() {
+        if (aiExecutor != null) {
+            aiExecutor.shutdownNow();
+            aiExecutor = null;
+        }
     }
 
     private long requireUserId(
@@ -1170,7 +1429,10 @@ public class RequestRouter {
             );
         }
 
-        long userId = authService.requireActiveUser(token);
+        VerifiedCaller verified = verifiedCaller.get();
+        long userId = verified != null && token.equals(verified.token())
+                ? verified.userId()
+                : authService.requireActiveUser(token);
 
         connectionManager.authenticate(
                 sourceConnection,
@@ -1214,6 +1476,10 @@ public class RequestRouter {
                 request.getData(),
                 CallRequestDTO.class
         );
+        if (command == null) throw new IllegalArgumentException("Dữ liệu cuộc gọi không hợp lệ");
+        Permission callPermission = "VIDEO".equalsIgnoreCase(command.getType())
+                ? Permission.VIDEO_CALL : Permission.AUDIO_CALL;
+        requirePermission(callerId, callPermission, request, sourceConnection);
         CallDTO call = callService.requestCall(callerId,command);
         try {
             call = callService.setParticipantNames(call.getCallId(),
@@ -1394,6 +1660,7 @@ public class RequestRouter {
             if (studyGroupService != null) features.add(ProtocolInfo.FEATURE_STUDY_GROUPS);
             if (documentService != null) features.add(ProtocolInfo.FEATURE_DOCUMENT_LIBRARY);
         }
+        if (negotiatedVersion >= ProtocolInfo.VERSION_RBAC) features.add(ProtocolInfo.FEATURE_RBAC);
         hello.setFeatures(features);
         if (documentService != null) {
             hello.setMaxDocumentBytes(documentService.getMaxBytes());
@@ -1840,12 +2107,27 @@ public class RequestRouter {
         return groupChatService;
     }
 
-    private Response<String> authenticateResponse(Response<String> response, ClientHandler connection) {
+    private Response<String> authenticateResponse(Response<String> response, ClientHandler connection,
+                                                  boolean registered) {
         if (response.isSuccess()) {
             AuthResponseDTO auth = JsonUtils.fromJson(response.getData(), AuthResponseDTO.class);
-            connectionManager.authenticate(connection, auth.getUser().getId(), auth.getToken());
+            long userId = auth.getUser().getId();
+            if (registered) permissionService.onUserRegistered(userId);
+            connectionManager.authenticate(connection, userId, auth.getToken());
+            auth.setAccess(accessOrNull(userId));
+            response.setData(JsonUtils.toJson(auth));
         }
         return response;
+    }
+
+    /** Quyền để gửi kèm phản hồi đăng nhập; lỗi database không làm hỏng đăng nhập (Client hỏi lại sau). */
+    private AccessDTO accessOrNull(long userId) {
+        try {
+            return permissionService.getAccess(userId).toDTO();
+        } catch (SQLException exception) {
+            System.err.println("[RBAC] Không thể đọc quyền của #" + userId + ": " + exception.getMessage());
+            return null;
+        }
     }
 
     private void broadcastPostUpdated(PostDTO post, ClientHandler excluded) {

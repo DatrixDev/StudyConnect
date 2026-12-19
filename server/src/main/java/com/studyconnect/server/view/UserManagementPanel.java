@@ -42,7 +42,7 @@ public class UserManagementPanel extends JPanel {
     );
     private final JButton refreshButton = ServerTheme.secondaryButton("Làm mới");
     private final JButton detailButton = ServerTheme.secondaryButton("Xem chi tiết");
-    private final JButton roleButton = ServerTheme.secondaryButton("Đổi vai trò");
+    private final JButton roleButton = ServerTheme.secondaryButton("Vai trò…");
     private final JButton toggleStatusButton = ServerTheme.primaryButton("Khóa / Mở khóa");
     private final JLabel statusLabel = new JLabel(" ");
     private final DefaultTableModel tableModel = new DefaultTableModel(

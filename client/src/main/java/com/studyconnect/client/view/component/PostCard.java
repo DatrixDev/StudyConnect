@@ -154,7 +154,7 @@ public class PostCard extends MainTheme.RoundedPanel {
     }
 
     private boolean canDelete() {
-        return canEdit() || CurrentUser.isAdmin();
+        return canEdit() || CurrentUser.canModerateContent();
     }
 
     private void showPostMenu() {

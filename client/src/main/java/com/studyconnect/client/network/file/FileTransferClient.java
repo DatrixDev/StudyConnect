@@ -577,8 +577,15 @@ public class FileTransferClient {
             );
         }
 
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
+        } catch (IOException exception) {
+            socket.close();
+            throw exception;
+        }
         try (
-                Socket socket = new Socket(host, port);
+                socket;
                 DataOutputStream output = new DataOutputStream(
                         new BufferedOutputStream(socket.getOutputStream())
                 );

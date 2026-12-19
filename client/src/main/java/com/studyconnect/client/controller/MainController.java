@@ -851,10 +851,10 @@ public class MainController {
                 || profile.getUser().getId() != CurrentUser.getUserId()) {
             return;
         }
-        boolean wasAdmin = CurrentUser.isAdmin();
+        boolean couldModerate = CurrentUser.canModerateContent();
         CurrentUser.setRole(profile.getRole());
         updateCurrentUser(profile.getUser());
-        if (wasAdmin != CurrentUser.isAdmin()) {
+        if (couldModerate != CurrentUser.canModerateContent()) {
             mainFrame.refreshPostPermissions();
         }
     }

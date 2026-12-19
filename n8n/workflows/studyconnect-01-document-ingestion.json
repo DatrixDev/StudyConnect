@@ -1,0 +1,455 @@
+{
+  "name": "StudyConnect - 01 - Document Ingestion (v2)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "studyconnect/ai/v2/documents/ingest",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        48,
+        0
+      ],
+      "id": "976568f6-eb3a-4e36-9a40-953eb4fda306",
+      "name": "Webhook",
+      "webhookId": "2b8e4f6a-1c3d-4e5f-8a7b-9c0d1e2f3a41",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XazQ77xbqvHopuax",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const env = (name, fallback) => {\n  // n8n 2.x chặn $env theo mặc định (N8N_BLOCK_ENV_ACCESS_IN_NODE); khi đó dùng giá trị mặc định.\n  try {\n    const value = $env[name];\n    return value ? String(value).replace(/\\/+$/, '') : fallback;\n  } catch (error) {\n    return fallback;\n  }\n};\nconst config = {\n  serverUrl: env('STUDYCONNECT_SERVER_INTERNAL_URL', 'http://host.docker.internal:8081'),\n  ollamaUrl: env('STUDYCONNECT_OLLAMA_URL', 'http://host.docker.internal:11434'),\n  qdrantUrl: env('STUDYCONNECT_QDRANT_URL', 'http://host.docker.internal:6333'),\n  extractorUrl: env('STUDYCONNECT_EXTRACTOR_URL', 'http://host.docker.internal:8001'),\n  collection: env('STUDYCONNECT_QDRANT_COLLECTION', 'studyconnect_documents'),\n  embeddingModel: env('STUDYCONNECT_EMBED_MODEL', 'bge-m3:latest'),\n  chatModel: env('STUDYCONNECT_CHAT_MODEL', 'qwen2.5:3b'),\n  maxContextChars: 12000\n};\n\nconst items = $input.all();\n\nreturn items.map(item => {\n  const body = item.json.body ?? {};\n  const errors = [];\n\n  const attachmentId = Number(body.attachmentId);\n  const fileName = body.fileName;\n  const mimeType = body.mimeType;\n  const sizeBytes = Number(body.sizeBytes);\n\n\n  if (!Number.isSafeInteger(attachmentId) || attachmentId <= 0) {\n    errors.push(\"Mã tài liệu không hợp lệ\");\n  }\n\n\n  if (\n    typeof fileName !== \"string\" ||\n    !fileName.trim() ||\n    fileName.length > 255 ||\n    /[/\\\\]/.test(fileName)\n  ) {\n    errors.push(\"Tên tài liệu không hợp lệ\");\n  }\n\n\n const allowedTypes = [\n  \"application/pdf\", // PDF\n  \"application/vnd.openxmlformats-officedocument.wordprocessingml.document\", // Word DOCX\n  \"application/msword\", // Word DOC\n  \"text/plain\", // TXT\n  \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\", // Excel XLSX\n  \"application/vnd.ms-excel\", // Excel XLS\n  \"application/vnd.openxmlformats-officedocument.presentationml.presentation\" // PowerPoint PPTX\n];\n\n  if (!allowedTypes.includes(mimeType)) {\n    errors.push(\"Định dạng tài liệu không được hỗ trợ\");\n  }\n\n  if (\n    !Number.isSafeInteger(sizeBytes) ||\n    sizeBytes <= 0 ||\n    sizeBytes > 25 * 1024 * 1024\n  ) {\n    errors.push(\"Dung lượng tài liệu không hợp lệ\");\n  }\n\n  return {\n    json: {\n      valid: errors.length === 0,\n      errors,\n      attachmentId,\n      fileName,\n      mimeType,\n      sizeBytes,\n      config\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "08daf973-e46e-4a0f-87d7-98bcbb44767d",
+      "name": "Validate Document Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "37232c6a-966e-4f54-84b7-85d561f1b33a",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        368,
+        0
+      ],
+      "id": "b0b63f83-cae9-4e74-8c67-108a325a9a90",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  success: false,\n  code: \"INVALID_DOCUMENT\",\n  message: \"Thông tin tài liệu không hợp lệ\",\n  errors: $json.errors ?? []\n}) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        512,
+        176
+      ],
+      "id": "0ab1147b-1063-49d6-8340-69b593ecc2c4",
+      "name": "Reject Invalid Document"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "studyconnect_documents",
+          "mode": "list",
+          "cachedResultName": "studyconnect_documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        1488,
+        -176
+      ],
+      "id": "7eddf8e1-4f26-4f9c-b9bb-38c142826f11",
+      "name": "Qdrant Vector Store",
+      "credentials": {
+        "qdrantApi": {
+          "id": "EKbj3SVNyEIuTyat",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "bge-m3:latest"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        32
+      ],
+      "id": "2e7f7c1f-dcbb-43ac-bc7f-7fda42c14039",
+      "name": "Embeddings Ollama",
+      "credentials": {
+        "ollamaApi": {
+          "id": "5OzTlXnnMI9UW0Yk",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('Extract Document Python').first().json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "attachment_id",
+                "value": "={{ Number($('Fetch Document Metadata').first().json.attachmentId) }}"
+              },
+              {
+                "name": "source_type",
+                "value": "post_attachment"
+              },
+              {
+                "name": "post_id",
+                "value": "={{ $('Fetch Document Metadata').first().json.postId }}"
+              },
+              {
+                "name": "uploader_id",
+                "value": "={{ $('Fetch Document Metadata').first().json.uploaderId }}"
+              },
+              {
+                "name": "visibility",
+                "value": "={{ $('Fetch Document Metadata').first().json.visibility }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1552,
+        48
+      ],
+      "id": "37013a52-2fb4-4e23-ad07-f9a5cf19a2fe",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1552,
+        224
+      ],
+      "id": "664a3f5e-a8c5-4523-9986-8f26b1879aaa",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Validate Document Request').first().json.config.serverUrl }}/internal/ai/attachments/{{ $('Validate Document Request').first().json.attachmentId }}/metadata",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        528,
+        -176
+      ],
+      "id": "bd083851-1aa0-40d8-8b11-7b0ded07c072",
+      "name": "Fetch Document Metadata"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  success: true,\n  message: \"Document indexed successfully\",\n  attachmentId: $('Fetch Document Metadata').first().json.attachmentId,\n  chunks: $('Qdrant Vector Store').all().length\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1792,
+        -176
+      ],
+      "id": "1fa83c01-eecc-4f0b-95f7-56258e0023fb",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Document Request').first().json.config.extractorUrl }}/extract",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        -176
+      ],
+      "id": "05dc041f-5f2c-4057-97a4-2c0623856d57",
+      "name": "Extract Document Python"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Validate Document Request').first().json.config.serverUrl }}/internal/ai/attachments/{{ $('Fetch Document Metadata').first().json.attachmentId }}/content",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        768,
+        -176
+      ],
+      "id": "eb6b93e5-f99d-43e7-b5a2-d1082b0725a3",
+      "name": "Fetch Authorized Document"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Document Request').first().json.config.qdrantUrl }}/collections/{{ $('Validate Document Request').first().json.config.collection }}/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    filter: {\n      must: [\n        { key: \"metadata.source_type\", match: { value: \"post_attachment\" } },\n        { key: \"metadata.attachment_id\", match: { value: Number($('Fetch Document Metadata').first().json.attachmentId) } }\n      ]\n    }\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1312,
+        -176
+      ],
+      "id": "4f067b9f-438e-4fa8-b0f7-da5c66ebc09b",
+      "name": "Delete Existing Vectors"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const fileName = $('Fetch Document Metadata').first().json.fileName;\n\n  item.binary.data.fileName = fileName;\n  return item;\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -176
+      ],
+      "id": "fd3a4152-ca73-4b71-be3f-7e2190eaa05d",
+      "name": "Fix Document Filename"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Document Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Document Request": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Fetch Document Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Document Metadata": {
+      "main": [
+        [
+          {
+            "node": "Fetch Authorized Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Authorized Document": {
+      "main": [
+        [
+          {
+            "node": "Fix Document Filename",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Existing Vectors": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Document Python": {
+      "main": [
+        [
+          {
+            "node": "Delete Existing Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Document Filename": {
+      "main": [
+        [
+          {
+            "node": "Extract Document Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}

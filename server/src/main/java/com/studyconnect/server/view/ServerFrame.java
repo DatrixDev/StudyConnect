@@ -25,6 +25,8 @@ public class ServerFrame extends JFrame {
     public static final String AI_PAGE = "ai";
     public static final String LOGS_PAGE = "logs";
     public static final String SETTINGS_PAGE = "settings";
+    public static final String ROLES_PAGE = "roles";
+    public static final String AUDIT_PAGE = "audit";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageDeck = new JPanel(pageLayout);
@@ -53,6 +55,11 @@ public class ServerFrame extends JFrame {
     private final AiMonitorPanel aiPanel = new AiMonitorPanel();
     private final LogPanel logPanel = new LogPanel();
     private final SettingsPanel settingsPanel = new SettingsPanel();
+    private final RolesPanel rolesPanel = new RolesPanel();
+    private final AuditPanel auditPanel = new AuditPanel();
+    private final JLabel adminIdentity = new JLabel("Người vận hành  •  chưa đăng nhập quản trị");
+    private final JButton adminButton = new JButton("Đăng nhập quản trị");
+    private java.util.function.Predicate<String> pageGuard = page -> true;
     private final JLabel pageTitle = new JLabel("Tổng quan hệ thống");
     private final JLabel pageSubtitle = new JLabel("Trạng thái dịch vụ và hoạt động của StudyConnect Server");
     private final JLabel clockLabel = new JLabel();
@@ -128,6 +135,8 @@ public class ServerFrame extends JFrame {
         pageDeck.add(aiPanel, AI_PAGE);
         pageDeck.add(logPanel, LOGS_PAGE);
         pageDeck.add(settingsPanel, SETTINGS_PAGE);
+        pageDeck.add(rolesPanel, ROLES_PAGE);
+        pageDeck.add(auditPanel, AUDIT_PAGE);
 
         application.add(
                 pageDeck,
@@ -266,13 +275,24 @@ public class ServerFrame extends JFrame {
         addMenu(upper, "Quản lý giao tiếp", "message", COMMUNICATION_PAGE, false);
         addMenu(upper, "Quản lý tệp", "folder", FILES_PAGE, false);
         addMenu(upper, "Quản lý Nexora AI", "sparkles", AI_PAGE, false);
+        addMenu(upper, "Vai trò & quyền", "key", ROLES_PAGE, false);
+        addMenu(upper, "Nhật ký kiểm toán", "shield", AUDIT_PAGE, false);
         addMenu(upper, "Nhật ký hệ thống", "audit", LOGS_PAGE, false);
         addMenu(upper, "Cài đặt Server", "settings", SETTINGS_PAGE, false);
 
-
+        // 11 mục menu: cho phép cuộn khi cửa sổ thấp (1280x720) thay vì cắt mất mục cuối.
+        JPanel upperHolder = new JPanel(new BorderLayout());
+        upperHolder.setOpaque(false);
+        upperHolder.add(upper, BorderLayout.NORTH);
+        JScrollPane menuScroll = new JScrollPane(upperHolder,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        menuScroll.setBorder(BorderFactory.createEmptyBorder());
+        menuScroll.setOpaque(false);
+        menuScroll.getViewport().setOpaque(false);
+        menuScroll.getVerticalScrollBar().setUnitIncrement(16);
         sidebar.add(
-                upper,
-                BorderLayout.NORTH
+                menuScroll,
+                BorderLayout.CENTER
         );
 
 
@@ -331,13 +351,13 @@ public class ServerFrame extends JFrame {
         int menuWidth = SIDEBAR_WIDTH - 24;
 
         button.setPreferredSize(
-                new Dimension(menuWidth, 48)
+                new Dimension(menuWidth, 44)
         );
         button.setMinimumSize(
-                new Dimension(menuWidth, 48)
+                new Dimension(menuWidth, 44)
         );
         button.setMaximumSize(
-                new Dimension(menuWidth, 48)
+                new Dimension(menuWidth, 44)
         );
 
         button.setCursor(
@@ -365,7 +385,7 @@ public class ServerFrame extends JFrame {
 
         parent.add(button);
         parent.add(
-                Box.createVerticalStrut(5)
+                Box.createVerticalStrut(4)
         );
     }
 
@@ -412,6 +432,7 @@ public class ServerFrame extends JFrame {
     }
 
     private void showPage(String page, JButton selectedButton) {
+        if (!pageGuard.test(page)) return;
         pageLayout.show(pageDeck, page);
         for (JButton button : menuButtons) styleMenuButton(button, button == selectedButton);
         switch (page) {
@@ -425,6 +446,8 @@ public class ServerFrame extends JFrame {
             case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái chỉ đọc của dịch vụ AI, không thay đổi logic AI");
             case LOGS_PAGE -> setHeader("Nhật ký hệ thống", "Nhật ký Server, kết nối, xác thực, quản trị, lỗi và AI");
             case SETTINGS_PAGE -> setHeader("Cài đặt Server", "Mạng, database, thread pool, timeout, lưu trữ, nhật ký");
+            case ROLES_PAGE -> setHeader("Vai trò & quyền", "Vai trò, quyền và tài khoản quản trị (RBAC)");
+            case AUDIT_PAGE -> setHeader("Nhật ký kiểm toán", "Thao tác quản trị (chỉ ghi thêm) và sự kiện bảo mật");
             default -> setHeader("Tổng quan hệ thống", "Trạng thái dịch vụ và hoạt động của StudyConnect Server");
         }
         for (Consumer<String> listener : new ArrayList<>(pageListeners)) listener.accept(page);
@@ -515,9 +538,7 @@ public class ServerFrame extends JFrame {
                 Component.RIGHT_ALIGNMENT
         );
 
-        JLabel administrator = new JLabel(
-                "Quản trị viên  •  local"
-        );
+        JLabel administrator = adminIdentity;
         administrator.setFont(
                 ServerTheme.font(
                         Font.BOLD,
@@ -536,6 +557,15 @@ public class ServerFrame extends JFrame {
                 Box.createVerticalStrut(5)
         );
         admin.add(administrator);
+        adminButton.setFont(ServerTheme.font(Font.BOLD, 12));
+        adminButton.setForeground(ServerTheme.TEAL_DARK);
+        adminButton.setBorderPainted(false);
+        adminButton.setContentAreaFilled(false);
+        adminButton.setFocusPainted(false);
+        adminButton.setBorder(new EmptyBorder(3, 0, 0, 0));
+        adminButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        adminButton.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        admin.add(adminButton);
 
         header.add(
                 titles,
@@ -622,6 +652,47 @@ public class ServerFrame extends JFrame {
     public AiMonitorPanel getAiPanel() { return aiPanel; }
     public LogPanel getLogPanel() { return logPanel; }
     public SettingsPanel getSettingsPanel() { return settingsPanel; }
+    public RolesPanel getRolesPanel() { return rolesPanel; }
+    public AuditPanel getAuditPanel() { return auditPanel; }
+
+    /** Trang bị chặn khi guard trả về false (ví dụ chưa đăng nhập quản trị hoặc thiếu quyền). */
+    public void setPageGuard(java.util.function.Predicate<String> guard) {
+        pageGuard = guard == null ? page -> true : guard;
+    }
+
+    /** Mở trang như khi bấm menu (vẫn đi qua guard). */
+    public void openPage(String page) {
+        for (JButton button : menuButtons) {
+            if (page.equals(button.getClientProperty("page"))) {
+                showPage(page, button);
+                return;
+            }
+        }
+    }
+
+    /** Mở trang bỏ qua guard; chỉ dùng sau khi đã kiểm tra quyền. */
+    public void openPageUnchecked(String page) {
+        java.util.function.Predicate<String> guard = pageGuard;
+        pageGuard = ignored -> true;
+        try {
+            openPage(page);
+        } finally {
+            pageGuard = guard;
+        }
+    }
+
+    public void setMenuHint(String page, String hint) {
+        for (JButton button : menuButtons) {
+            if (page.equals(button.getClientProperty("page"))) button.setToolTipText(hint);
+        }
+    }
+
+    public void setAdminIdentity(String text, boolean loggedIn) {
+        adminIdentity.setText(text);
+        adminButton.setText(loggedIn ? "Đăng xuất quản trị" : "Đăng nhập quản trị");
+    }
+
+    public void addAdminButtonListener(ActionListener listener) { adminButton.addActionListener(listener); }
     public void setUsers(List<AdminUserDTO> users) { userPanel.setUsers(users); }
     public AdminUserDTO getSelectedUser() { return userPanel.getSelectedUser(); }
     public void setUserLoading(boolean loading) { userPanel.setLoading(loading); }

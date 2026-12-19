@@ -102,7 +102,7 @@ class GroupChatSocketTest {
         if (modernClient) {
             ProtocolHelloDTO server = JsonUtils.fromJson(peer.ok(ActionType.CLIENT_HELLO,
                     new ProtocolHelloDTO(ProtocolInfo.CURRENT, "test")), ProtocolHelloDTO.class);
-            assertEquals(ProtocolInfo.VERSION_GROUPS, server.getProtocolVersion());
+            assertEquals(ProtocolInfo.CURRENT, server.getProtocolVersion());
             assertTrue(server.hasFeature(ProtocolInfo.FEATURE_GROUP_CHAT));
             assertEquals(GroupChatService.DEFAULT_MAX_MEMBERS, server.getMaxGroupMembers());
         }
