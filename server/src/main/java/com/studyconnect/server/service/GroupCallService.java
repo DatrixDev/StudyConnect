@@ -1,5 +1,6 @@
 package com.studyconnect.server.service;
 
+import com.studyconnect.common.protocol.MediaCrypto;
 import com.studyconnect.common.dto.GroupCallDTO;
 import com.studyconnect.common.dto.GroupCallParticipantDTO;
 import com.studyconnect.common.dto.GroupMemberDTO;
@@ -121,6 +122,14 @@ public class GroupCallService implements AutoCloseable {
     }
 
     public Result start(long userId, long groupId, String type) throws SQLException {
+        return start(userId, groupId, type, false);
+    }
+
+    /**
+     * @param mediaCrypto Client của người gọi hỗ trợ mã hóa media: cuộc gọi mới được cấp khóa, và chỉ Client hỗ trợ mới
+     *                    tham gia được; cuộc gọi do Client cũ bắt đầu chạy dạng rõ như trước
+     */
+    public Result start(long userId, long groupId, String type, boolean mediaCrypto) throws SQLException {
         String normalizedType = normalizeType(type);
         GroupChatDAO.Membership membership = groups.requireActiveMember(groupId, userId);
         String groupName = groups.getGroupDAO().findGroup(groupId).map(GroupChatDAO.GroupInfo::name).orElse("Nhóm");
@@ -131,11 +140,12 @@ public class GroupCallService implements AutoCloseable {
             String existing = callByGroup.get(groupId);
             if (existing != null) {
 
-                return joinLocked(userId, calls.get(existing), membership);
+                return joinLocked(userId, calls.get(existing), membership, mediaCrypto);
             }
             requireFree(userId);
             long now = clock.getAsLong();
             created = new CallState(UUID.randomUUID().toString(), groupId, groupName, normalizedType, userId, now);
+            created.mediaKey = mediaCrypto ? MediaCrypto.newKey() : null;
             for (GroupMemberDTO member : members) {
                 ParticipantState participant = new ParticipantState(member.getUserId(), member.displayName(),
                         member.getAvatarUrl(), now);
@@ -149,21 +159,30 @@ public class GroupCallService implements AutoCloseable {
             markJoined(created, starter, now);
             forCaller = snapshot(created, GroupCallDTO.CHANGE_STARTED, userId);
             forCaller.setMediaToken(starter.token);
+            forCaller.setMediaKey(created.mediaKey);
             persistInsert(created);
         }
         return new Result(forCaller, new Update(snapshot(created, GroupCallDTO.CHANGE_STARTED, userId), Set.of()));
     }
 
     public Result join(long userId, String callId) throws SQLException {
+        return join(userId, callId, false);
+    }
+
+    public Result join(long userId, String callId, boolean mediaCrypto) throws SQLException {
         CallState call = requireCall(callId);
         GroupChatDAO.Membership membership = groups.requireActiveMember(call.groupId, userId);
         synchronized (this) {
-            return joinLocked(userId, requireCall(callId), membership);
+            return joinLocked(userId, requireCall(callId), membership, mediaCrypto);
         }
     }
 
-    private Result joinLocked(long userId, CallState call, GroupChatDAO.Membership membership) {
+    private Result joinLocked(long userId, CallState call, GroupChatDAO.Membership membership, boolean mediaCrypto) {
         if (call == null || call.ended) throw new NoSuchElementException("Cuộc gọi nhóm đã kết thúc");
+        if (call.mediaKey != null && !mediaCrypto) {
+            throw new IllegalStateException("Cuộc gọi nhóm này mã hóa âm thanh và hình ảnh. "
+                    + "Hãy cập nhật StudyConnect lên bản mới để tham gia.");
+        }
         ParticipantState participant = call.participants.get(userId);
         boolean alreadyJoined = participant != null && participant.joined();
         if (!alreadyJoined) {
@@ -192,6 +211,7 @@ public class GroupCallService implements AutoCloseable {
         markJoined(call, participant, now);
         GroupCallDTO forCaller = snapshot(call, GroupCallDTO.CHANGE_JOINED, userId);
         forCaller.setMediaToken(participant.token);
+        forCaller.setMediaKey(call.mediaKey);
         persistUpdate(call, List.of(participant));
         return new Result(forCaller, new Update(snapshot(call, GroupCallDTO.CHANGE_JOINED, userId), Set.of()));
     }
@@ -536,6 +556,8 @@ public class GroupCallService implements AutoCloseable {
         private final long startedAt;
         private final Map<Long, ParticipantState> participants = new LinkedHashMap<>();
         private String startedByName;
+        /** Khóa mã hóa media của cả cuộc gọi; chỉ gửi riêng cho từng người khi họ bắt đầu/tham gia. */
+        private String mediaKey;
         private long lastMultiAt;
         private long endedAt;
         private String endReason;

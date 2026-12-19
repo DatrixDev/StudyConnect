@@ -172,6 +172,6 @@ Mỗi giai đoạn: nhánh Git riêng từ `main`, commit cục bộ, **không p
 - [x] GĐ4: AiGateway, hội thoại AI, RAG có phân quyền, extractor + OCR + Vision. Xong mã và test; chờ áp dụng V13, cấu hình máy AI/n8n và nghiệm thu.
 - [x] GĐ5: Summary, Quiz, Flashcard, Recommendation. Xong mã và test; chờ áp dụng V14, import 4 workflow học tập và nghiệm thu.
 - [x] GĐ6: AI Moderation, AI Security, AI Dashboard, 8 workflow n8n. Xong mã và test; chờ áp dụng V15, import workflow 07/08 và nghiệm thu.
-- [ ] GĐ7: Backup/Restore, Security Center, Docker AI stack, TLS
+- [x] GĐ7: Backup/Restore, Security Center, Docker AI stack, TLS; thêm mã hóa media UDP (§31), kiểm nội dung upload (§32), rà soát bảo mật (§29). Xong mã và test; không cần V16. Chờ cấu hình sao lưu/TLS và nghiệm thu, xem `docs/BACKUP_RESTORE.md`, `docs/SECURITY_AUDIT.md`.
 - [ ] GĐ8: đồng nhất giao diện, Light/Dark
 - [ ] GĐ9: hồi quy, tích hợp, tài liệu, báo cáo cuối

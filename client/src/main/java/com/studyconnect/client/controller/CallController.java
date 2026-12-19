@@ -353,7 +353,7 @@ public class CallController implements AutoCloseable {
             if (call.getVideoPort() > 0) {
                 Supplier<BufferedImage> frames = camera == null ? null : camera::takeFrame;
                 video = new VideoTransport(host, call.getVideoPort(), call.getCallId(),
-                        frames, frame::showRemoteFrame);
+                        frames, frame::showRemoteFrame, call.getMediaKey());
                 videoTransport = video;
             } else {
                 frame.showRemoteMessage("Máy chủ chưa bật kênh video");
@@ -363,7 +363,7 @@ public class CallController implements AutoCloseable {
         VideoTransport startedVideo = video;
         Thread starter = new Thread(() -> {
             try {
-                audio.start(host, call.getAudioPort(), call.getCallId());
+                audio.start(host, call.getAudioPort(), call.getCallId(), call.getMediaKey());
                 if (!audio.hasMicrophone()) frame.setMicUnavailable();
                 if (!audio.hasSpeaker()) frame.showNotice("Không mở được loa");
             } catch (IOException | RuntimeException exception) {

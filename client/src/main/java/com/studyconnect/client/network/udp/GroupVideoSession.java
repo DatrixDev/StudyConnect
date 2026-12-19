@@ -1,6 +1,7 @@
 package com.studyconnect.client.network.udp;
 
 import com.studyconnect.common.protocol.GroupMediaPacket;
+import com.studyconnect.common.protocol.MediaCrypto;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -37,19 +38,34 @@ public class GroupVideoSession implements AutoCloseable {
     private boolean closed;
     private int seq;
     private int nextFrameId;
+    private final long selfUserId;
+    private final MediaCrypto crypto;
 
 
     public GroupVideoSession(String relayHost, int relayPort, long mediaToken, long selfUserId, int maxSenders,
                              Supplier<BufferedImage> frameSource, BiConsumer<Long, BufferedImage> frameListener) {
+        this(relayHost, relayPort, mediaToken, selfUserId, maxSenders, frameSource, frameListener, null);
+    }
+
+    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+    public GroupVideoSession(String relayHost, int relayPort, long mediaToken, long selfUserId, int maxSenders,
+                             Supplier<BufferedImage> frameSource, BiConsumer<Long, BufferedImage> frameListener,
+                             String mediaKey) {
         if (relayHost == null || relayHost.isBlank()) throw new IllegalArgumentException("Địa chỉ Server không hợp lệ");
         if (relayPort <= 0 || relayPort > 65535) throw new IllegalArgumentException("Cổng video không hợp lệ");
         if (mediaToken == 0) throw new IllegalArgumentException("Thiếu mã media của cuộc gọi");
         this.relayHost = relayHost;
         this.relayPort = relayPort;
         this.mediaToken = mediaToken;
+        this.selfUserId = selfUserId;
+        this.crypto = MediaCrypto.fromKey(mediaKey);
         this.frameSource = frameSource;
         this.frameListener = frameListener;
         this.assembler = new GroupVideoAssembler(selfUserId, maxSenders);
+    }
+
+    public boolean isEncrypted() {
+        return crypto != null;
     }
 
     public synchronized void start() throws IOException {
@@ -89,7 +105,8 @@ public class GroupVideoSession implements AutoCloseable {
                         ? frameSource.get() : null;
                 if (image != null) {
                     byte[] jpeg = VideoTransport.encodeJpeg(image, MAX_WIDTH, MAX_HEIGHT, JPEG_QUALITY);
-                    for (byte[] packet : fragment(mediaToken, seq, nextFrameId++, jpeg)) {
+                    for (byte[] packet : fragment(mediaToken, seq, nextFrameId++, jpeg,
+                            MediaEncryption.groupVideoChunk(crypto))) {
                         send(packet);
                         seq++;
                     }
@@ -113,7 +130,9 @@ public class GroupVideoSession implements AutoCloseable {
 
     private void send(byte[] data) throws IOException {
         DatagramSocket current = socket;
-        if (current != null) current.send(new DatagramPacket(data, data.length, relayAddress, relayPort));
+        if (current == null) return;
+        byte[] packet = MediaEncryption.sealGroup(crypto, data, selfUserId, MediaCrypto.CHANNEL_VIDEO);
+        current.send(new DatagramPacket(packet, packet.length, relayAddress, relayPort));
     }
 
     private void receiveLoop() {
@@ -125,10 +144,20 @@ public class GroupVideoSession implements AutoCloseable {
                 packet.setLength(buffer.length);
                 current.receive(packet);
                 if (!relayAddress.equals(packet.getAddress()) || packet.getPort() != relayPort) continue;
+                byte[] data = packet.getData();
+                int offset = packet.getOffset();
+                int length = packet.getLength();
+                if (!GroupMediaPacket.isGroupPacket(data, offset, length)) continue;
+                if (crypto != null || GroupMediaPacket.encrypted(data, offset)) {
+                    byte[] plain = MediaEncryption.openGroup(crypto, data, offset, length, MediaCrypto.CHANNEL_VIDEO);
+                    if (plain == null) continue;
+                    data = plain;
+                    offset = 0;
+                    length = plain.length;
+                }
                 GroupVideoAssembler.Frame frame;
                 synchronized (this) {
-                    frame = assembler.accept(packet.getData(), packet.getOffset(), packet.getLength(),
-                            System.currentTimeMillis());
+                    frame = assembler.accept(data, offset, length, System.currentTimeMillis());
                 }
                 if (frame == null) continue;
                 BufferedImage image = VideoTransport.decodeJpeg(frame.jpeg());
@@ -141,13 +170,17 @@ public class GroupVideoSession implements AutoCloseable {
 
 
     static List<byte[]> fragment(long token, int firstSeq, int frameId, byte[] frame) {
+        return fragment(token, firstSeq, frameId, frame, GroupMediaPacket.MAX_VIDEO_CHUNK);
+    }
+
+    static List<byte[]> fragment(long token, int firstSeq, int frameId, byte[] frame, int chunkSize) {
         List<byte[]> packets = new ArrayList<>();
         if (frame == null || frame.length == 0) return packets;
-        int chunkCount = (frame.length + GroupMediaPacket.MAX_VIDEO_CHUNK - 1) / GroupMediaPacket.MAX_VIDEO_CHUNK;
+        int chunkCount = (frame.length + chunkSize - 1) / chunkSize;
         if (chunkCount > GroupMediaPacket.MAX_VIDEO_CHUNKS) return packets;
         for (int index = 0; index < chunkCount; index++) {
-            int offset = index * GroupMediaPacket.MAX_VIDEO_CHUNK;
-            int length = Math.min(GroupMediaPacket.MAX_VIDEO_CHUNK, frame.length - offset);
+            int offset = index * chunkSize;
+            int length = Math.min(chunkSize, frame.length - offset);
             packets.add(GroupMediaPacket.videoChunk(token, firstSeq + index, frameId, index, chunkCount,
                     frame, offset, length));
         }

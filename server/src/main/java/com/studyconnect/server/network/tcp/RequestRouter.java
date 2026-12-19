@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Permission;
+import com.studyconnect.common.protocol.MediaCrypto;
 import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
@@ -1781,6 +1782,11 @@ public class RequestRouter {
             );
         };
         if("ACCEPT".equals(decision)){
+            // Mã hóa media khi mọi kết nối của cả hai người đều là Client biết giải mã; nếu không giữ dạng rõ như cũ.
+            boolean mediaCrypto = connectionManager.allConnectionsAtLeast(call.getCallerId(),
+                    ProtocolInfo.VERSION_MEDIA_CRYPTO)
+                    && connectionManager.allConnectionsAtLeast(call.getCalleeId(), ProtocolInfo.VERSION_MEDIA_CRYPTO);
+            call.setMediaKey(mediaCrypto ? MediaCrypto.newKey() : null);
             registerRelays(call);
         }
         else {
@@ -2512,9 +2518,11 @@ public class RequestRouter {
         if (command == null) throw new IllegalArgumentException("Lệnh cuộc gọi nhóm không hợp lệ");
         ActionType action = request.getAction();
         if (action == ActionType.GROUP_CALL_START || action == ActionType.GROUP_CALL_JOIN) {
+            boolean mediaCrypto = sourceConnection != null
+                    && sourceConnection.getProtocolVersion() >= ProtocolInfo.VERSION_MEDIA_CRYPTO;
             GroupCallService.Result result = action == ActionType.GROUP_CALL_START
-                    ? groupCallService.start(userId, command.getGroupId(), command.getType())
-                    : groupCallService.join(userId, command.getCallId());
+                    ? groupCallService.start(userId, command.getGroupId(), command.getType(), mediaCrypto)
+                    : groupCallService.join(userId, command.getCallId(), mediaCrypto);
             publishGroupCallUpdate(result.update());
             String message = action == ActionType.GROUP_CALL_START
                     && GroupCallDTO.CHANGE_STARTED.equals(result.call().getChange())
@@ -2578,6 +2586,7 @@ public class RequestRouter {
         if (update == null || update.call() == null) return;
         GroupCallDTO call = update.call();
         call.setMediaToken(0);
+        call.setMediaKey(null); // khóa chỉ đi trong phản hồi riêng cho người tham gia, không phát cho cả nhóm
         Set<Long> recipients = new HashSet<>();
         try {
             recipients.addAll(groupChatService.activeMemberIds(call.getGroupId()));

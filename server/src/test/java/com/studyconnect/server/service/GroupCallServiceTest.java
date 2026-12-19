@@ -1,5 +1,6 @@
 package com.studyconnect.server.service;
 
+import com.studyconnect.common.protocol.MediaCrypto;
 import com.studyconnect.common.dto.CreateGroupDTO;
 import com.studyconnect.common.dto.GroupCallDTO;
 import com.studyconnect.common.dto.GroupCallParticipantDTO;
@@ -49,6 +50,32 @@ class GroupCallServiceTest {
     @AfterEach
     void tearDown() {
         calls.close();
+    }
+
+    @Test
+    void encryptedCallSharesOneKeyPrivatelyAndRejectsOldClients() throws Exception {
+        GroupCallService.Result started = calls.start(1, groupId, "AUDIO", true);
+        String key = started.call().getMediaKey();
+        assertNotNull(MediaCrypto.fromKey(key), "Người bắt đầu nhận khóa hợp lệ");
+        assertNull(started.update().call().getMediaKey(), "Sự kiện phát cho cả nhóm không có khóa");
+        String callId = started.call().getCallId();
+
+        IllegalStateException old = assertThrows(IllegalStateException.class, () -> calls.join(2, callId, false));
+        assertTrue(old.getMessage().contains("cập nhật"), old.getMessage());
+        assertFalse(calls.isInCall(2), "Client cũ không được vào cuộc gọi mã hóa");
+        GroupCallService.Result joined = calls.join(2, callId, true);
+        assertEquals(key, joined.call().getMediaKey(), "Cả cuộc gọi dùng chung một khóa");
+        assertNull(joined.update().call().getMediaKey());
+        assertNotEquals(started.call().getMediaToken(), joined.call().getMediaToken());
+    }
+
+    @Test
+    void callStartedByOldClientStaysUnencryptedForEveryone() throws Exception {
+        GroupCallService.Result started = calls.start(1, groupId, "AUDIO", false);
+        assertNull(started.call().getMediaKey());
+        GroupCallService.Result joined = calls.join(2, started.call().getCallId(), true);
+        assertNull(joined.call().getMediaKey(), "Client mới tham gia cuộc gọi dạng rõ như trước");
+        assertNull(calls.start(3, groupId, "AUDIO", true).call().getMediaKey());
     }
 
     @Test

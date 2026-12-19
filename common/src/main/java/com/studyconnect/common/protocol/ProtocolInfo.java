@@ -11,7 +11,12 @@ public final class ProtocolInfo {
      * Action/sự kiện mới chỉ gửi cho Client v3.
      */
     public static final int VERSION_RBAC = 3;
-    public static final int CURRENT = VERSION_RBAC;
+    /**
+     * Client biết mã hóa media UDP ({@link MediaCrypto}). Server chỉ cấp khóa media cho cuộc gọi khi mọi người tham gia
+     * đều đạt phiên bản này; nếu không, cuộc gọi chạy dạng rõ như trước để Client cũ vẫn gọi được.
+     */
+    public static final int VERSION_MEDIA_CRYPTO = 4;
+    public static final int CURRENT = VERSION_MEDIA_CRYPTO;
 
     public static final String FEATURE_GROUP_CHAT = "GROUP_CHAT";
     public static final String FEATURE_GROUP_CALL = "GROUP_CALL";

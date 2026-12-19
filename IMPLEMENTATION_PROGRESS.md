@@ -1,6 +1,154 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n); chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n) và Giai đoạn 7 (sao lưu/khôi phục có kiểm chứng, chế độ bảo trì, TLS cho TCP/File, mã hóa media UDP, giới hạn kết nối theo IP, kiểm nội dung tệp tải lên, Trung tâm bảo mật, compose AI stack, rà soát bảo mật); chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n, sao lưu, TLS theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 7 (20/12/2026) — XONG MÃ/TEST, CHỜ CẤU HÌNH SAO LƯU/TLS VÀ NGHIỆM THU
+
+Nhánh `feature/phase7-backup-security` tách từ commit Giai đoạn 6 (`b638f88`). Các commit chỉ ở máy này: **chưa push, chưa động tới VPS,
+database thật, Docker/n8n/Qdrant của máy AI.** Không có migration mới (V16 dự trù trong kế hoạch là không cần, lý do ở
+`docs/DATABASE_MIGRATION.md`).
+
+Hướng dẫn: `docs/BACKUP_RESTORE.md`, `docs/SECURITY_AUDIT.md`, `deploy/ai-stack/README.md`.
+
+### Đã làm
+- **Sao lưu (§27)**, gói `server/backup`:
+  - `MySqlDumper` đọc toàn bộ bảng, trigger, view trong một snapshot nhất quán. Không dùng `mysqldump`, nên không cần
+    cài thêm gì trên VPS.
+  - Tệp zip gồm SQL, tệp người dùng (`posts`, `avatars`, `library`, `ai`), cấu hình đã che bí mật, tên biến môi trường
+    (không có giá trị), snapshot Qdrant và workflow n8n (tùy chọn, không xuất credential).
+  - `manifest.json` ghi SHA-256 từng mục và số dòng từng bảng; có thêm tệp `.sha256` và `.json` trạng thái bên cạnh
+    tệp zip.
+  - Sao lưu thủ công và theo lịch (mặc định 02:00, có chạy bù). Sau mỗi lần sao lưu theo lịch, Server khôi phục thử,
+    chép ra ngoài máy chủ (kiểm lại SHA-256), rồi dọn bản cũ (30 ngày, luôn giữ tối thiểu 3 bản và bản đã khôi phục
+    thử gần nhất).
+  - Kiểm dung lượng trống trước khi sao lưu. Báo lỗi bằng sự kiện `BACKUP_FAILED` (Cao) và nhật ký Server.
+- **Khôi phục (§28)**:
+  - Kiểm checksum; hiện kế hoạch khôi phục (số dòng hiện tại so với số dòng sau khi khôi phục, cảnh báo schema khác,
+    tệp thiếu).
+  - Yêu cầu dừng TCP Server, gõ đúng tên bản sao lưu và nhập lại mật khẩu.
+  - Tự sao lưu trước khi khôi phục; bật chế độ bảo trì; nạp SQL qua danh sách câu lệnh cho phép (`MySqlRestorer`).
+    Nếu lỗi thì rollback database. Thư mục tệp cũ được đổi tên, không bị xóa.
+  - Có khôi phục thử vào database riêng: tên database phải khác database thật và chứa
+    restore/verify/test/scratch. Dữ liệu thử được xóa sau khi kiểm.
+  - Server không bao giờ tự khôi phục vào production.
+- **Chế độ bảo trì:** lưu bền ở `server-data/maintenance.json`. Khi bật, TCP chỉ nhận PING/CLIENT_HELLO/LOGOUT, File
+  Server từ chối, HTTP nội bộ trả 503, lịch sao lưu không chạy.
+- **`BackupTool`** (dòng lệnh): `verify`, `restore-test` (mật khẩu đọc từ biến môi trường), `extract` (chống zip-slip,
+  chỉ giải nén vào thư mục trống).
+- **TLS cho TCP 2006 và File 2007 (§31)**, ngay trên cổng cũ: Server nhận ra bắt tay TLS từ byte đầu tiên.
+  - Chế độ `off` (mặc định, như cũ) / `optional` / `required`; chỉ TLS 1.3/1.2. Keystore PKCS12; mật khẩu lấy từ
+    biến môi trường.
+  - Client bật bằng `STUDYCONNECT_TLS=on`. Kiểm chứng chỉ bằng ghim SHA-256 hoặc truststore, có kiểm tên máy. Không có
+    chế độ tin mọi chứng chỉ.
+- **Mã hóa media UDP (§31)**: AES-256-GCM của JDK, chống replay, đầu-cuối giữa các Client.
+  - Server cấp khóa ngẫu nhiên cho mỗi cuộc gọi; sự kiện phát cho cả nhóm không chứa khóa. Relay không giải mã.
+  - Giao thức lên **v4**. Cuộc gọi có Client cũ tham gia chạy dạng rõ như trước. Client cũ xin vào cuộc gọi nhóm đã mã
+    hóa được báo cần cập nhật.
+  - Khi cuộc gọi có khóa, gói dạng rõ bị bỏ.
+- **Giới hạn kết nối theo IP** cho TCP và File: mặc định 32 kết nối đồng thời và 120 kết nối mới mỗi phút. Kết nối bị
+  từ chối ghi sự kiện `CONNECTION_LIMITED`; có thể gỡ chặn ở Trung tâm bảo mật.
+- **Kiểm nội dung tệp tải lên (§32)**:
+  - Đính kèm bài viết và ảnh đại diện nay cũng kiểm chữ ký tệp (trước chỉ kiểm phần mở rộng).
+  - Gói Office bị từ chối khi có macro VBA hoặc ActiveX, dấu hiệu zip bomb, hoặc đường dẫn lạ bên trong; tệp doc/xls cũ
+    bị từ chối khi có VBA. Đã thêm định dạng webp.
+- **Xác thực lại (§30):** khôi phục dữ liệu yêu cầu nhập lại mật khẩu (audit `ADMIN_REAUTH`; lần sai được tính vào bộ
+  chống dò mật khẩu).
+- **Trung tâm bảo mật (§33)**, trang mới trên GUI Server (cần `SECURITY_VIEW`):
+  - Tổng quan: số liệu, trạng thái TLS/chứng chỉ/sao lưu/bảo trì, cảnh báo.
+  - Tìm sự kiện phía Server theo chữ, thời gian và mức độ.
+  - IP và tài khoản đang bị chặn, có nút Gỡ chặn (cần `SECURITY_MANAGE`, audit `SECURITY_UNBLOCK`).
+  - Phân tích bảo mật, chuyển từ trang Nhật ký kiểm toán sang.
+- **Trang Sao lưu & khôi phục** trên GUI Server (cần `BACKUP_MANAGE`): danh sách bản sao lưu, lịch sử khôi phục và các
+  thao tác, đều ghi audit `BACKUP_*` / `MAINTENANCE_*`. Hai trang mới dùng biểu tượng Lucide cùng kiểu với các trang
+  hiện có.
+- **Docker và cấu hình:**
+  - `deploy/ai-stack/docker-compose.yml`: n8n 2.45.7, Qdrant, extractor; **không có Ollama**. Cổng bind `AI_BIND_IP`
+    (mặc định 127.0.0.1). Volume external (dùng lại volume cũ). Có healthcheck, kèm `.env.example` và README chuyển đổi
+    an toàn.
+  - `deploy/vps/server.env.example` (mọi biến của Server).
+  - `deploy/vps/mysql-compose.example.yml` (MySQL bind localhost, có mật khẩu). Không sửa `docker-compose.yml` đang chạy.
+- **Rà soát bảo mật (§29):** `docs/SECURITY_AUDIT.md`, chỉ ghi phát hiện có bằng chứng trong repo. Phát hiện nghiêm
+  trọng nhất là MySQL root không mật khẩu, cổng 3308 publish trên mọi địa chỉ; cần kiểm tra trên VPS.
+- **Lỗi tìm được khi kiểm thử và đã sửa:**
+  - Cấu hình có chữ tiếng Việt làm sao lưu lỗi `UnmappableCharacterException` (ghi bằng ISO-8859-1); nay ghi UTF-8.
+  - `testRestore` cần kết nối database đang chạy, nên công cụ dòng lệnh không khôi phục thử được trên máy khác; nay
+    so với tên database ghi trong manifest.
+  - Ảnh đại diện không được kiểm chữ ký tệp (phát hiện khi rà soát).
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **138/138**. Server **334 test: 325 đạt, 9 bỏ qua, 0 lỗi**. 9 test bỏ qua là các test opt-in như trước: chỉ đọc
+    database thật (`DatabaseReadOnly`, `GroupFeaturesReadOnly`, `MilestoneReadOnly`) và E2E (`CommittedUpload`, `MySqlWorkflow`).
+  - Lần chạy trước khi thêm mã hóa media cũng đạt (Client 132, Server 330, 9 bỏ qua).
+- Test mới (Server):
+
+  | Test | Số test |
+  |---|---|
+  | `SqlScriptReaderTest` | 6 |
+  | `BackupServiceTest` | 15 |
+  | `BackupToolTest` | 1 |
+  | `MaintenanceRouterTest` | 1 |
+  | `ServerTlsTest` | 3 (TLS và Client cũ cùng cổng, `required` từ chối dạng rõ, keystore sai) |
+  | `ConnectionGuardTest` | 2 |
+  | `BackupMySqlTest` | 3 |
+
+  `BackupMySqlTest` chạy trên MySQL nháp. Nó sao lưu rồi khôi phục **từng giá trị** gồm emoji, nhị phân, JSON,
+  TIMESTAMP(3), BIT, DECIMAL, ENUM và cột sinh, cùng trigger, view, khóa ngoại và AUTO_INCREMENT. Nó cũng kiểm khôi
+  phục thật và rollback, và khôi phục thử schema StudyConnect V15 thật, cả qua `BackupTool`.
+- Test bổ sung (Server): `LoginRateLimiterTest` +1, `AdminConsoleServiceTest` +1, `DocumentTransferHandlerTest` +1,
+  `GroupMediaRouterTest` +1, `GroupCallServiceTest` +2, `ClientConnectionManagerTest` +1. `ServerMenuSmokeTest` kiểm
+  14 mục menu và các tab của hai trang mới.
+- Test mới (Client):
+  - `ClientTlsTest` 3: ghim đúng/sai, kiểm tên máy, chứng chỉ tự ký.
+  - `MediaEncryptionTest` 5: mã hóa; phát hiện sửa gói, sai kênh, sai người gửi; replay; cửa sổ; vào lại cuộc gọi;
+    giới hạn kích thước relay.
+  - `VideoTransportTest` +1: gửi hình mã hóa thật qua UDP loopback; bên sai khóa không hiện được hình.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): database tạm `sc_backup_*` được xóa sau test.
+- Compose: kiểm cú pháp YAML và kiểm mọi cổng mặc định bind 127.0.0.1, không có service Ollama.
+- Quét bí mật trên toàn bộ thay đổi: không có mật khẩu, token hay khóa thật; không có `.env` thật.
+- **Chưa chạy, và lý do:**
+  - `docker compose config/up`: máy này không có Docker.
+  - Sao lưu/khôi phục trên MySQL 8.4 của VPS, snapshot Qdrant và export n8n thật: không truy cập VPS/máy AI. Test chỉ
+    dùng dịch vụ giả cho phần Qdrant/n8n.
+  - TLS qua Internet với chứng chỉ thật; gọi thoại/video mã hóa giữa nhiều máy thật.
+  - Nghiệm thu GUI bằng tay.
+
+### Việc cần chủ dự án làm
+1. **Kiểm tra MySQL trên VPS** (`docs/SECURITY_AUDIT.md`, mục 1): nếu cổng 3308 mở ra Internet thì xử lý trước tiên.
+2. Sao lưu:
+   - Tạo database khôi phục thử và tài khoản riêng; đặt `STUDYCONNECT_BACKUP_VERIFY_DB_*`.
+   - Đặt thư mục ngoài máy chủ `STUDYCONNECT_BACKUP_OFFSITE_DIR` (tùy chọn).
+   - Đặt `NEXORA_N8N_API_URL/KEY` và `NEXORA_QDRANT_*` nếu muốn sao lưu cả n8n/Qdrant.
+   - Trên GUI Server bấm **Sao lưu ngay** rồi **Khôi phục thử** (`docs/BACKUP_RESTORE.md`).
+3. TLS:
+   - Tạo keystore bằng `keytool`, đặt `STUDYCONNECT_TLS_KEYSTORE(_PASSWORD)` và `server.tls.mode=optional`.
+   - Phát hành Client có `STUDYCONNECT_TLS=on` và `STUDYCONNECT_TLS_PIN`.
+   - Khi mọi Client đã cập nhật, chuyển sang `required`.
+4. Phát hành Client mới (giao thức v4) cho mọi người để cuộc gọi được mã hóa. Thử gọi 1–1 và gọi nhóm giữa hai máy thật.
+5. Máy AI (tùy chọn): chuyển sang `deploy/ai-stack` theo README, sau khi sao lưu workflow và snapshot Qdrant.
+6. Còn từ các giai đoạn trước: V10–V15, workflow GĐ4–6, secret nội bộ AI, `ai.http.bind.host` = IP Tailscale.
+
+### Tệp thay đổi
+- `common`: thêm `MediaCrypto`; sửa `ProtocolInfo` (v4), `GroupMediaPacket`, `CallDTO`, `GroupCallDTO`.
+- `server`:
+  - thêm `backup/*`: `BackupService`, `BackupScheduler`, `BackupSettings`, `BackupManifest`, `BackupRecord`,
+    `BackupException`, `BackupTool`, `MaintenanceMode`, `MySqlDumper`, `MySqlRestorer`, `RemoteExports`,
+    `SqlScriptReader`;
+  - thêm `network/guard/ServerTls`, `network/guard/ConnectionGuard`, `controller/SecurityBackupPages`,
+    `view/SecurityCenterPanel`, `view/BackupPanel`, biểu tượng `database.svg`, `lock.svg`;
+  - sửa `ServerController`, `ServerFrame`, `AuditPanel`, `RequestRouter`, `ClientHandler`, `TCPServer`,
+    `ClientConnectionManager`, `FileTransferServer`, `FileUploadHandler`, `DocumentTransferHandler`,
+    `InternalAiHttpServer`, `GroupCallService`, `AdminConsoleService`, `LoginRateLimiter`, `AuthService`,
+    `SecurityEventDAO`, `AuditLogDAO`, `UserDAO`, `ServerConfig`;
+  - test: các test ở trên.
+- `client`:
+  - thêm `network/ClientTls`, `network/udp/MediaEncryption`;
+  - sửa `TCPClient`, `FileTransferClient`, `AudioCallService`, `VideoTransport`, `GroupAudioSession`,
+    `GroupVideoSession`, `CallController`, `GroupCallController`;
+  - test `ClientTlsTest`, `MediaEncryptionTest`, `VideoTransportTest`.
+- `deploy/ai-stack/` (compose, `.env.example`, README); `deploy/vps/` (`server.env.example`, `mysql-compose.example.yml`).
+- `docs/`: thêm `BACKUP_RESTORE.md`, `SECURITY_AUDIT.md`; cập nhật `RBAC_GUIDE.md`, `DATABASE_MIGRATION.md`,
+  `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 6 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V15, IMPORT WORKFLOW 07/08 VÀ NGHIỆM THU
 

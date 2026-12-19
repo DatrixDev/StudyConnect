@@ -15,6 +15,8 @@ public class CallDTO {
     private String calleeName;
     private int audioPort;
     private int videoPort;
+    /** Khóa mã hóa media (Base64) khi cả hai bên dùng Client hỗ trợ; {@code null} = không mã hóa. */
+    private String mediaKey;
 
     public CallDTO() {
 
@@ -138,5 +140,13 @@ public class CallDTO {
 
     public void setVideoPort(int videoPort) {
         this.videoPort = videoPort;
+    }
+
+    public String getMediaKey() {
+        return mediaKey;
+    }
+
+    public void setMediaKey(String mediaKey) {
+        this.mediaKey = mediaKey;
     }
 }

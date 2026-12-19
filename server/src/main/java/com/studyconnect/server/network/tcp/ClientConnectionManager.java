@@ -318,6 +318,19 @@ public class ClientConnectionManager {
     }
 
 
+    /** Người dùng có ít nhất một kết nối đang mở và mọi kết nối đang mở đều đạt phiên bản giao thức này. */
+    public boolean allConnectionsAtLeast(long userId, int protocolVersion) {
+        Set<ClientHandler> userConnections = connectionsByUser.get(userId);
+        if (userConnections == null) return false;
+        boolean any = false;
+        for (ClientHandler handler : userConnections) {
+            if (!handler.isOpen()) continue;
+            if (handler.getProtocolVersion() < protocolVersion) return false;
+            any = true;
+        }
+        return any;
+    }
+
     public Set<InetAddress> getUserHosts(long userId) {
         Set<InetAddress> hosts = new HashSet<>();
         Set<ClientHandler> userConnections = connectionsByUser.get(userId);

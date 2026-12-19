@@ -36,6 +36,8 @@ public class GroupCallDTO implements Serializable {
     private int audioPort;
     private int videoPort;
     private long mediaToken;
+    /** Khóa mã hóa media (Base64), chỉ gửi riêng cho người vừa bắt đầu/tham gia; {@code null} = không mã hóa. */
+    private String mediaKey;
     private String change;
     private long changedUserId;
 
@@ -94,6 +96,8 @@ public class GroupCallDTO implements Serializable {
     public void setVideoPort(int videoPort) { this.videoPort = videoPort; }
     public long getMediaToken() { return mediaToken; }
     public void setMediaToken(long mediaToken) { this.mediaToken = mediaToken; }
+    public String getMediaKey() { return mediaKey; }
+    public void setMediaKey(String mediaKey) { this.mediaKey = mediaKey; }
     public String getChange() { return change; }
     public void setChange(String change) { this.change = change; }
     public long getChangedUserId() { return changedUserId; }

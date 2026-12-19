@@ -21,6 +21,12 @@ public final class GroupMediaPacket {
     public static final int MAX_VIDEO_CHUNKS = 64;
     public static final int MAX_PACKET_LENGTH = VIDEO_HEADER_LENGTH + MAX_VIDEO_CHUNK;
 
+    /** Byte thứ 4 của header: cờ. Bit 0 = phần sau tiền tố đã mã hóa bằng {@link MediaCrypto}. */
+    public static final int FLAGS_OFFSET = 3;
+    public static final byte FLAG_ENCRYPTED = 0x01;
+    /** Mảnh video tối đa khi mã hóa, để gói vẫn không vượt {@link #MAX_PACKET_LENGTH} mà relay chấp nhận. */
+    public static final int MAX_ENCRYPTED_VIDEO_CHUNK = MAX_VIDEO_CHUNK - MediaCrypto.OVERHEAD;
+
     private GroupMediaPacket() {
     }
 
@@ -30,6 +36,29 @@ public final class GroupMediaPacket {
 
     public static int kind(byte[] data, int offset) {
         return data[offset + 2];
+    }
+
+    public static boolean encrypted(byte[] data, int offset) {
+        return (data[offset + FLAGS_OFFSET] & FLAG_ENCRYPTED) != 0;
+    }
+
+    public static void markEncrypted(byte[] data, int offset) {
+        data[offset + FLAGS_OFFSET] |= FLAG_ENCRYPTED;
+    }
+
+    /** Phần dạng rõ của gói: header, cộng phần đầu mảnh với gói video (relay kiểm tra số mảnh). */
+    public static int plainPrefixLength(int kind) {
+        return kind == KIND_VIDEO ? VIDEO_HEADER_LENGTH : HEADER_LENGTH;
+    }
+
+    /**
+     * AAD của gói nhóm mã hóa: phần dạng rõ, với trường id là userId người gửi (người gửi ghi token, relay đổi thành
+     * userId trước khi chuyển tiếp), cộng kênh. Nhờ vậy không thể gán gói của người này cho người khác.
+     */
+    public static byte[] aad(byte[] data, int offset, int prefixLength, long senderUserId, byte channel) {
+        byte[] aad = MediaCrypto.aad(data, offset, prefixLength, channel);
+        writeId(aad, 0, senderUserId);
+        return aad;
     }
 
     public static long readId(byte[] data, int offset) {

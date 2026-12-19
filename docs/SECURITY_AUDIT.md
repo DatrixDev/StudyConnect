@@ -12,7 +12,7 @@ Mức độ dùng thang của Trung tâm bảo mật: Nghiêm trọng / Cao / Tr
 | --- | --- | --- | --- |
 | 1 | MySQL trong `docker-compose.yml` để root **không mật khẩu** và publish `3308` trên mọi địa chỉ | Nghiêm trọng nếu VPS không chặn 3308 | **Cần chủ dự án xử lý**. Đã có mẫu an toàn |
 | 2 | TCP 2006 / File 2007 truyền mật khẩu và token dạng rõ | Cao | **Đã có TLS** (off/optional/required); chờ bật |
-| 3 | Media UDP chỉ xác thực bằng callId, không mã hóa, không chống replay | Trung bình | Chưa làm; có đề xuất |
+| 3 | Media UDP chỉ xác thực bằng callId, không mã hóa, không chống replay | Trung bình | **Đã sửa** (AES-256-GCM, chống replay) cho Client mới |
 | 4 | Tệp đính kèm bài viết và ảnh đại diện không kiểm nội dung thật (chỉ kiểm phần mở rộng) | Trung bình | **Đã sửa** |
 | 5 | Tệp Office có macro, ActiveX, zip bomb, đường dẫn lạ không bị chặn | Trung bình | **Đã sửa** |
 | 6 | Không giới hạn số kết nối TCP/File theo IP | Trung bình | **Đã sửa** |
@@ -90,19 +90,39 @@ Test:
 - `ServerTlsTest`: Client TLS và Client cũ cùng cổng, `required` từ chối dạng rõ, keystore sai.
 - `ClientTlsTest`: ghim đúng/sai, truststore kiểm tên máy, chứng chỉ tự ký không qua kho CA.
 
-### 3. Media UDP không mã hóa — Trung bình (chưa làm)
+### 3. Media UDP không mã hóa — Trung bình (đã sửa cho Client mới)
 
-Gọi 1–1 dùng callId UUID làm thẻ trong `MediaPacket`. Gọi nhóm dùng `GroupMediaPacket` có số thứ tự nhưng không có MAC.
+Trước GĐ7, gọi 1–1 chỉ dùng callId UUID làm thẻ trong `MediaPacket`, còn gọi nhóm dùng `GroupMediaPacket` có số thứ tự nhưng không có MAC. Ai bắt được gói trên đường truyền có thể nghe hoặc xem nội dung, và gửi lại gói (replay) trong lúc cuộc gọi còn mở.
 
-Ai bắt được gói trên đường truyền có thể nghe hoặc xem nội dung, và gửi lại gói (replay) trong lúc cuộc gọi còn mở.
+GĐ7 thêm mã hóa đầu-cuối giữa các Client (`MediaCrypto`, AES-256-GCM của JDK):
 
-Đề xuất thiết kế, chưa triển khai:
+- **Khóa:** Server tạo khóa 32 byte ngẫu nhiên cho mỗi cuộc gọi và gửi qua TCP, chỉ cho người tham gia:
+  - gọi 1–1: trong phản hồi/sự kiện lúc chấp nhận cuộc gọi;
+  - gọi nhóm: trong phản hồi riêng khi bắt đầu hoặc tham gia. Sự kiện phát cho cả nhóm không chứa khóa.
 
-- Khóa AES-GCM ngẫu nhiên cho mỗi cuộc gọi, phát qua kênh TCP **đã có TLS**.
-- Nonce = 4 byte định danh người gửi + 8 byte bộ đếm.
-- Bên nhận giữ cửa sổ trượt để loại gói trùng.
+  Khóa không được lưu vào database, lịch sử cuộc gọi hay trang quản trị.
+- **Định dạng gói:** phần relay cần đọc vẫn ở dạng rõ, gồm callId (gọi 1–1) và header cùng phần đầu mảnh video (gọi nhóm). Phần này được xác thực bằng AAD cùng với kênh, nên:
+  - không sửa được header;
+  - không đem gói thoại sang kênh video được;
+  - với gọi nhóm, không gán được gói của người này cho người khác. AAD dùng userId người gửi, chính là giá trị relay ghi vào header.
 
-Relay chỉ chuyển tiếp và không cần giải mã. Cần làm sau khi TLS bật thật, vì khóa không được đi dạng rõ. Việc này còn cần kiểm thử gọi trên nhiều máy, nên được tách làm việc tiếp theo, không gộp vào GĐ7.
+  Nội dung âm thanh và hình ảnh được mã hóa. Relay không có khóa và vẫn chỉ chuyển tiếp.
+- **Nonce:** 4 byte ngẫu nhiên của mỗi luồng gửi + bộ đếm 8 byte. Nonce không lặp kể cả khi một người rời rồi vào lại cuộc gọi.
+- **Chống replay:** cửa sổ trượt 1024 gói cho mỗi luồng gửi. Gói trùng hoặc quá cũ bị bỏ. Số thứ tự chỉ được ghi nhận sau khi tag hợp lệ.
+- **Tương thích:** giao thức lên **v4** (`VERSION_MEDIA_CRYPTO`). Server chỉ cấp khóa khi:
+  - gọi 1–1: **mọi** kết nối đang mở của cả hai người đều là v4;
+  - gọi nhóm: người bắt đầu dùng v4.
+
+  Nếu không, cuộc gọi chạy dạng rõ như trước. Client cũ xin vào cuộc gọi nhóm đã mã hóa sẽ được báo cần cập nhật. Khi cuộc gọi có khóa, Client bỏ mọi gói dạng rõ, nên không chèn được âm thanh hay hình giả vào cuộc gọi.
+
+Giới hạn:
+
+- Khi `server.tls.mode=off`, khóa đi dạng rõ trên TCP. Người nghe lén được cả TCP lẫn UDP vẫn giải mã được. Chỉ khi bật TLS (mục 2), media mới được bảo vệ trọn vẹn.
+- Trong cuộc gọi nhóm, mọi thành viên dùng chung một khóa. Vì vậy một thành viên có thể giả gói của thành viên khác, nhưng người ngoài thì không.
+- Gói giữ kết nối không mang nội dung nên không mã hóa.
+- Mỗi gói video tốn thêm 28 byte. Mảnh video nhóm giảm từ 1200 xuống 1172 byte để vẫn vừa giới hạn của relay.
+
+Đã kiểm bằng test đơn vị và test gửi hình thật qua UDP loopback (xem mục Test trong `IMPLEMENTATION_PROGRESS.md`). **Chưa thử gọi thật giữa nhiều máy.**
 
 ### 4–5. Kiểm nội dung tệp tải lên — đã sửa
 
