@@ -195,6 +195,9 @@ public final class ServerConfig {
     public String getAiHttpBindHost() { return text("ai.http.bind.host"); }
     public int getAiHttpPort() { return number("ai.http.port"); }
     public String getAiUploadDirectory() { return text("ai.upload.dir"); }
+
+    /** Tệp server.properties mà Server đọc khi khởi động (được sao lưu sau khi che bí mật). */
+    public static Path configFile() { return DEFAULT_FILE; }
     public int getAiMaxPdfMb() { return number("ai.max.pdf.mb"); }
     public int getAiRagTimeoutSeconds() { return number("ai.rag.timeout.seconds"); }
     public int getAiMaxConcurrentRequests() { return number("ai.max.concurrent.requests"); }

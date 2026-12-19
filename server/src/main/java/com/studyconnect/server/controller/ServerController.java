@@ -17,6 +17,7 @@ import com.studyconnect.server.security.RoleManagementService;
 import com.studyconnect.server.security.UserAccess;
 import com.studyconnect.server.view.AdminLoginDialog;
 import com.studyconnect.server.view.AuditPanel;
+import com.studyconnect.server.view.SecurityCenterPanel;
 import com.studyconnect.server.view.ModerationPanel;
 import com.studyconnect.common.dto.ModerationActionDTO;
 import com.studyconnect.common.dto.ModerationCommandDTO;
@@ -116,10 +117,10 @@ import java.util.function.Consumer;
 
 
 public class ServerController implements ServerEventListener {
-    private static final int LIST_LIMIT = 1000;
+    static final int LIST_LIMIT = 1000;
     private static final int CALL_HISTORY_LIMIT = 300;
 
-    private final ServerFrame view;
+    final ServerFrame view;
     private final UserDAO userDAO = new UserDAO();
     private final PostDAO postDAO = new PostDAO();
     private final CommentDAO commentDAO = new CommentDAO();
@@ -138,16 +139,17 @@ public class ServerController implements ServerEventListener {
     private final PostService postService = new PostService();
     private final CommentService commentService = new CommentService();
     private final RbacDAO rbacDAO = new RbacDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
-    private final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
+    final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
     private final PermissionService permissionService = PermissionService.getDefault();
-    private final AuditService auditService = AuditService.getDefault();
+    final AuditService auditService = AuditService.getDefault();
     private final com.studyconnect.server.security.SecurityEventThrottle transferEventThrottle =
             new com.studyconnect.server.security.SecurityEventThrottle(60_000);
     private final ModerationDAO moderationDAO = new ModerationDAO();
     private final RoleManagementService roleService =
             new RoleManagementService(rbacDAO, userDAO, permissionService, auditService);
-    private final AdminConsoleService adminConsole =
+    final SecurityBackupPages securityBackup = new SecurityBackupPages(this);
+    final AdminConsoleService adminConsole =
             new AdminConsoleService(authService, userDAO, permissionService, auditService, roleService);
     /** Trang cần đăng nhập quản trị và một trong các quyền tương ứng; trang khác dành cho người vận hành. */
     private static final Map<String, Set<Permission>> PAGE_PERMISSIONS = Map.of(
@@ -157,9 +159,11 @@ public class ServerController implements ServerEventListener {
             ServerFrame.FILES_PAGE, Set.of(Permission.DOCUMENT_MANAGE),
             ServerFrame.AI_PAGE, Set.of(Permission.AI_MONITOR),
             ServerFrame.ROLES_PAGE, Set.of(Permission.ROLE_MANAGE, Permission.PERMISSION_MANAGE),
-            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW, Permission.SECURITY_VIEW),
+            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW),
+            ServerFrame.SECURITY_PAGE, Set.of(Permission.SECURITY_VIEW, Permission.SECURITY_MANAGE),
+            ServerFrame.BACKUP_PAGE, Set.of(Permission.BACKUP_MANAGE),
             ServerFrame.MODERATION_PAGE, Set.of(Permission.REPORT_VIEW, Permission.MODERATION_HISTORY_VIEW));
-    private volatile AdminSession adminSession;
+    volatile AdminSession adminSession;
     private boolean loginInProgress;
     private final Timer adminIdleTimer;
     private final Set<String> loading = ConcurrentHashMap.newKeySet();
@@ -169,8 +173,8 @@ public class ServerController implements ServerEventListener {
     private final Timer refreshTimer;
     private final Timer liveTimer;
 
-    private volatile TCPServer server;
-    private volatile FileTransferServer fileTransferServer;
+    volatile TCPServer server;
+    volatile FileTransferServer fileTransferServer;
     private volatile InternalAiHttpServer aiHttpServer;
     private volatile String aiHttpError = "Server chưa khởi động";
     private volatile long startedAt;
@@ -178,7 +182,7 @@ public class ServerController implements ServerEventListener {
     private boolean tcpStoppedWhileStarting;
     private boolean stopRequestedWhileStarting;
     private Runnable afterStopWhileStarting;
-    private String currentPage = ServerFrame.DASHBOARD_PAGE;
+    String currentPage = ServerFrame.DASHBOARD_PAGE;
 
     public ServerController(ServerFrame view) {
         if (view == null) throw new IllegalArgumentException("ServerFrame không được null");
@@ -202,6 +206,7 @@ public class ServerController implements ServerEventListener {
         });
         adminIdleTimer.start();
         initializeAdminAccess();
+        securityBackup.startBackups();
         view.getSettingsPanel().setConfig(ServerConfig.current());
         refreshDashboard();
         refreshUsers();
@@ -236,6 +241,7 @@ public class ServerController implements ServerEventListener {
                 refreshTimer.stop();
                 liveTimer.stop();
                 adminIdleTimer.stop();
+                securityBackup.close();
                 ServerLog.getInstance().removeListener(logListener);
                 stopServer(() -> {
                     ServerLog.getInstance().close();
@@ -298,6 +304,8 @@ public class ServerController implements ServerEventListener {
             case ServerFrame.SETTINGS_PAGE -> view.getSettingsPanel().setConfig(ServerConfig.current());
             case ServerFrame.ROLES_PAGE -> refreshRoles();
             case ServerFrame.AUDIT_PAGE -> refreshAudit();
+            case ServerFrame.SECURITY_PAGE -> securityBackup.refreshSecurity();
+            case ServerFrame.BACKUP_PAGE -> securityBackup.refreshBackups();
             case ServerFrame.MODERATION_PAGE -> refreshModeration();
             default -> {
             }
@@ -410,22 +418,19 @@ public class ServerController implements ServerEventListener {
                 row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
         auditPanel.auditLogs().setDoubleClickAction(
                 row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
-        auditPanel.securityEvents().addAction("Làm mới", false, false, ignored -> refreshAudit());
-        auditPanel.securityEvents().addAction("Chi tiết", false, true,
-                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
-        auditPanel.securityEvents().setDoubleClickAction(
-                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
-        auditPanel.findings().addAction("Phân tích lại", false, false, ignored -> refreshSecurityAnalysis());
-        auditPanel.findings().addAction("Chi tiết", false, true,
+        SecurityCenterPanel securityPanel = view.getSecurityPanel();
+        securityPanel.findings().addAction("Phân tích lại", false, false, ignored -> refreshSecurityAnalysis());
+        securityPanel.findings().addAction("Chi tiết", false, true,
                 row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
-        auditPanel.findings().setDoubleClickAction(
+        securityPanel.findings().setDoubleClickAction(
                 row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
-        auditPanel.findings().addAction("Tạo báo cáo bằng Nexora", true, false, ignored -> requestSecurityReport());
-        auditPanel.windowSelector().addActionListener(event -> refreshSecurityAnalysis());
-        auditPanel.securityReports().addAction("Làm mới", false, false, ignored -> refreshSecurityAnalysis());
-        auditPanel.securityReports().addAction("Xem báo cáo", false, true, this::showSecurityReport);
-        auditPanel.securityReports().setDoubleClickAction(this::showSecurityReport);
-        auditPanel.securityReports().addAction("Xuất Markdown", false, true, this::exportSecurityReport);
+        securityPanel.findings().addAction("Tạo báo cáo bằng Nexora", true, false, ignored -> requestSecurityReport());
+        securityPanel.windowSelector().addActionListener(event -> refreshSecurityAnalysis());
+        securityPanel.securityReports().addAction("Làm mới", false, false, ignored -> refreshSecurityAnalysis());
+        securityPanel.securityReports().addAction("Xem báo cáo", false, true, this::showSecurityReport);
+        securityPanel.securityReports().setDoubleClickAction(this::showSecurityReport);
+        securityPanel.securityReports().addAction("Xuất Markdown", false, true, this::exportSecurityReport);
+        securityBackup.install();
 
         SettingsPanel settings = view.getSettingsPanel();
         settings.addSaveListener(event -> saveSettings());
@@ -534,7 +539,7 @@ public class ServerController implements ServerEventListener {
                 if (insight != null) {
                     insight.setChangeListener(() -> SwingUtilities.invokeLater(() -> {
                         if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
-                        if (ServerFrame.AUDIT_PAGE.equals(currentPage)) refreshSecurityAnalysis();
+                        if (ServerFrame.SECURITY_PAGE.equals(currentPage)) refreshSecurityAnalysis();
                     }));
                 }
                 server = tcpServer;
@@ -1511,7 +1516,7 @@ public class ServerController implements ServerEventListener {
     }
 
     /** Phiên truyền tệp thất bại thành sự kiện bảo mật; gộp các lần lặp lại từ cùng IP trong 1 phút. */
-    private volatile com.studyconnect.server.network.guard.ServerTls.Status tlsStatus;
+    volatile com.studyconnect.server.network.guard.ServerTls.Status tlsStatus;
 
     private static com.studyconnect.server.network.guard.ServerTls createTls(ServerConfig config) {
         String password = System.getenv(com.studyconnect.server.network.guard.ServerTls.PASSWORD_ENV);
@@ -2054,7 +2059,7 @@ public class ServerController implements ServerEventListener {
     // ===================== Đăng nhập quản trị và phân quyền trên GUI Server =====================
 
     @FunctionalInterface
-    private interface PrivilegedAction {
+    interface PrivilegedAction {
         void run(UserAccess access, AuditService.Actor actor) throws Exception;
     }
 
@@ -2290,7 +2295,7 @@ public class ServerController implements ServerEventListener {
     }
 
     /** Kiểm tra lại phiên và quyền ở database (luồng nền) rồi mới chạy thao tác. */
-    private void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
+    void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
         AdminSession session = adminSession;
         if (session == null || session.expired()) {
             if (session != null) endAdminSession(true);
@@ -2504,7 +2509,7 @@ public class ServerController implements ServerEventListener {
     }
 
     /** null khi TCP Server dừng, chưa dựng Nexora hoặc database chưa có V15. */
-    private com.studyconnect.server.service.insight.InsightService insightService() {
+    com.studyconnect.server.service.insight.InsightService insightService() {
         TCPServer current = server;
         if (current == null || !current.getRequestRouter().insightReady()) return null;
         return current.getRequestRouter().getInsightService();
@@ -2738,23 +2743,13 @@ public class ServerController implements ServerEventListener {
             panel.auditLogs().setItems(List.of());
             panel.auditLogs().showError("Cần quyền AUDIT_LOG_VIEW (mặc định chỉ SUPER_ADMIN) để xem nhật ký kiểm toán.");
         }
-        if (access != null && access.has(Permission.SECURITY_VIEW)) {
-            load("security-events", panel.securityEvents(), () -> {
-                adminConsole.require(session, Permission.SECURITY_VIEW);
-                return securityEventDAO.findRecent(LIST_LIMIT);
-            });
-        } else {
-            panel.securityEvents().setItems(List.of());
-            panel.securityEvents().showError("Cần quyền SECURITY_VIEW để xem sự kiện bảo mật.");
-        }
-        refreshSecurityAnalysis();
     }
 
     /** Phát hiện theo luật (luôn chạy được khi có V10) và danh sách báo cáo Nexora (cần V15). */
-    private void refreshSecurityAnalysis() {
+    void refreshSecurityAnalysis() {
         AdminSession session = adminSession;
         UserAccess access = session == null ? null : session.lastKnownAccess();
-        AuditPanel panel = view.getAuditPanel();
+        SecurityCenterPanel panel = view.getSecurityPanel();
         if (access == null || !access.has(Permission.SECURITY_VIEW)) {
             for (DataTablePanel<?> table : List.of(panel.findings(), panel.securityReports())) {
                 table.setItems(List.of());
@@ -2800,7 +2795,7 @@ public class ServerController implements ServerEventListener {
             view.showError(unavailable);
             return;
         }
-        int hours = view.getAuditPanel().windowHours();
+        int hours = view.getSecurityPanel().windowHours();
         runPrivileged("Không thể tạo báo cáo bảo mật", Permission.SECURITY_VIEW, (access, actor) -> {
             var report = insight.requestSecurityReport(actor, hours);
             adminLog("Yêu cầu Nexora phân tích bảo mật " + hours + " giờ (báo cáo #" + report.id() + ")");
@@ -2974,7 +2969,7 @@ public class ServerController implements ServerEventListener {
     }
 
 
-    private <T> void load(String key, DataTablePanel<T> table, Callable<List<T>> loader) {
+    <T> void load(String key, DataTablePanel<T> table, Callable<List<T>> loader) {
         if (!loading.add(key)) return;
         table.setLoading(true);
         new SwingWorker<List<T>, Void>() {
@@ -2998,11 +2993,11 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    private static void adminLog(String message) {
+    static void adminLog(String message) {
         ServerLog.getInstance().log(ServerLog.Category.ADMIN, "[ADMIN] " + message);
     }
 
-    private static void serverLog(String message) {
+    static void serverLog(String message) {
         ServerLog.getInstance().log(ServerLog.Category.SERVER, message);
     }
 
@@ -3056,7 +3051,7 @@ public class ServerController implements ServerEventListener {
         return new SystemMetrics(0, total - runtime.freeMemory(), total);
     }
 
-    private String rootMessage(Throwable throwable) {
+    String rootMessage(Throwable throwable) {
         return DatabaseConnection.rootMessage(throwable);
     }
 

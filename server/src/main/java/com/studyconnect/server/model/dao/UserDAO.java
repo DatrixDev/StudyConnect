@@ -55,6 +55,17 @@ public class UserDAO {
         return users;
     }
 
+    /** Số tài khoản theo trạng thái (ACTIVE, LOCKED...), dùng cho Trung tâm bảo mật. */
+    public long countByStatus(String status) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM users WHERE status = ?")) {
+            statement.setString(1, status);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        }
+    }
+
     public long countAll() throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(

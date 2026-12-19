@@ -45,6 +45,27 @@ public class AuditLogDAO {
         }
     }
 
+    /**
+     * Số bản ghi kiểm toán từ {@code sinceMillis}. {@code actionPrefixes} rỗng: mọi hành động; ngược lại chỉ các
+     * hành động bắt đầu bằng một trong các tiền tố (ví dụ ROLE_ cho thay đổi quyền).
+     */
+    public long countSince(long sinceMillis, String... actionPrefixes) throws SQLException {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM audit_logs WHERE created_at >= ?");
+        if (actionPrefixes.length > 0) {
+            sql.append(" AND (");
+            for (int i = 0; i < actionPrefixes.length; i++) sql.append(i == 0 ? "" : " OR ").append("action LIKE ?");
+            sql.append(")");
+        }
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+            statement.setTimestamp(1, new java.sql.Timestamp(sinceMillis));
+            for (int i = 0; i < actionPrefixes.length; i++) statement.setString(i + 2, actionPrefixes[i] + "%");
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        }
+    }
+
     public List<Row> findRecent(int limit) throws SQLException {
         String sql = """
                 SELECT id, actor_user_id, actor_type, actor_name, action, target_type, target_id, result,

@@ -1084,7 +1084,7 @@ public final class BackupService {
         }
     }
 
-    static String databaseNameOf(String jdbcUrl) {
+    public static String databaseNameOf(String jdbcUrl) {
         Matcher matcher = Pattern.compile("^jdbc:mysql://[^/]+/([^?;]+)").matcher(jdbcUrl == null ? "" : jdbcUrl);
         return matcher.find() ? matcher.group(1) : null;
     }
