@@ -160,7 +160,18 @@ public class TCPClient implements AutoCloseable {
     public Response<String> sendRequest(
             Request<String> request
     ) throws IOException {
+        return sendRequest(request, REQUEST_TIMEOUT_SECONDS);
+    }
+
+    /** Gửi request với thời gian chờ riêng (ví dụ câu hỏi Nexora AI cần lâu hơn 15 giây). */
+    public Response<String> sendRequest(
+            Request<String> request,
+            long timeoutSeconds
+    ) throws IOException {
         Objects.requireNonNull(request, "request");
+        if (timeoutSeconds < 1) {
+            throw new IllegalArgumentException("Thời gian chờ phải lớn hơn 0");
+        }
         if (request.getAction() == null) {
             throw new IllegalArgumentException(
                     "Action không được null"
@@ -194,7 +205,7 @@ public class TCPClient implements AutoCloseable {
         try {
             writeRequest(request);
             return future.get(
-                    REQUEST_TIMEOUT_SECONDS,
+                    timeoutSeconds,
                     TimeUnit.SECONDS
             );
         } catch (TimeoutException exception) {

@@ -57,6 +57,15 @@ public class SettingsPanel extends JPanel {
                 {"storage.library.dir", "Thư mục thư viện tài liệu (khi khởi động lại)"},
                 {"storage.max.library.mb", "Tệp thư viện tài liệu tối đa (MB, 1–200, khi khởi động lại)"},
         }, null));
+        sections.add(section("Nexora AI (áp dụng khi khởi động lại Server)", new String[][]{
+                {"ai.http.bind.host", "Địa chỉ HTTP nội bộ cho n8n (production: IP Tailscale của VPS)"},
+                {"ai.http.port", "Cổng HTTP nội bộ"},
+                {"ai.rag.url", "URL webhook RAG (trống = mặc định; biến NEXORA_RAG_URL được ưu tiên)"},
+                {"ai.rag.timeout.seconds", "Thời gian chờ n8n cho mỗi câu hỏi (giây)"},
+                {"ai.max.concurrent.requests", "Số câu hỏi AI xử lý song song"},
+                {"ai.upload.dir", "Thư mục PDF tải lên cho AI"},
+                {"ai.max.pdf.mb", "PDF cho AI tối đa (MB)"},
+        }, null));
         sections.add(section("Nhật ký", new String[][]{
                 {"log.memory.max.entries", "Số dòng giữ trong bộ nhớ"},
                 {"log.file.dir", "Thư mục file nhật ký"},

@@ -106,5 +106,7 @@ public enum ActionType {
     DOCUMENT_GET,
     DOCUMENT_UPDATE,
     DOCUMENT_DELETE,
-    DOCUMENT_REPORT
+    DOCUMENT_REPORT,
+    /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
+    GET_MY_PERMISSIONS
 }

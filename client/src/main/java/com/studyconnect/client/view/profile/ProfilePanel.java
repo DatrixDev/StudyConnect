@@ -560,7 +560,7 @@ public class ProfilePanel extends JPanel {
             card.add(infoRow(MainTheme.IconType.CHAT, user.getEmail()));
         }
         card.add(Box.createVerticalStrut(11));
-        card.add(infoRow(MainTheme.IconType.GROUP, roleText(profile.getRole())));
+        card.add(infoRow(MainTheme.IconType.GROUP, roleText(profile.getUser(), profile.getRole())));
         if (profile.getCreatedAt() > 0) {
             card.add(Box.createVerticalStrut(11));
             card.add(infoRow(MainTheme.IconType.CALENDAR, "Tham gia từ " + formatDate(profile.getCreatedAt())));
@@ -687,7 +687,11 @@ public class ProfilePanel extends JPanel {
         return label;
     }
 
-    private static String roleText(String role) {
+    /** Hồ sơ của mình hiện đủ vai trò Server gửi (có cả Kiểm duyệt viên); hồ sơ người khác dùng vai trò cũ. */
+    private static String roleText(UserDTO user, String role) {
+        if (user != null && user.getId() == CurrentUser.getUserId() && CurrentUser.isAccessKnown()) {
+            return CurrentUser.rolesText();
+        }
         return "ADMIN".equalsIgnoreCase(role) ? "Quản trị viên" : "Thành viên";
     }
 
@@ -869,7 +873,7 @@ public class ProfilePanel extends JPanel {
             name.setForeground(MainTheme.NAVY);
 
             JLabel account = new JLabel("@" + valueOrDefault(user.getUsername(), "studyconnect")
-                    + "  ·  " + roleText(current.getRole()));
+                    + "  ·  " + roleText(user, current.getRole()));
             account.setFont(MainTheme.font(Font.PLAIN, 12));
             account.setForeground(MainTheme.MUTED);
 

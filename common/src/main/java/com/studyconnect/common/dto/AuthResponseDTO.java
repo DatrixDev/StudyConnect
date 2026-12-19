@@ -7,6 +7,8 @@ public class AuthResponseDTO implements Serializable {
 
     private String token;
     private UserDTO user;
+    /** Protocol v3: vai trò và quyền hiệu lực. Null khi Server cũ hơn hoặc Client cũ không đọc. */
+    private AccessDTO access;
 
     public AuthResponseDTO() {
     }
@@ -30,5 +32,13 @@ public class AuthResponseDTO implements Serializable {
 
     public void setUser(UserDTO user) {
         this.user = user;
+    }
+
+    public AccessDTO getAccess() {
+        return access;
+    }
+
+    public void setAccess(AccessDTO access) {
+        this.access = access;
     }
 }

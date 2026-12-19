@@ -1,6 +1,105 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 14/12/2026. Trạng thái tổng thể: **đã tích hợp G1–G4 vào máy chính; chờ xác nhận migration và nghiệm thu MySQL/GUI/thiết bị, chưa nghiệm thu toàn dự án**.
+Cập nhật: 19/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong phần mã và test của Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI); chưa áp dụng V10, chưa commit/push/triển khai**. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 1 (19/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V10 VÀ NGHIỆM THU
+
+Nhánh `feature/phase1-rbac-security` tách từ `main` `83866b8`. **Chưa commit, chưa push, chưa động tới VPS, n8n hoặc database thật.**
+
+### Đã làm
+- **RBAC.**
+  - Migration V10 tạo các bảng: `schema_migrations`, `roles`, `permissions`, `role_permissions`, `user_roles`, `audit_logs` (trigger chỉ cho thêm), `security_events`.
+  - Có 4 vai trò hệ thống và 43 quyền. Cột `users.role` được giữ và đồng bộ.
+  - Mỗi `ActionType` được ánh xạ tới một quyền. Test báo lỗi nếu có action chưa ánh xạ.
+  - Upload qua File Server cũng kiểm quyền.
+  - Có cache quyền 30 giây.
+  - Chống leo thang quyền: theo rank, theo tập quyền, không tự sửa vai trò của mình, giữ SUPER_ADMIN cuối cùng.
+  - Server gửi `PERMISSIONS_CHANGED` tới Client giao thức v3 (`ProtocolInfo.CURRENT = 3`). Client v2 vẫn chạy.
+- **Bảo mật đăng nhập.**
+  - Giới hạn số lần đăng nhập sai theo cặp IP+tài khoản, theo IP, theo tài khoản; giới hạn đăng ký.
+  - Đăng nhập sai, bị khóa tạm và thiếu quyền được ghi vào `security_events`.
+- **GUI Server.**
+  - Tách người vận hành và quản trị viên: thêm nút đăng nhập quản trị, phiên tự hết hạn sau 30 phút không thao tác.
+  - Các trang được khóa theo quyền.
+  - Thêm 2 trang mới: "Vai trò & quyền" (gồm tạo/sửa vai trò) và "Nhật ký kiểm toán".
+  - Thiết lập SUPER_ADMIN đầu tiên: phải xác minh mật khẩu và xác nhận, chỉ làm được khi chưa có SUPER_ADMIN.
+  - Mọi thao tác quản trị đều ghi `audit_logs`.
+  - Trang Cài đặt thêm mục Nexora AI.
+  - Khi khởi động, Server ghi phiên bản migration vào Nhật ký hệ thống.
+- **Client.**
+  - Lưu danh sách quyền Server gửi khi đăng nhập hoặc nối lại.
+  - Nhận `PERMISSIONS_CHANGED`: cập nhật nút kiểm duyệt bài viết/bình luận và vai trò trên hồ sơ ngay, kèm thông báo.
+  - Khi nối Server cũ, dùng vai trò cũ làm dự phòng.
+- **Nexora AI (sửa lỗi ưu tiên cao của GĐ0).**
+  - Không gửi session token sang n8n nữa. Mỗi câu hỏi dùng một grant `aig_` riêng, chỉ có hiệu lực với người hỏi và tệp được hỏi, và bị thu hồi sau khi trả lời.
+  - Sửa lỗi PDF tải lên cho AI bị tra nhầm bảng: phân biệt `sourceType` và kiểm tra chủ sở hữu.
+  - AI xử lý ở luồng nền, không chặn kết nối. Mỗi người tối đa 2 câu hỏi đang chờ. Client chờ tối đa 120 giây.
+  - Host, port, URL và thư mục AI lấy từ cấu hình, không còn hardcode.
+  - HTTP nội bộ so sánh secret theo thời gian hằng, đặt `no-store`, và làm sạch tên tệp trong header.
+  - Upload PDF cho AI kiểm tra tài khoản ACTIVE và quyền `AI_CHAT`.
+- **n8n.**
+  - Workflow 01/02 hiện có được sao lưu vào `n8n/workflows/legacy/`, đã xóa secret.
+  - Bản v2 tắt sẵn và dùng webhook path mới, nên chạy song song được với bản cũ.
+  - Bản v2 sửa lỗi ingestion luôn lấy tệp số 1 và lỗi bộ lọc NaN khi câu hỏi không có tệp.
+  - Secret được đưa vào credential của n8n.
+  - Hướng dẫn nhập workflow và cấu hình Tailscale: `n8n/README.md`.
+
+### Kiểm thử (chạy trên máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **80/80**.
+  - Server **168 test, 159 đạt, 9 bỏ qua, 0 lỗi**.
+- `RbacMySqlTest` **7/7** trên MySQL 8.0.44 riêng (127.0.0.1:3399, database nháp tạo từ `database.sql` + V10, chạy V10 hai lần). Test này kiểm tra trên dữ liệu thật:
+  - đồng bộ `users.role`;
+  - vai trò tùy chỉnh;
+  - giữ SUPER_ADMIN cuối cùng;
+  - trigger chỉ cho thêm vào `audit_logs`;
+  - sổ migration;
+  - đăng nhập quản trị GUI và thiết lập SUPER_ADMIN.
+- Test socket chạy Server thật trên cổng ngẫu nhiên:
+  - `RbacSocketTest`: Client v2 và v3 cùng lúc, leo thang quyền, IDOR, sự kiện quyền.
+  - `NexoraAiSocketTest`: không chặn kết nối, grant khác session token, giới hạn mỗi người.
+- Test khác: `InternalAiHttpServerTest`; smoke test GUI 11 menu (khóa trang theo quyền); `CurrentUserTest` (Client).
+- Code node của workflow v2: `node --check` và chạy thử logic bằng Node; đều đạt.
+- **Chưa chạy, và lý do:**
+  - 9 test opt-in còn bỏ qua (`DatabaseReadOnlyTest`, `GroupFeaturesReadOnlyTest`, `MilestoneReadOnlyTest`, `MySqlWorkflowTest`, `CommittedUploadTest`): cần database có dữ liệu thật hoặc Server E2E.
+  - Không chạy V10 trên MySQL Docker 3308 của máy AI hoặc trên VPS: cần bạn xác nhận và sao lưu trước.
+  - Không nhập workflow v2 vào n8n và không gọi Ollama/Qdrant: máy này không chạy n8n/Ollama/Qdrant.
+  - Chưa nghiệm thu GUI bằng tay trên nhiều máy.
+
+### Việc cần chủ dự án làm hoặc quyết định
+1. **Đổi secret nội bộ AI.** Hai workflow export đang chứa secret dạng plaintext, và hai bản dùng secret khác nhau. Đặt secret mới ở `STUDYCONNECT_AI_INTERNAL_SECRET` (VPS) và ở credential "StudyConnect Internal Secret" (n8n).
+2. Áp dụng V10 theo `docs/DATABASE_MIGRATION.md` (sao lưu, chạy thử, áp dụng), rồi thiết lập SUPER_ADMIN theo `docs/RBAC_GUIDE.md`.
+3. Nhập workflow v2 (bản tắt sẵn), thử, rồi đổi `NEXORA_RAG_URL`. Hoàn tác bằng cách đặt lại URL cũ.
+4. Workflow đang dùng `qwen2.5:3b` (chat) và `bge-m3` (embedding), khác model `qwen3.5-abliterated:9b` trong yêu cầu. Bản v2 giữ nguyên model; việc đổi model chat là quyết định của bạn.
+5. Production nên đặt `ai.http.bind.host` bằng IP Tailscale của VPS (mặc định vẫn là `0.0.0.0`). Tailscale phải chạy trước khi Server khởi động.
+
+### Tệp thay đổi
+- `common`:
+  - thêm `Permission`, `AccessDTO`;
+  - sửa `AuthResponseDTO`, `ActionType` (`GET_MY_PERMISSIONS`), `ProtocolInfo`, `ServerEventType`.
+- `server` — thêm mới:
+  - gói `security/`: `PermissionService`, `ActionPermissions`, `DefaultRoles`, `UserAccess`, `PermissionDeniedException`, `LoginRateLimiter`, `AuditService`, `RoleManagementService`, `AiRequestGrants`, `AdminSession`, `AdminConsoleService`;
+  - DAO: `RbacDAO`, `AuditLogDAO`, `SecurityEventDAO`; `SchemaStatus`;
+  - view: `AdminLoginDialog`, `RolesPanel`, `AuditPanel`, `RoleEditorDialog`;
+  - icon `key.svg`, `shield.svg`;
+  - migration `V10__rbac_audit_security.sql`.
+- `server` — sửa: `RequestRouter`, `ClientHandler`, `TCPServer`, `AuthService`, `NexoraRagService`, `InternalAiHttpServer`, `AiFileUploadHandler`, `FileUploadHandler`, `DocumentTransferHandler`, `FileTransferServer`, `UserDAO`, `AiAttachmentDAO`, `ServerConfig`, `ServerController`, `ServerFrame`, `SettingsPanel`, `UserManagementPanel`, `database.sql`.
+- `server` test:
+  - thêm `InMemoryRbacDAO`, `ActionPermissionsTest`, `PermissionServiceTest`, `LoginRateLimiterTest`, `RoleManagementServiceTest`, `AdminConsoleServiceTest`, `AiRequestGrantsTest`, `InternalAiHttpServerTest`, `RbacSocketTest`, `NexoraAiSocketTest`, `RbacMySqlTest`;
+  - sửa `InMemoryUserDAO`, `AuthServiceTest`, `GroupChatSocketTest`, `ServerMenuSmokeTest`.
+- `client`:
+  - sửa `CurrentUser`, `AuthController`, `MainController`, `TCPClient`, `FileTransferClient`, `PostCard`, `CommentDialog`, `ProfilePanel`;
+  - thêm test `CurrentUserTest`.
+- `n8n/`: `README.md`, `workflows/studyconnect-01-document-ingestion.json`, `workflows/studyconnect-02-rag-query.json`, `workflows/legacy/*.legacy.json`.
+- `docs/`: thêm `RBAC_GUIDE.md`, `DATABASE_MIGRATION.md`; cập nhật checklist trong `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 0 (19/12/2026)
+
+- Nền `main` = `83866b8`, working tree sạch. Kế hoạch, phân loại hiện trạng, rủi ro và câu hỏi cần xác nhận: [docs/UPGRADE_PLAN.md](docs/UPGRADE_PLAN.md).
+- Baseline (JDK 17.0.12, Maven 3.9.15, `mvn -B -ntp clean package` từ bản clone đường dẫn ASCII): **BUILD SUCCESS**; Client **77/77**; Server **108 test, 97 đạt, 11 bỏ qua** (opt-in MySQL/E2E/GUI), 0 lỗi.
+- Không chạy: test MySQL/E2E/GUI (máy này không có Docker/MySQL), n8n/Ollama/Qdrant (không chạy trên máy này), workflow n8n (chưa được export vào repo).
+- Tệp thay đổi: thêm `docs/UPGRADE_PLAN.md`; cập nhật mục này. Không sửa mã, DB, cấu hình; không commit/push.
+- Lỗi ưu tiên cao cần xử lý ở Giai đoạn 1: token phiên gửi sang n8n; PDF tải lên cho AI bị tra nhầm bảng `post_attachments`; timeout Client 15 s < Server 60 s và AI chặn luồng kết nối; chưa chống brute-force đăng nhập; AI HTTP bind cứng `0.0.0.0:8081`; MySQL Compose cho phép root mật khẩu rỗng và publish cổng.
 
 ## Tích hợp G1–G4 trên máy chính (14/12/2026)
 

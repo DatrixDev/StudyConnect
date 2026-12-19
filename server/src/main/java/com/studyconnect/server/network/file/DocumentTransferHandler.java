@@ -62,16 +62,29 @@ public final class DocumentTransferHandler {
     }
 
 
+    /** Kiểm tra quyền RBAC; ném SecurityException khi thiếu quyền. */
+    @FunctionalInterface
+    public interface PermissionChecker {
+        void require(long userId, com.studyconnect.common.protocol.Permission permission) throws SQLException;
+    }
+
     public static final class Context {
         private final Path directory;
         private final TokenVerifier verifier;
+        private final PermissionChecker permissions;
         private final Supplier<DocumentService> serviceFactory;
         private volatile DocumentService service;
         private volatile Consumer<DocumentService.Change> listener;
 
         public Context(Path directory, TokenVerifier verifier, Supplier<DocumentService> serviceFactory) {
+            this(directory, verifier, (userId, permission) -> { }, serviceFactory);
+        }
+
+        public Context(Path directory, TokenVerifier verifier, PermissionChecker permissions,
+                       Supplier<DocumentService> serviceFactory) {
             this.directory = directory.toAbsolutePath().normalize();
             this.verifier = verifier;
+            this.permissions = permissions;
             this.serviceFactory = serviceFactory;
         }
 
@@ -139,6 +152,7 @@ public final class DocumentTransferHandler {
 
     private void upload(DataInputStream input, DataOutputStream output) throws IOException, SQLException {
         long userId = context.verifier.requireActiveUser(input.readUTF());
+        context.permissions.require(userId, com.studyconnect.common.protocol.Permission.DOCUMENT_UPLOAD);
         transfer.setUserId(userId);
         DocumentCommandDTO meta;
         try {
@@ -271,6 +285,7 @@ public final class DocumentTransferHandler {
 
     private void download(DataInputStream input, DataOutputStream output) throws IOException, SQLException {
         long userId = context.verifier.requireActiveUser(input.readUTF());
+        context.permissions.require(userId, com.studyconnect.common.protocol.Permission.DOCUMENT_DOWNLOAD);
         transfer.setUserId(userId);
         long documentId = input.readLong();
         DocumentService service = context.service();
@@ -290,6 +305,7 @@ public final class DocumentTransferHandler {
 
     private void preview(DataInputStream input, DataOutputStream output) throws IOException, SQLException {
         long userId = context.verifier.requireActiveUser(input.readUTF());
+        context.permissions.require(userId, com.studyconnect.common.protocol.Permission.DOCUMENT_DOWNLOAD);
         transfer.setUserId(userId);
         long documentId = input.readLong();
         DocumentService.Readable readable = context.service().requireReadable(userId, documentId);

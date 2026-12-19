@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "studyconnect.test.gui", matches = "true")
 class ServerMenuSmokeTest {
     @Test
-    void allNineMenusNavigateAndPaintAtMinimumWindowSize() throws Exception {
+    void allMenusNavigateAndPaintAtMinimumWindowSize() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             ServerFrame frame = new ServerFrame();
             try {
@@ -28,7 +28,8 @@ class ServerMenuSmokeTest {
                 collectButtons(frame.getContentPane(), buttons);
                 for (String title : List.of("Tổng quan hệ thống", "Giám sát mạng (TCP/UDP)",
                         "Quản lý người dùng", "Quản lý nội dung", "Quản lý giao tiếp", "Quản lý tệp",
-                        "Quản lý Nexora AI", "Nhật ký hệ thống", "Cài đặt Server")) {
+                        "Quản lý Nexora AI", "Vai trò & quyền", "Nhật ký kiểm toán", "Nhật ký hệ thống",
+                        "Cài đặt Server")) {
                     List<JButton> matches = buttons.stream().filter(button -> title.equals(button.getText())).toList();
                     assertEquals(1, matches.size(), title);
                     matches.get(0).doClick(0);
@@ -38,7 +39,43 @@ class ServerMenuSmokeTest {
                     try { frame.paint(graphics); } finally { graphics.dispose(); }
                 }
                 assertEquals(List.of("dashboard", "network", "users", "content", "communication",
-                        "files", "ai", "logs", "settings"), visited);
+                        "files", "ai", "roles", "audit", "logs", "settings"), visited);
+                // Menu cuối vẫn nằm trong vùng nhìn thấy hoặc cuộn được ở 1280x720.
+                JButton settings = buttons.stream().filter(b -> "Cài đặt Server".equals(b.getText())).findFirst()
+                        .orElseThrow();
+                assertNotNull(SwingUtilities.getAncestorOfClass(JScrollPane.class, settings));
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    @Test
+    void pageGuardBlocksNavigationAndHeaderShowsTheAdmin() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ServerFrame frame = new ServerFrame();
+            try {
+                List<String> visited = new ArrayList<>();
+                List<String> asked = new ArrayList<>();
+                frame.addPageChangeListener(visited::add);
+                frame.setPageGuard(page -> {
+                    asked.add(page);
+                    return !ServerFrame.ROLES_PAGE.equals(page);
+                });
+                frame.openPage(ServerFrame.ROLES_PAGE);
+                frame.openPage(ServerFrame.AUDIT_PAGE);
+                assertEquals(List.of("roles", "audit"), asked);
+                assertEquals(List.of("audit"), visited, "Trang bị guard từ chối không được mở");
+                frame.openPageUnchecked(ServerFrame.ROLES_PAGE);
+                assertEquals(List.of("audit", "roles"), visited);
+
+                List<JButton> buttons = new ArrayList<>();
+                collectButtons(frame.getContentPane(), buttons);
+                assertTrue(buttons.stream().anyMatch(b -> "Đăng nhập quản trị".equals(b.getText())));
+                frame.setAdminIdentity("admin  •  SUPER_ADMIN", true);
+                assertTrue(buttons.stream().anyMatch(b -> "Đăng xuất quản trị".equals(b.getText())));
+                assertTrue(tabTitles(frame.getRolesPanel()).containsAll(List.of("Vai trò", "Tài khoản quản trị")));
+                assertTrue(tabTitles(frame.getAuditPanel()).containsAll(List.of("Thao tác quản trị", "Sự kiện bảo mật")));
             } finally {
                 frame.dispose();
             }

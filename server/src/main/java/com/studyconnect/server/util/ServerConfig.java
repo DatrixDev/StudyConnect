@@ -13,6 +13,7 @@ public final class ServerConfig {
     public static final String DB_PASSWORD_ENV = "STUDYCONNECT_DB_PASSWORD";
 
     private static final Path DEFAULT_FILE = Paths.get("server-data", "config", "server.properties");
+    public static final String DEFAULT_AI_RAG_URL = "http://localhost:5678/webhook/studyconnect/ai/rag/query";
     private static volatile ServerConfig current;
 
     private final Properties values;
@@ -96,6 +97,16 @@ public final class ServerConfig {
             throw new IllegalArgumentException("Thư mục lưu trữ không được để trống");
         }
         if (getBindHost().isBlank()) throw new IllegalArgumentException("Địa chỉ bind không được để trống");
+        requirePort(getAiHttpPort(), "Cổng AI HTTP nội bộ");
+        if (getAiHttpBindHost().isBlank()) throw new IllegalArgumentException("Địa chỉ bind AI HTTP không được để trống");
+        if (getAiUploadDirectory().isBlank()) throw new IllegalArgumentException("Thư mục tệp AI không được để trống");
+        requireRange(getAiMaxPdfMb(), 1, 100, "Dung lượng PDF gửi AI tối đa");
+        requireRange(getAiRagTimeoutSeconds(), 10, 600, "Timeout chờ Nexora AI");
+        requireRange(getAiMaxConcurrentRequests(), 1, 32, "Số yêu cầu AI xử lý đồng thời");
+        String ragUrl = text("ai.rag.url");
+        if (!ragUrl.isEmpty() && !ragUrl.startsWith("http://") && !ragUrl.startsWith("https://")) {
+            throw new IllegalArgumentException("URL Nexora RAG phải bắt đầu bằng http:// hoặc https://");
+        }
     }
 
     public String getBindHost() { return text("server.bind.host"); }
@@ -127,6 +138,27 @@ public final class ServerConfig {
     public int getLogFileMaxKb() { return number("log.file.max.kb"); }
     public int getLogFileCount() { return number("log.file.count"); }
 
+
+    /** Địa chỉ bind của AI HTTP nội bộ (n8n gọi vào). Production nên dùng IP Tailscale/LAN, không mở Internet. */
+    public String getAiHttpBindHost() { return text("ai.http.bind.host"); }
+    public int getAiHttpPort() { return number("ai.http.port"); }
+    public String getAiUploadDirectory() { return text("ai.upload.dir"); }
+    public int getAiMaxPdfMb() { return number("ai.max.pdf.mb"); }
+    public int getAiRagTimeoutSeconds() { return number("ai.rag.timeout.seconds"); }
+    public int getAiMaxConcurrentRequests() { return number("ai.max.concurrent.requests"); }
+
+    /** URL webhook Nexora RAG: biến môi trường NEXORA_RAG_URL được ưu tiên, sau đó ai.rag.url, cuối cùng mặc định. */
+    public String getAiRagUrl() {
+        String fromEnvironment = System.getenv("NEXORA_RAG_URL");
+        if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment.trim();
+        String configured = text("ai.rag.url");
+        return configured.isEmpty() ? DEFAULT_AI_RAG_URL : configured;
+    }
+
+    public boolean isAiRagUrlDefault() {
+        String fromEnvironment = System.getenv("NEXORA_RAG_URL");
+        return (fromEnvironment == null || fromEnvironment.isBlank()) && text("ai.rag.url").isEmpty();
+    }
 
     public String getDbPassword() {
         String fromEnvironment = System.getenv(DB_PASSWORD_ENV);
@@ -205,6 +237,14 @@ public final class ServerConfig {
         properties.setProperty("log.file.dir", Paths.get("server-data", "logs").toString());
         properties.setProperty("log.file.max.kb", "1024");
         properties.setProperty("log.file.count", "5");
+        // Giữ nguyên hành vi cũ (0.0.0.0:8081) để không làm gián đoạn n8n đang chạy; đổi bằng server.properties.
+        properties.setProperty("ai.http.bind.host", "0.0.0.0");
+        properties.setProperty("ai.http.port", "8081");
+        properties.setProperty("ai.upload.dir", Paths.get("server-data", "uploads", "ai").toString());
+        properties.setProperty("ai.max.pdf.mb", "25");
+        properties.setProperty("ai.rag.url", "");
+        properties.setProperty("ai.rag.timeout.seconds", "60");
+        properties.setProperty("ai.max.concurrent.requests", "4");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {

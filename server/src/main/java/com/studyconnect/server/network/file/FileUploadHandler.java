@@ -5,6 +5,8 @@ import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.PostAttachmentDAO;
 import com.studyconnect.server.model.dao.UserDAO;
+import com.studyconnect.common.protocol.Permission;
+import com.studyconnect.server.security.PermissionService;
 import com.studyconnect.server.service.AuthService;
 
 import java.io.*;
@@ -101,7 +103,7 @@ public class FileUploadHandler implements Runnable {
                 String operation = input.readUTF();
                 transfer.setOperation(operation);
                 if("UPLOAD_AI_ATTACHMENT".equals(operation) ) {
-                    AiFileUploadHandler aiFileUploadHandler = new AiFileUploadHandler();
+                    AiFileUploadHandler aiFileUploadHandler = new AiFileUploadHandler(authService);
                     aiFileUploadHandler.handleUpload(input,output);
                     transfer.close();
                     return;
@@ -142,6 +144,7 @@ public class FileUploadHandler implements Runnable {
 
                 long uploaderId =
                         authService.requireActiveUser(token);
+                PermissionService.getDefault().require(uploaderId, Permission.POST_CREATE);
                 transfer.setUserId(uploaderId);
 
                 String receivedName = input.readUTF();
@@ -513,6 +516,7 @@ public class FileUploadHandler implements Runnable {
     private void handleAvatarUpload(DataInputStream input, DataOutputStream output)
             throws IOException, SQLException {
         long userId = authService.requireActiveUser(input.readUTF());
+        PermissionService.getDefault().require(userId, Permission.PROFILE_UPDATE);
         transfer.setUserId(userId);
         String receivedName = input.readUTF();
         input.readUTF(); // MIME do Client gửi: định dạng được kiểm tra theo phần mở rộng

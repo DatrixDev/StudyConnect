@@ -9,6 +9,7 @@ import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.model.entity.User;
 import com.studyconnect.server.network.session.SessionManager;
+import com.studyconnect.server.security.LoginRateLimiter;
 import com.studyconnect.server.util.PasswordUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,56 @@ class AuthServiceTest {
         assertEquals(StatusCode.BAD_REQUEST, auth.register("register", command).getStatusCode());
     }
 
+    @Test
+    void lockedAccountIsOnlyRevealedAfterTheCorrectPassword() {
+        users.user.setStatus("LOCKED");
+        Response<String> wrong = auth.login("locked-wrong", login("wrong"));
+        assertEquals(StatusCode.UNAUTHORIZED, wrong.getStatusCode());
+        assertFalse(wrong.getMessage().contains("khóa"));
+        assertEquals(StatusCode.FORBIDDEN, auth.login("locked-right", login("test-password")).getStatusCode());
+        assertFalse(sessions.getActiveUserIds().contains(USER_ID));
+    }
+
+    @Test
+    void unknownAccountGetsTheSameAnswerAsAWrongPassword() {
+        users.missing = true;
+        Response<String> response = auth.login("missing", login("test-password"));
+        assertEquals(StatusCode.UNAUTHORIZED, response.getStatusCode());
+        users.missing = false;
+        assertEquals(response.getMessage(), auth.login("wrong", login("wrong")).getMessage());
+    }
+
+    @Test
+    void repeatedFailuresBlockLoginEvenWithTheRightPassword() throws Exception {
+        for (int i = 0; i < LoginRateLimiter.DEFAULT_PAIR_LIMIT; i++) {
+            assertEquals(StatusCode.UNAUTHORIZED, auth.login("bad" + i, login("wrong"), "10.0.0.5").getStatusCode());
+        }
+        Response<String> blocked = auth.login("blocked", login("test-password"), "10.0.0.5");
+        assertEquals(StatusCode.FORBIDDEN, blocked.getStatusCode());
+        assertTrue(blocked.getMessage().contains("quá nhiều lần"));
+        assertFalse(sessions.getActiveUserIds().contains(USER_ID));
+        assertTrue(auth.login("other-ip", login("test-password"), "10.0.0.6").isSuccess(),
+                "Máy khác không bị ảnh hưởng");
+        assertEquals(AuthService.Authentication.Status.RATE_LIMITED,
+                auth.authenticate("test_user", "test-password", "10.0.0.5").status());
+    }
+
+    @Test
+    void registrationIsLimitedPerAddress() {
+        RegisterDTO command = new RegisterDTO();
+        command.setUsername("x");
+        for (int i = 0; i < LoginRateLimiter.DEFAULT_REGISTER_LIMIT; i++) {
+            command.setUsername("new_user_" + i);
+            command.setPassword("test-password");
+            command.setEmail("n" + i + "@example.com");
+            command.setFullName("New");
+            assertEquals(StatusCode.CONFLICT, auth.register("r" + i, command, "10.0.0.7").getStatusCode());
+        }
+        command.setUsername("new_user_x");
+        Response<String> blocked = auth.register("blocked", command, "10.0.0.7");
+        assertEquals(StatusCode.FORBIDDEN, blocked.getStatusCode());
+    }
+
     private LoginDTO login(String password) {
         LoginDTO command = new LoginDTO();
         command.setUsername("test_user");
@@ -113,6 +164,7 @@ class AuthServiceTest {
         private boolean failActiveCheck;
         private boolean failUpdate;
         private boolean revokeDuringCheck;
+        private boolean missing;
 
         TestUserDAO() {
             user.setId(USER_ID);
@@ -124,7 +176,11 @@ class AuthServiceTest {
         }
 
         @Override
-        public Optional<User> findByUsernameOrEmail(String account) { return Optional.of(user); }
+        public Optional<User> findByUsernameOrEmail(String account) {
+            return missing ? Optional.empty() : Optional.of(user);
+        }
+        @Override
+        public boolean usernameExists(String username) { return true; }
         @Override
         public void updateLastSeen(long id) { }
         @Override

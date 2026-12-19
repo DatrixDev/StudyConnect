@@ -3,6 +3,7 @@ package com.studyconnect.server.model.dao;
 import com.studyconnect.server.model.database.DatabaseConnection;
 
 import java.sql.*;
+import java.util.Optional;
 
 public class AiAttachmentDAO {
     public long create(
@@ -86,5 +87,34 @@ public class AiAttachmentDAO {
             int affectedRows = statement.executeUpdate();
             return  affectedRows == 1;
         }
+    }
+
+    /** Tệp người dùng tải lên cho Nexora AI (bảng ai_attachments, V4). */
+    public record AiAttachment(long id, long userId, String originalName, String mimeType, long sizeBytes,
+                               String storagePath, String status) {
+    }
+
+    public Optional<AiAttachment> findById(long attachmentId) throws SQLException {
+        String sql = """
+                SELECT id, user_id, original_name, mime_type, size_bytes, storage_path, status
+                FROM ai_attachments WHERE id = ?
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, attachmentId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) return Optional.empty();
+                return Optional.of(new AiAttachment(result.getLong("id"), result.getLong("user_id"),
+                        result.getString("original_name"), result.getString("mime_type"),
+                        result.getLong("size_bytes"), result.getString("storage_path"), result.getString("status")));
+            }
+        }
+    }
+
+    /** Tệp AI của chính người dùng, chưa lỗi xử lý. */
+    public Optional<AiAttachment> findUsable(long attachmentId, long userId) throws SQLException {
+        return findById(attachmentId)
+                .filter(attachment -> attachment.userId() == userId)
+                .filter(attachment -> !"FAILED".equals(attachment.status()));
     }
 }

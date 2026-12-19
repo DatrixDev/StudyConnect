@@ -543,7 +543,7 @@ public class CommentDialog extends JDialog {
         }
         return comment.getAuthorId() == currentUserId
                 || postAuthorId == currentUserId
-                || CurrentUser.isAdmin();
+                || CurrentUser.canModerateContent();
     }
 
     private void confirmDelete(CommentDTO comment, JButton deleteButton) {

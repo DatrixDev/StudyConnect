@@ -1,0 +1,102 @@
+# Phân quyền (RBAC) và quản trị trên GUI Server
+
+Áp dụng từ Giai đoạn 1 của đợt nâng cấp. Cần migration V10, xem [DATABASE_MIGRATION.md](DATABASE_MIGRATION.md). Khi database chưa có V10, Server chạy ở chế độ tương thích. Xem cuối trang.
+
+## Vai trò và nhóm quyền
+
+Có 43 quyền, chia thành 4 nhóm. Danh sách đầy đủ ở `common/.../protocol/Permission.java` và trong bảng `permissions`.
+
+| Nhóm | Ví dụ quyền |
+|---|---|
+| Người dùng | đăng bài, bình luận, nhắn tin, gọi, nhóm học tập, tài liệu, Nexora AI |
+| Kiểm duyệt | `CONTENT_MODERATE`, `REPORT_VIEW`, `REPORT_HANDLE`, `USER_WARN`, `USER_RESTRICT` |
+| Quản trị | `USER_VIEW`, `USER_LOCK`, `SESSION_MANAGE`, `DOCUMENT_MANAGE`, `CALL_MANAGE`, `AI_MONITOR`, `SECURITY_VIEW` |
+| Hệ thống | `ROLE_MANAGE`, `PERMISSION_MANAGE`, `ADMIN_ACCOUNT_MANAGE`, `SYSTEM_CONFIG`, `BACKUP_MANAGE`, `AUDIT_LOG_VIEW` |
+
+| Vai trò hệ thống | Rank | Quyền mặc định |
+|---|---|---|
+| USER — Thành viên | 10 | nhóm Người dùng |
+| MODERATOR — Kiểm duyệt viên | 40 | + Kiểm duyệt |
+| ADMIN — Quản trị viên | 70 | + Quản trị |
+| SUPER_ADMIN — Quản trị viên cấp cao | 100 | toàn bộ, không sửa được |
+
+Một tài khoản có thể giữ nhiều vai trò; quyền là hợp của các vai trò đang bật. Mọi tài khoản luôn còn ít nhất một vai trò.
+
+Có thể tạo vai trò tùy chỉnh, ví dụ một vai trò chỉ xem audit. Mã vai trò gồm 3–50 ký tự A–Z, 0–9 và `_`; rank 1–99.
+
+## Server kiểm tra quyền thế nào
+
+- Mỗi `ActionType` của giao thức TCP đều được ánh xạ tới một quyền trong `ActionPermissions`. Test `ActionPermissionsTest` sẽ báo lỗi nếu có action mới chưa được ánh xạ.
+- Các cổng khác cũng kiểm quyền:
+  - File Server: đăng bài cần `POST_CREATE`, ảnh đại diện cần `PROFILE_UPDATE`, tải tài liệu lên cần `DOCUMENT_UPLOAD`, tải về/xem trước cần `DOCUMENT_DOWNLOAD`.
+  - Upload PDF cho AI cần `AI_CHAT`.
+- Quyền được cache 30 giây cho mỗi người dùng. Khi vai trò thay đổi, cache được xóa ngay. Server gửi sự kiện `PERMISSIONS_CHANGED` tới Client giao thức v3, và Client cập nhật giao diện ngay, không cần đăng nhập lại.
+- Client chỉ dùng quyền để ẩn hoặc hiện nút. Server luôn kiểm tra lại mọi thao tác.
+- Lần bị từ chối qua TCP được ghi vào `security_events` (`PERMISSION_DENIED`, kèm action và IP). Lần bị từ chối trên GUI Server được ghi vào `audit_logs` (kết quả `DENIED`).
+
+### Chống leo thang quyền
+
+- Không ai tự đổi vai trò của chính mình, và không ai tự khóa tài khoản của chính mình.
+- Người không phải SUPER_ADMIN chỉ gán hoặc thu hồi được vai trò có rank **thấp hơn** rank cao nhất của mình, và vai trò đó không được có quyền mà mình không có. Cũng không thao tác được với tài khoản có rank ngang hoặc cao hơn mình.
+- Gán hoặc thu hồi vai trò từ rank 70 (ADMIN) trở lên, hoặc thao tác với tài khoản đang giữ vai trò đó, cần thêm `ADMIN_ACCOUNT_MANAGE`.
+- Hệ thống luôn giữ ít nhất một SUPER_ADMIN đang hoạt động: không thu hồi được vai trò đó và không khóa được tài khoản đó.
+- Chỉ SUPER_ADMIN được sửa quyền của vai trò hệ thống. Rank của vai trò hệ thống không đổi được, và cũng không vô hiệu hóa được. SUPER_ADMIN không sửa được.
+
+## Đăng nhập quản trị trên GUI Server
+
+GUI Server phân biệt hai người:
+
+- **Người vận hành:** người mở ứng dụng trên VPS. Giữ quyền khởi động/dừng Server và xem Dashboard, Giám sát mạng, Nhật ký hệ thống, Cài đặt Server.
+- **Quản trị viên:** đăng nhập bằng tài khoản StudyConnect có quyền quản trị (nút **Đăng nhập quản trị** ở góc trên). Các trang khác yêu cầu quyền:
+
+| Trang | Quyền cần có (một trong) |
+|---|---|
+| Người dùng | `USER_VIEW` (khóa/mở khóa thêm `USER_LOCK`; đổi vai trò thêm `ROLE_MANAGE`) |
+| Bài viết & bình luận | `CONTENT_MODERATE`, `REPORT_VIEW` |
+| Gọi thoại & video | `CALL_MANAGE` |
+| Quản lý tệp | `DOCUMENT_MANAGE` |
+| Nexora AI | `AI_MONITOR` |
+| Vai trò & quyền | `ROLE_MANAGE`, `PERMISSION_MANAGE` |
+| Nhật ký kiểm toán | `AUDIT_LOG_VIEW`, `SECURITY_VIEW` |
+
+Một số thao tác trên các trang mở cho người vận hành vẫn cần đăng nhập quản trị, ví dụ ngắt kết nối Client trong Giám sát mạng cần `SESSION_MANAGE`.
+
+Các quy tắc của phiên quản trị:
+- Đăng nhập dùng chung bộ giới hạn với đăng nhập TCP: 5 lần sai cho mỗi cặp IP và tài khoản, 20 cho mỗi IP, 50 cho mỗi tài khoản, trong 15 phút; sau đó khóa 15 phút.
+- Phiên quản trị tự đăng xuất sau 30 phút không thao tác.
+- Trước mỗi thao tác, Server kiểm tra lại: tài khoản bị khóa hoặc mất quyền thì thao tác bị từ chối.
+- Mọi thao tác quản trị đều ghi vào `audit_logs`, nguồn `server-gui`, gồm cả thành công, thất bại và bị từ chối.
+- Mật khẩu không được ghi vào log.
+
+## Thiết lập SUPER_ADMIN đầu tiên
+
+V10 không cấp SUPER_ADMIN cho ai. Sau khi áp dụng V10, làm các bước sau **một lần**:
+
+1. Mở GUI Server trên VPS và bấm **Đăng nhập quản trị**.
+2. Chọn **Thiết lập SUPER_ADMIN đầu tiên…**, rồi nhập tài khoản và mật khẩu của tài khoản sẽ thành SUPER_ADMIN. Tài khoản phải đang hoạt động.
+3. Xác nhận ở hộp thoại thứ hai. Server gán vai trò, đăng nhập luôn bằng tài khoản đó, rồi ghi:
+   - `ROLE_BOOTSTRAP` vào `audit_logs`, kèm tên người vận hành hệ điều hành;
+   - `SUPER_ADMIN_BOOTSTRAP` vào `security_events`.
+
+Lựa chọn này chỉ hoạt động khi hệ thống **chưa có** SUPER_ADMIN đang hoạt động. Từ đó trở đi, việc gán vai trò làm ở trang **Vai trò & quyền** hoặc nút **Vai trò…** ở trang Người dùng.
+
+## Nhật ký kiểm toán
+
+- `audit_logs` chỉ cho phép thêm dòng: trigger trong database chặn UPDATE và DELETE.
+- Mỗi dòng ghi:
+  - người thao tác;
+  - hành động;
+  - đối tượng;
+  - kết quả `SUCCESS`, `FAILED` hoặc `DENIED`;
+  - nguồn (IP hoặc `server-gui`);
+  - thời điểm.
+- `security_events` ghi: đăng nhập sai (`LOGIN_FAILED`), bị khóa tạm vì sai nhiều lần (`LOGIN_RATE_LIMITED`), đăng ký dồn dập (`REGISTER_RATE_LIMITED`), thiếu quyền (`PERMISSION_DENIED`), đăng nhập quản trị bị từ chối, cấp vai trò quản trị, thiết lập SUPER_ADMIN.
+- Xem hai bảng này ở trang **Nhật ký kiểm toán**; có lọc theo kết quả, loại người thực hiện và mức độ.
+
+## Chế độ tương thích
+
+| Trường hợp | Cách chạy |
+|---|---|
+| Database chưa có V10 | Server phân quyền theo cột `users.role`: USER có nhóm Người dùng, ADMIN có thêm Kiểm duyệt và Quản trị. Không ghi `audit_logs`. Nhật ký hệ thống báo thiếu V10 khi khởi động. |
+| Client cũ (giao thức v2) | Vẫn đăng nhập và dùng được. Không nhận `PERMISSIONS_CHANGED`; quyền mới áp dụng khi đăng nhập lại. Server vẫn kiểm tra mọi thao tác. |
+| Client mới nối Server cũ | Client dùng vai trò cũ trong hồ sơ để ẩn hoặc hiện nút kiểm duyệt. |

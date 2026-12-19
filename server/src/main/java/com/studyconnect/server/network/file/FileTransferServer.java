@@ -68,6 +68,8 @@ public class FileTransferServer {
     private static DocumentTransferHandler.Context defaultDocuments(java.nio.file.Path directory, long maxBytes) {
         return new DocumentTransferHandler.Context(directory,
                 token -> new com.studyconnect.server.service.AuthService().requireActiveUser(token),
+                (userId, permission) -> com.studyconnect.server.security.PermissionService.getDefault()
+                        .require(userId, permission),
                 () -> new com.studyconnect.server.service.DocumentService(
                         new com.studyconnect.server.model.dao.DocumentDAO(),
                         new com.studyconnect.server.model.dao.StudyGroupDAO(

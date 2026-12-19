@@ -204,6 +204,7 @@ public class TCPServer {
         sessionCleaner.shutdownNow();
         callService.close();
         requestRouter.getGroupCallService().close();
+        requestRouter.shutdownAi();
         audioRelayServer.close();
         videoRelayServer.close();
         closeServerSocket();

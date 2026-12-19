@@ -3,6 +3,21 @@ package com.studyconnect.server.controller;
 import com.studyconnect.common.dto.CallDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.protocol.ActionType;
+import com.studyconnect.common.protocol.Permission;
+import com.studyconnect.server.model.dao.AuditLogDAO;
+import com.studyconnect.server.model.dao.RbacDAO;
+import com.studyconnect.server.model.dao.SecurityEventDAO;
+import com.studyconnect.server.security.AdminConsoleService;
+import com.studyconnect.server.security.AdminSession;
+import com.studyconnect.server.security.AuditService;
+import com.studyconnect.server.security.PermissionDeniedException;
+import com.studyconnect.server.security.PermissionService;
+import com.studyconnect.server.security.RoleManagementService;
+import com.studyconnect.server.security.UserAccess;
+import com.studyconnect.server.view.AdminLoginDialog;
+import com.studyconnect.server.view.AuditPanel;
+import com.studyconnect.server.view.RoleEditorDialog;
+import com.studyconnect.server.view.RolesPanel;
 import com.studyconnect.server.event.ServerEventListener;
 import com.studyconnect.server.model.dao.AiMonitorDAO;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
@@ -78,8 +93,6 @@ import java.util.function.Consumer;
 public class ServerController implements ServerEventListener {
     private static final int LIST_LIMIT = 1000;
     private static final int CALL_HISTORY_LIMIT = 300;
-    private static final int AI_HTTP_PORT = 8081;
-    private static final String DEFAULT_RAG_URL = "http://localhost:5678/webhook/studyconnect/ai/rag/query";
 
     private final ServerFrame view;
     private final UserDAO userDAO = new UserDAO();
@@ -97,6 +110,27 @@ public class ServerController implements ServerEventListener {
     private final AuthService authService = new AuthService();
     private final PostService postService = new PostService();
     private final CommentService commentService = new CommentService();
+    private final RbacDAO rbacDAO = new RbacDAO();
+    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    private final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
+    private final PermissionService permissionService = PermissionService.getDefault();
+    private final AuditService auditService = AuditService.getDefault();
+    private final RoleManagementService roleService =
+            new RoleManagementService(rbacDAO, userDAO, permissionService, auditService);
+    private final AdminConsoleService adminConsole =
+            new AdminConsoleService(authService, userDAO, permissionService, auditService, roleService);
+    /** Trang cần đăng nhập quản trị và một trong các quyền tương ứng; trang khác dành cho người vận hành. */
+    private static final Map<String, Set<Permission>> PAGE_PERMISSIONS = Map.of(
+            ServerFrame.USERS_PAGE, Set.of(Permission.USER_VIEW),
+            ServerFrame.CONTENT_PAGE, Set.of(Permission.CONTENT_MODERATE, Permission.REPORT_VIEW),
+            ServerFrame.COMMUNICATION_PAGE, Set.of(Permission.CALL_MANAGE),
+            ServerFrame.FILES_PAGE, Set.of(Permission.DOCUMENT_MANAGE),
+            ServerFrame.AI_PAGE, Set.of(Permission.AI_MONITOR),
+            ServerFrame.ROLES_PAGE, Set.of(Permission.ROLE_MANAGE, Permission.PERMISSION_MANAGE),
+            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW, Permission.SECURITY_VIEW));
+    private volatile AdminSession adminSession;
+    private boolean loginInProgress;
+    private final Timer adminIdleTimer;
     private final Set<String> loading = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean logsChanged = new AtomicBoolean(true);
     private final Map<Long, String> usernames = new ConcurrentHashMap<>();
@@ -131,6 +165,12 @@ public class ServerController implements ServerEventListener {
         liveTimer = new Timer(1_000, event -> refreshLive());
         liveTimer.setCoalesce(true);
         liveTimer.start();
+        adminIdleTimer = new Timer(30_000, event -> {
+            AdminSession session = adminSession;
+            if (session != null && session.expired()) endAdminSession(true);
+        });
+        adminIdleTimer.start();
+        initializeAdminAccess();
         view.getSettingsPanel().setConfig(ServerConfig.current());
         refreshDashboard();
         refreshUsers();
@@ -144,13 +184,15 @@ public class ServerController implements ServerEventListener {
         view.addUserRefreshListener(event -> refreshUsers());
         view.addUserDetailListener(event -> showUserDetail());
         view.addUserStatusListener(event -> toggleSelectedUserStatus());
-        view.addUserRoleListener(event -> toggleSelectedUserRole());
+        view.addUserRoleListener(event -> manageSelectedUserRoles());
         view.getNetworkPanel().setDisconnectListener(id -> {
             TCPServer current = server;
             if (current == null) return;
-            runAdmin("Không thể ngắt kết nối", () -> {
+            runPrivileged("Không thể ngắt kết nối", Permission.SESSION_MANAGE, (access, actor) -> {
                 boolean closed = current.disconnectClient(id);
                 adminLog(closed ? "Đã ngắt kết nối " + id : "Kết nối đã đóng trước đó: " + id);
+                auditService.success(actor, "CONNECTION_DISCONNECT", "CONNECTION", id,
+                        closed ? "Ngắt kết nối từ GUI Server" : "Kết nối đã đóng trước đó");
             }, this::refreshNetwork);
         });
         view.addPageChangeListener(page -> {
@@ -162,6 +204,7 @@ public class ServerController implements ServerEventListener {
             public void windowClosing(WindowEvent event) {
                 refreshTimer.stop();
                 liveTimer.stop();
+                adminIdleTimer.stop();
                 ServerLog.getInstance().removeListener(logListener);
                 stopServer(() -> {
                     ServerLog.getInstance().close();
@@ -173,6 +216,38 @@ public class ServerController implements ServerEventListener {
     }
 
     private void refreshPage(String page) {
+        Set<Permission> needed = PAGE_PERMISSIONS.get(page);
+        if (needed == null) {
+            loadPage(page);
+            return;
+        }
+        // Kiểm tra lại quyền ở database trước khi tải dữ liệu của trang quản trị.
+        AdminSession session = adminSession;
+        new SwingWorker<UserAccess, Void>() {
+            @Override
+            protected UserAccess doInBackground() throws Exception {
+                UserAccess access = adminConsole.require(session, null);
+                if (!hasAny(access, needed)) throw PermissionService.denied(needed.iterator().next());
+                return access;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    updateAdminIdentity();
+                    if (page.equals(currentPage)) loadPage(page);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    handleAdminFailure(exception.getCause());
+                    if (page.equals(currentPage)) view.openPage(ServerFrame.DASHBOARD_PAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void loadPage(String page) {
         switch (page) {
             case ServerFrame.DASHBOARD_PAGE -> refreshDashboard();
             case ServerFrame.NETWORK_PAGE -> refreshNetwork();
@@ -190,6 +265,8 @@ public class ServerController implements ServerEventListener {
             case ServerFrame.AI_PAGE -> refreshAi();
             case ServerFrame.LOGS_PAGE -> refreshLogs();
             case ServerFrame.SETTINGS_PAGE -> view.getSettingsPanel().setConfig(ServerConfig.current());
+            case ServerFrame.ROLES_PAGE -> refreshRoles();
+            case ServerFrame.AUDIT_PAGE -> refreshAudit();
             default -> {
             }
         }
@@ -198,11 +275,12 @@ public class ServerController implements ServerEventListener {
 
     private void refreshPeriodic() {
         if (ServerFrame.DASHBOARD_PAGE.equals(currentPage)) refreshDashboard();
-        if (ServerFrame.AI_PAGE.equals(currentPage)) refreshAiOverview();
+        if (ServerFrame.AI_PAGE.equals(currentPage) && canView(currentPage)) refreshAiOverview();
     }
 
 
     private void refreshLive() {
+        if (!canView(currentPage)) return;
         switch (currentPage) {
             case ServerFrame.NETWORK_PAGE -> refreshNetwork();
             case ServerFrame.COMMUNICATION_PAGE -> refreshActiveCalls();
@@ -286,6 +364,30 @@ public class ServerController implements ServerEventListener {
         logs.addAction("Xuất ra file", false, false, ignored -> exportLogs());
         logs.addAction("Xóa bộ nhớ", false, false, ignored -> clearLogMemory());
 
+        RolesPanel rolesPanel = view.getRolesPanel();
+        rolesPanel.roles().addAction("Làm mới", false, false, ignored -> refreshRoles());
+        rolesPanel.roles().addAction("Chi tiết", false, true,
+                role -> ServerTheme.showDetail(view, "Vai trò " + role.code(), RolesPanel.roleDetail(role)));
+        rolesPanel.roles().setDoubleClickAction(
+                role -> ServerTheme.showDetail(view, "Vai trò " + role.code(), RolesPanel.roleDetail(role)));
+        rolesPanel.roles().addAction("Tạo vai trò", true, false, ignored -> editRole(null));
+        rolesPanel.roles().addAction("Sửa vai trò", false, true, this::editRole);
+        rolesPanel.admins().addAction("Làm mới", false, false, ignored -> refreshRoles());
+        rolesPanel.admins().addAction("Gán / thu hồi vai trò", true, true,
+                user -> manageUserRoles(user.userId(), user.username()));
+
+        AuditPanel auditPanel = view.getAuditPanel();
+        auditPanel.auditLogs().addAction("Làm mới", false, false, ignored -> refreshAudit());
+        auditPanel.auditLogs().addAction("Chi tiết", false, true,
+                row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
+        auditPanel.auditLogs().setDoubleClickAction(
+                row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
+        auditPanel.securityEvents().addAction("Làm mới", false, false, ignored -> refreshAudit());
+        auditPanel.securityEvents().addAction("Chi tiết", false, true,
+                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
+        auditPanel.securityEvents().setDoubleClickAction(
+                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
+
         SettingsPanel settings = view.getSettingsPanel();
         settings.addSaveListener(event -> saveSettings());
         settings.addReloadListener(event -> reloadSettings());
@@ -359,6 +461,19 @@ public class ServerController implements ServerEventListener {
                             "Không thể cập nhật lịch sử cuộc gọi nhóm (đã áp dụng migration V7 chưa?): "
                                     + DatabaseConnection.rootMessage(exception));
                 }
+                try {
+                    com.studyconnect.server.model.database.SchemaStatus.Result schema =
+                            com.studyconnect.server.model.database.SchemaStatus.read();
+                    if (schema.upToDate()) {
+                        serverLog(schema.describe());
+                    } else {
+                        ServerLog.getInstance().error(ServerLog.Category.ERROR, schema.describe());
+                    }
+                    permissionService.recheckRbac();
+                } catch (SQLException exception) {
+                    ServerLog.getInstance().error(ServerLog.Category.ERROR,
+                            "Không đọc được phiên bản schema: " + DatabaseConnection.rootMessage(exception));
+                }
                 TCPServer tcpServer = new TCPServer(config, ServerController.this);
                 FileTransferServer fileServer = new FileTransferServer(config);
 
@@ -369,11 +484,11 @@ public class ServerController implements ServerEventListener {
                 fileTransferServer = fileServer;
                 startedAt = System.currentTimeMillis();
                 try {
-                    InternalAiHttpServer aiServer = new InternalAiHttpServer();
+                    InternalAiHttpServer aiServer = new InternalAiHttpServer(config);
                     aiServer.start();
                     aiHttpServer = aiServer;
                     aiHttpError = null;
-                    serverLog("AI HTTP Server đang chạy tại cổng " + AI_HTTP_PORT);
+                    serverLog("AI HTTP Server đang chạy tại " + aiServer.describeAddress());
                 } catch (IOException | IllegalArgumentException exception) {
                     aiHttpServer = null;
                     aiHttpError = exception.getMessage();
@@ -545,7 +660,7 @@ public class ServerController implements ServerEventListener {
         services.add(udpStatus("UDP thoại", current == null ? null : current.getUdpSnapshot()));
         services.add(udpStatus("UDP video", current == null ? null : current.getVideoSnapshot()));
         services.add(new ServiceStatusDTO("AI HTTP", aiHttpServer != null,
-                aiHttpServer != null ? "Cổng " + AI_HTTP_PORT : valueOr(aiHttpError, "Đã dừng")));
+                aiHttpServer != null ? aiHttpAddress() : valueOr(aiHttpError, "Đã dừng")));
         services.add(new ServiceStatusDTO("MySQL", databaseError == null,
                 databaseError == null ? DatabaseConnection.describe() : databaseError));
         return services;
@@ -649,7 +764,14 @@ public class ServerController implements ServerEventListener {
                 + "?\nNgười dùng sẽ bị đăng xuất khỏi mọi thiết bị đang kết nối.")) {
             return;
         }
-        runAdmin("Không thể cập nhật trạng thái", () -> {
+        runPrivileged("Không thể cập nhật trạng thái", Permission.USER_LOCK, (access, actor) -> {
+            try {
+                roleService.checkAccountStatusChange(access, user.id(), locking);
+            } catch (SecurityException | IllegalStateException exception) {
+                auditService.record(actor, locking ? "USER_LOCK" : "USER_UNLOCK", "USER", user.id(),
+                        AuditService.RESULT_DENIED, exception.getMessage());
+                throw exception;
+            }
             if (!authService.updateAccountStatus(user.id(), nextStatus)) {
                 throw new IllegalStateException("Không tìm thấy người dùng cần cập nhật.");
             }
@@ -658,23 +780,17 @@ public class ServerController implements ServerEventListener {
                 current.revokeUser(user.id(), "Tài khoản của bạn đã bị quản trị viên khóa.");
             }
             adminLog("User #" + user.id() + " (" + user.username() + "): " + nextStatus);
+            auditService.success(actor, locking ? "USER_LOCK" : "USER_UNLOCK", "USER", user.id(), user.username());
         }, this::refreshUsers);
     }
 
-    private void toggleSelectedUserRole() {
+    private void manageSelectedUserRoles() {
         AdminUserDTO user = view.getSelectedUser();
         if (user == null) {
             view.showError("Vui lòng chọn một người dùng.");
             return;
         }
-        String nextRole = "ADMIN".equalsIgnoreCase(user.role()) ? "USER" : "ADMIN";
-        if (!view.confirm("Đổi vai trò của " + user.username() + " thành " + nextRole + "?")) return;
-        runAdmin("Không thể đổi vai trò", () -> {
-            if (!userDAO.updateRole(user.id(), nextRole)) {
-                throw new IllegalStateException("Không tìm thấy người dùng cần cập nhật.");
-            }
-            adminLog("User #" + user.id() + " (" + user.username() + ") đổi vai trò thành " + nextRole);
-        }, this::refreshUsers);
+        manageUserRoles(user.id(), user.username());
     }
 
 
@@ -742,7 +858,8 @@ public class ServerController implements ServerEventListener {
             return;
         }
         TCPServer current = server;
-        runAdmin("Không thể cập nhật tài liệu", () -> {
+        runAudited("Không thể cập nhật tài liệu", Permission.CONTENT_MODERATE, "DOCUMENT_MODERATE", "DOCUMENT",
+                documentId, currentStatus + " -> " + status, () -> {
             if (current != null && current.isRunning()) {
                 current.getRequestRouter().moderateDocument(documentId, status, null);
                 adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
@@ -763,7 +880,8 @@ public class ServerController implements ServerEventListener {
                 + " báo cáo #" + report.id() + ". Ghi chú (không bắt buộc):", "Báo cáo tài liệu",
                 JOptionPane.QUESTION_MESSAGE);
         if (note == null) return;
-        runAdmin("Không thể cập nhật báo cáo", () -> {
+        runAudited("Không thể cập nhật báo cáo", Permission.REPORT_HANDLE, dismissed ? "REPORT_DISMISS" : "REPORT_RESOLVE",
+                "DOCUMENT_REPORT", report.id(), "Tài liệu #" + report.documentId(), () -> {
             offlineDocumentService().closeReport(report.id(), dismissed, note);
             adminLog("Báo cáo tài liệu #" + report.id() + " (tài liệu #" + report.documentId() + "): "
                     + (dismissed ? "DISMISSED" : "RESOLVED"));
@@ -805,7 +923,8 @@ public class ServerController implements ServerEventListener {
             return;
         }
         TCPServer current = server;
-        runAdmin("Không thể cập nhật bài viết", () -> {
+        runAudited("Không thể cập nhật bài viết", Permission.CONTENT_MODERATE, "POST_MODERATE", "POST", post.id(),
+                post.status() + " -> " + status, () -> {
             if (current != null && current.isRunning()) {
                 current.getRequestRouter().moderatePost(post.id(), status);
             } else {
@@ -826,7 +945,8 @@ public class ServerController implements ServerEventListener {
             return;
         }
         TCPServer current = server;
-        runAdmin("Không thể cập nhật bình luận", () -> {
+        runAudited("Không thể cập nhật bình luận", Permission.CONTENT_MODERATE, "COMMENT_MODERATE", "COMMENT",
+                comment.id(), comment.status() + " -> " + status, () -> {
             if (current != null && current.isRunning()) {
                 current.getRequestRouter().moderateComment(comment.id(), status);
             } else {
@@ -898,7 +1018,8 @@ public class ServerController implements ServerEventListener {
                 + "\" cho mọi người tham gia?")) {
             return;
         }
-        runAdmin("Không thể kết thúc cuộc gọi nhóm", () -> {
+        runAudited("Không thể kết thúc cuộc gọi nhóm", Permission.CALL_MANAGE, "GROUP_CALL_END", "GROUP_CALL",
+                call.getCallId(), "Nhóm #" + call.getGroupId(), () -> {
             current.getRequestRouter().endGroupCallByAdmin(call.getCallId());
             adminLog("Kết thúc cuộc gọi nhóm " + call.getCallId() + " (nhóm #" + call.getGroupId() + ")");
         }, this::refreshCommunication);
@@ -920,8 +1041,9 @@ public class ServerController implements ServerEventListener {
                 + valueOr(call.getCalleeName(), "User #" + call.getCalleeId()) + "?")) {
             return;
         }
-        runAdmin("Không thể kết thúc cuộc gọi", () -> current.getRequestRouter().endCallByAdmin(call.getCallId()),
-                this::refreshCommunication);
+        runAudited("Không thể kết thúc cuộc gọi", Permission.CALL_MANAGE, "CALL_END", "CALL", call.getCallId(),
+                "User #" + call.getCallerId() + " - User #" + call.getCalleeId(),
+                () -> current.getRequestRouter().endCallByAdmin(call.getCallId()), this::refreshCommunication);
     }
 
 
@@ -1008,7 +1130,7 @@ public class ServerController implements ServerEventListener {
             @Override
             protected Map<String, String> doInBackground() {
                 Map<String, String> values = new LinkedHashMap<>();
-                values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại cổng " + AI_HTTP_PORT
+                values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại " + aiHttpAddress()
                         : "Không chạy (" + valueOr(aiHttpError, "chưa khởi động") + ")");
                 values.put("Địa chỉ Nexora RAG (n8n)", ragAddress());
                 values.put("Khóa nội bộ STUDYCONNECT_AI_INTERNAL_SECRET",
@@ -1062,7 +1184,7 @@ public class ServerController implements ServerEventListener {
 
     private List<ServiceStatusDTO> aiServices() {
         List<ServiceStatusDTO> services = new ArrayList<>();
-        services.add(new ServiceStatusDTO("AI HTTP nội bộ (cổng " + AI_HTTP_PORT + ")", aiHttpServer != null,
+        services.add(new ServiceStatusDTO("AI HTTP nội bộ (" + aiHttpAddress() + ")", aiHttpServer != null,
                 aiHttpServer != null ? "Nhận yêu cầu xác thực phiên từ n8n" : valueOr(aiHttpError, "Không chạy")));
         TCPServer current = server;
         services.add(new ServiceStatusDTO("TCP Server (AI_RAG_QUERY)", current != null && current.isRunning(),
@@ -1072,7 +1194,7 @@ public class ServerController implements ServerEventListener {
                 fileServer != null && fileServer.isRunning() ? "Cổng " + fileServer.getPort() : "Đã dừng"));
         String address = ragAddress();
         try {
-            URI uri = URI.create(System.getenv().getOrDefault("NEXORA_RAG_URL", DEFAULT_RAG_URL));
+            URI uri = URI.create(ServerConfig.current().getAiRagUrl());
             int port = uri.getPort() > 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress(uri.getHost(), port), 1500);
@@ -1090,10 +1212,17 @@ public class ServerController implements ServerEventListener {
 
 
     private static String ragAddress() {
-        String url = System.getenv().getOrDefault("NEXORA_RAG_URL", DEFAULT_RAG_URL);
+        ServerConfig config = ServerConfig.current();
+        String url = config.getAiRagUrl();
         int query = url.indexOf('?');
-        return (query < 0 ? url : url.substring(0, query))
-                + (System.getenv("NEXORA_RAG_URL") == null ? " (mặc định)" : "");
+        return (query < 0 ? url : url.substring(0, query)) + (config.isAiRagUrlDefault() ? " (mặc định)" : "");
+    }
+
+    private String aiHttpAddress() {
+        InternalAiHttpServer ai = aiHttpServer;
+        if (ai != null) return ai.describeAddress();
+        ServerConfig config = ServerConfig.current();
+        return config.getAiHttpBindHost() + ":" + config.getAiHttpPort();
     }
 
     private static boolean isConfigured(String name) {
@@ -1244,6 +1373,454 @@ public class ServerController implements ServerEventListener {
         void run() throws Exception;
     }
 
+
+    // ===================== Đăng nhập quản trị và phân quyền trên GUI Server =====================
+
+    @FunctionalInterface
+    private interface PrivilegedAction {
+        void run(UserAccess access, AuditService.Actor actor) throws Exception;
+    }
+
+    private void initializeAdminAccess() {
+        view.setPageGuard(this::guardPage);
+        PAGE_PERMISSIONS.forEach((page, permissions) -> view.setMenuHint(page,
+                "Cần đăng nhập quản trị với quyền " + names(permissions)));
+        view.addAdminButtonListener(event -> {
+            if (adminSession == null) {
+                promptAdminLogin(null, null);
+            } else if (view.confirm("Đăng xuất quản trị khỏi GUI Server?")) {
+                endAdminSession(false);
+            }
+        });
+        updateAdminIdentity();
+    }
+
+    /** Chạy trên EDT khi bấm menu: chỉ dùng quyền đã biết, việc kiểm tra thật nằm ở refreshPage và từng thao tác. */
+    private boolean guardPage(String page) {
+        Set<Permission> needed = PAGE_PERMISSIONS.get(page);
+        if (needed == null) return true;
+        AdminSession session = adminSession;
+        if (session != null && session.expired()) {
+            endAdminSession(true);
+            return false;
+        }
+        if (session == null) {
+            promptAdminLogin(page, null);
+            return false;
+        }
+        if (!hasAny(session.lastKnownAccess(), needed)) {
+            view.showError("Tài khoản " + session.username() + " không có quyền mở trang này (cần "
+                    + names(needed) + ").");
+            return false;
+        }
+        return true;
+    }
+
+    private boolean canView(String page) {
+        Set<Permission> needed = PAGE_PERMISSIONS.get(page);
+        if (needed == null) return true;
+        AdminSession session = adminSession;
+        return session != null && !session.expired() && hasAny(session.lastKnownAccess(), needed);
+    }
+
+    private static boolean hasAny(UserAccess access, Set<Permission> permissions) {
+        if (access == null) return false;
+        for (Permission permission : permissions) {
+            if (access.has(permission)) return true;
+        }
+        return false;
+    }
+
+    private static String names(Set<Permission> permissions) {
+        List<String> names = new ArrayList<>();
+        for (Permission permission : Permission.values()) {
+            if (permissions.contains(permission)) names.add(permission.name());
+        }
+        return String.join(" hoặc ", names);
+    }
+
+    private void promptAdminLogin(String targetPage, String error) {
+        if (loginInProgress) return;
+        loginInProgress = true;
+        new SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() {
+                try {
+                    return !adminConsole.hasActiveSuperAdmin();
+                } catch (SQLException | RuntimeException exception) {
+                    return false;
+                }
+            }
+
+            @Override
+            protected void done() {
+                boolean offerBootstrap = false;
+                try {
+                    offerBootstrap = get();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ignored) {
+                    // Không đọc được trạng thái SUPER_ADMIN: chỉ hiện đăng nhập thường.
+                }
+                showLoginDialog(targetPage, error, offerBootstrap);
+            }
+        }.execute();
+    }
+
+    private void showLoginDialog(String targetPage, String error, boolean offerBootstrap) {
+        AdminLoginDialog.Credentials credentials = AdminLoginDialog.show(view, "Đăng nhập quản trị",
+                "Trang này cần tài khoản StudyConnect có quyền quản trị.\n"
+                        + "Mọi thao tác quản trị được ghi vào nhật ký kiểm toán.", error, offerBootstrap);
+        if (credentials == null) {
+            loginInProgress = false;
+            return;
+        }
+        if (credentials.bootstrap()) {
+            startBootstrap(targetPage, credentials);
+            return;
+        }
+        new SwingWorker<AdminConsoleService.LoginResult, Void>() {
+            @Override
+            protected AdminConsoleService.LoginResult doInBackground() throws Exception {
+                return adminConsole.login(credentials.account(), credentials.password());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    AdminConsoleService.LoginResult result = get();
+                    if (result.ok()) {
+                        beginAdminSession(result.session(), targetPage);
+                    } else {
+                        showLoginDialog(targetPage, result.message(), offerBootstrap);
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    loginInProgress = false;
+                } catch (ExecutionException exception) {
+                    showLoginDialog(targetPage, "Không thể đăng nhập: " + rootMessage(exception), offerBootstrap);
+                }
+            }
+        }.execute();
+    }
+
+    /** Gán SUPER_ADMIN đầu tiên: xác minh mật khẩu của chính tài khoản đó, rồi người vận hành xác nhận. */
+    private void startBootstrap(String targetPage, AdminLoginDialog.Credentials credentials) {
+        if (credentials.account().isEmpty() || credentials.password().length == 0) {
+            java.util.Arrays.fill(credentials.password(), '\0');
+            showLoginDialog(targetPage, "Nhập tài khoản và mật khẩu của tài khoản sẽ trở thành SUPER_ADMIN, "
+                    + "rồi bấm lại \"Thiết lập SUPER_ADMIN đầu tiên\".", true);
+            return;
+        }
+        new SwingWorker<AdminConsoleService.BootstrapCandidate, Void>() {
+            @Override
+            protected AdminConsoleService.BootstrapCandidate doInBackground() throws Exception {
+                return adminConsole.verifyBootstrapAccount(credentials.account(), credentials.password());
+            }
+
+            @Override
+            protected void done() {
+                AdminConsoleService.BootstrapCandidate candidate;
+                try {
+                    candidate = get();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    loginInProgress = false;
+                    return;
+                } catch (ExecutionException exception) {
+                    boolean stillOffer = !(exception.getCause() instanceof IllegalStateException);
+                    showLoginDialog(targetPage, rootMessage(exception), stillOffer);
+                    return;
+                }
+                if (!view.confirm("Gán vai trò SUPER_ADMIN (toàn quyền hệ thống) cho tài khoản \""
+                        + candidate.username() + "\" (#" + candidate.userId() + ")?\n\n"
+                        + "Chỉ làm được khi hệ thống chưa có SUPER_ADMIN đang hoạt động.\n"
+                        + "Thao tác được ghi vào nhật ký kiểm toán với người vận hành: " + operatorName())) {
+                    loginInProgress = false;
+                    return;
+                }
+                new SwingWorker<AdminConsoleService.LoginResult, Void>() {
+                    @Override
+                    protected AdminConsoleService.LoginResult doInBackground() throws Exception {
+                        return adminConsole.completeBootstrap(candidate, operatorName());
+                    }
+
+                    @Override
+                    protected void done() {
+                        try {
+                            AdminConsoleService.LoginResult result = get();
+                            adminLog("Đã gán SUPER_ADMIN đầu tiên cho " + candidate.username());
+                            beginAdminSession(result.session(), targetPage);
+                        } catch (InterruptedException exception) {
+                            Thread.currentThread().interrupt();
+                            loginInProgress = false;
+                        } catch (ExecutionException exception) {
+                            loginInProgress = false;
+                            view.showError("Không thể thiết lập SUPER_ADMIN: " + rootMessage(exception));
+                        }
+                    }
+                }.execute();
+            }
+        }.execute();
+    }
+
+    private static String operatorName() {
+        return "os:" + System.getProperty("user.name", "unknown");
+    }
+
+    private void beginAdminSession(AdminSession session, String targetPage) {
+        adminSession = session;
+        loginInProgress = false;
+        updateAdminIdentity();
+        adminLog("Đăng nhập quản trị: " + session.username());
+        if (targetPage != null) view.openPage(targetPage);
+    }
+
+    private void endAdminSession(boolean expired) {
+        AdminSession session = adminSession;
+        if (session == null) return;
+        adminSession = null;
+        updateAdminIdentity();
+        adminLog((expired ? "Hết hạn phiên quản trị: " : "Đăng xuất quản trị: ") + session.username());
+        runAdmin("Không thể ghi nhật ký đăng xuất", () -> adminConsole.logout(session, expired), null);
+        if (PAGE_PERMISSIONS.containsKey(currentPage)) view.openPage(ServerFrame.DASHBOARD_PAGE);
+        if (expired) view.showInfo("Phiên quản trị đã hết hạn sau 30 phút không thao tác. Vui lòng đăng nhập lại.");
+    }
+
+    private void updateAdminIdentity() {
+        AdminSession session = adminSession;
+        if (session == null) {
+            view.setAdminIdentity("Người vận hành  •  chưa đăng nhập quản trị", false);
+            return;
+        }
+        UserAccess access = session.lastKnownAccess();
+        String roles = access == null || access.roles().isEmpty() ? "--" : String.join(", ", access.roles());
+        view.setAdminIdentity(session.username() + "  •  " + roles, true);
+    }
+
+    /** Lỗi phiên (hết hạn, bị khóa, mất quyền quản trị) thì đăng xuất; thiếu một quyền cụ thể chỉ báo lỗi. */
+    private void handleAdminFailure(Throwable cause) {
+        if (cause instanceof PermissionDeniedException) {
+            updateAdminIdentity();
+            view.showError(cause.getMessage());
+        } else if (cause instanceof SecurityException) {
+            boolean expired = adminSession != null && adminSession.expired();
+            if (!expired) view.showError(cause.getMessage());
+            endAdminSession(expired);
+        } else {
+            view.showError("Không thể kiểm tra quyền quản trị: " + rootMessage(cause));
+        }
+    }
+
+    /** Kiểm tra lại phiên và quyền ở database (luồng nền) rồi mới chạy thao tác. */
+    private void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
+        AdminSession session = adminSession;
+        if (session == null || session.expired()) {
+            if (session != null) endAdminSession(true);
+            else promptAdminLogin(null, null);
+            return;
+        }
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                UserAccess access = adminConsole.require(session, permission);
+                action.run(access, session.actor());
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    Throwable cause = exception.getCause();
+                    if (cause instanceof SecurityException && !(cause instanceof PermissionDeniedException)
+                            && adminSession == session && isSessionProblem(cause)) {
+                        handleAdminFailure(cause);
+                    } else {
+                        view.showError(errorTitle + ": " + rootMessage(exception));
+                    }
+                }
+                updateAdminIdentity();
+                if (afterwards != null) afterwards.run();
+            }
+        }.execute();
+    }
+
+    private static boolean isSessionProblem(Throwable cause) {
+        String message = cause.getMessage();
+        return message != null && (message.startsWith("Phiên quản trị") || message.startsWith("Tài khoản quản trị")
+                || message.startsWith("Tài khoản không còn quyền quản trị") || message.startsWith("Cần đăng nhập"));
+    }
+
+    /** Thao tác quản trị có ghi kiểm toán: SUCCESS khi xong, FAILED khi lỗi (DENIED do require ghi). */
+    private void runAudited(String errorTitle, Permission permission, String auditAction, String targetType,
+                            Object targetId, String detail, AdminAction action, Runnable afterwards) {
+        runPrivileged(errorTitle, permission, (access, actor) -> {
+            try {
+                action.run();
+            } catch (Exception exception) {
+                auditService.record(actor, auditAction, targetType, targetId, AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, auditAction, targetType, targetId, detail);
+        }, afterwards);
+    }
+
+    private void refreshRoles() {
+        load("roles", view.getRolesPanel().roles(), roleService::listRoles);
+        load("role-admins", view.getRolesPanel().admins(), roleService::listElevatedUsers);
+    }
+
+    private void refreshAudit() {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        AuditPanel panel = view.getAuditPanel();
+        if (access != null && access.has(Permission.AUDIT_LOG_VIEW)) {
+            load("audit-logs", panel.auditLogs(), () -> {
+                adminConsole.require(session, Permission.AUDIT_LOG_VIEW);
+                return auditLogDAO.findRecent(LIST_LIMIT);
+            });
+        } else {
+            panel.auditLogs().setItems(List.of());
+            panel.auditLogs().showError("Cần quyền AUDIT_LOG_VIEW (mặc định chỉ SUPER_ADMIN) để xem nhật ký kiểm toán.");
+        }
+        if (access != null && access.has(Permission.SECURITY_VIEW)) {
+            load("security-events", panel.securityEvents(), () -> {
+                adminConsole.require(session, Permission.SECURITY_VIEW);
+                return securityEventDAO.findRecent(LIST_LIMIT);
+            });
+        } else {
+            panel.securityEvents().setItems(List.of());
+            panel.securityEvents().showError("Cần quyền SECURITY_VIEW để xem sự kiện bảo mật.");
+        }
+    }
+
+    private void manageUserRoles(long userId, String username) {
+        AdminSession session = adminSession;
+        if (session == null) {
+            promptAdminLogin(null, null);
+            return;
+        }
+        new SwingWorker<Object[], Void>() {
+            @Override
+            protected Object[] doInBackground() throws Exception {
+                adminConsole.require(session, Permission.ROLE_MANAGE);
+                return new Object[]{rbacDAO.findRoleCodes(userId), roleService.listRoles()};
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void done() {
+                List<String> held;
+                List<RbacDAO.RoleRow> roles;
+                try {
+                    Object[] result = get();
+                    held = (List<String>) result[0];
+                    roles = (List<RbacDAO.RoleRow>) result[1];
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException exception) {
+                    if (exception.getCause() instanceof SecurityException security
+                            && !(security instanceof PermissionDeniedException) && isSessionProblem(security)) {
+                        handleAdminFailure(security);
+                    } else {
+                        view.showError("Không thể tải vai trò: " + rootMessage(exception));
+                    }
+                    return;
+                }
+                showRoleChoice(userId, username, held, roles);
+            }
+        }.execute();
+    }
+
+    private void showRoleChoice(long userId, String username, List<String> held, List<RbacDAO.RoleRow> roles) {
+        List<String> assignable = new ArrayList<>();
+        for (RbacDAO.RoleRow role : roles) {
+            if (role.active() && !held.contains(role.code())) assignable.add(role.code() + " — " + role.name());
+        }
+        String current = held.isEmpty() ? "(chưa có, đang dùng vai trò cũ của tài khoản)" : String.join(", ", held);
+        Object[] options = {"Gán vai trò…", "Thu hồi vai trò…", "Đóng"};
+        int choice = JOptionPane.showOptionDialog(view, "Tài khoản: " + username + " (#" + userId + ")"
+                        + "\nVai trò hiện tại: " + current
+                        + "\n\nGán hoặc thu hồi vai trò. Mọi thay đổi được ghi vào nhật ký kiểm toán"
+                        + "\nvà Client của người này nhận quyền mới ngay lập tức.",
+                "Vai trò của " + username, JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options,
+                options[2]);
+        if (choice == 0) {
+            if (assignable.isEmpty()) {
+                view.showInfo("Tài khoản đã có mọi vai trò đang hoạt động.");
+                return;
+            }
+            Object picked = JOptionPane.showInputDialog(view, "Chọn vai trò để gán cho " + username + ":",
+                    "Gán vai trò", JOptionPane.QUESTION_MESSAGE, null, assignable.toArray(), assignable.get(0));
+            if (picked == null) return;
+            String code = picked.toString().split(" — ", 2)[0];
+            if (!view.confirm("Gán vai trò " + code + " cho " + username + "?")) return;
+            runPrivileged("Không thể gán vai trò", Permission.ROLE_MANAGE, (access, actor) -> {
+                if (!roleService.assignRole(access, actor, userId, code)) {
+                    throw new IllegalStateException("Tài khoản đã có vai trò này.");
+                }
+                adminLog("Gán vai trò " + code + " cho user #" + userId + " (" + username + ")");
+            }, this::refreshAfterRoleChange);
+        } else if (choice == 1) {
+            if (held.isEmpty()) {
+                view.showInfo("Tài khoản chưa có vai trò nào trong bảng phân quyền.");
+                return;
+            }
+            Object picked = JOptionPane.showInputDialog(view, "Chọn vai trò cần thu hồi của " + username + ":",
+                    "Thu hồi vai trò", JOptionPane.QUESTION_MESSAGE, null, held.toArray(), held.get(0));
+            if (picked == null) return;
+            String code = picked.toString();
+            if (!view.confirm("Thu hồi vai trò " + code + " của " + username + "?")) return;
+            runPrivileged("Không thể thu hồi vai trò", Permission.ROLE_MANAGE, (access, actor) -> {
+                if (!roleService.revokeRole(access, actor, userId, code)) {
+                    throw new IllegalStateException("Tài khoản không có vai trò này.");
+                }
+                adminLog("Thu hồi vai trò " + code + " của user #" + userId + " (" + username + ")");
+            }, this::refreshAfterRoleChange);
+        }
+    }
+
+    private void refreshAfterRoleChange() {
+        if (ServerFrame.USERS_PAGE.equals(currentPage)) refreshUsers();
+        if (ServerFrame.ROLES_PAGE.equals(currentPage)) refreshRoles();
+    }
+
+    private void editRole(RbacDAO.RoleRow existing) {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        if (access == null || !access.has(Permission.PERMISSION_MANAGE)) {
+            view.showError("Cần quyền PERMISSION_MANAGE (mặc định chỉ SUPER_ADMIN) để tạo hoặc sửa vai trò.");
+            return;
+        }
+        Set<Permission> grantable = access.isSuperAdmin()
+                ? java.util.EnumSet.allOf(Permission.class) : access.permissions();
+        int maxRank = access.isSuperAdmin() ? 99 : access.maxRank() - 1;
+        if (maxRank < 1) {
+            view.showError("Cấp vai trò của bạn không đủ để tạo vai trò mới.");
+            return;
+        }
+        RoleEditorDialog.Result result = RoleEditorDialog.show(view, existing, grantable, maxRank);
+        if (result == null) return;
+        if (existing == null) {
+            runPrivileged("Không thể tạo vai trò", Permission.PERMISSION_MANAGE, (current, actor) -> {
+                roleService.createRole(current, actor, result.code(), result.name(), result.description(),
+                        result.rankLevel(), result.permissions());
+                adminLog("Tạo vai trò " + result.code());
+            }, this::refreshRoles);
+        } else {
+            runPrivileged("Không thể sửa vai trò", Permission.PERMISSION_MANAGE, (current, actor) -> {
+                roleService.updateRole(current, actor, existing.code(), result.name(), result.description(),
+                        result.rankLevel(), result.active(), result.permissions());
+                adminLog("Sửa vai trò " + existing.code());
+            }, this::refreshRoles);
+        }
+    }
 
     private void runAdmin(String errorTitle, AdminAction action, Runnable afterwards) {
         new SwingWorker<Void, Void>() {

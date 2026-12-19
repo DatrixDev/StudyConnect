@@ -10,6 +10,8 @@ import com.studyconnect.common.util.JsonUtils;
 import com.studyconnect.server.model.dao.UserDAO;
 import com.studyconnect.server.model.entity.User;
 import com.studyconnect.server.network.session.SessionManager;
+import com.studyconnect.server.security.AuditService;
+import com.studyconnect.server.security.LoginRateLimiter;
 import com.studyconnect.server.util.PasswordUtils;
 
 import java.sql.SQLException;
@@ -22,26 +24,56 @@ public class AuthService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
 
+    /** Bộ đếm dùng chung cho mọi AuthService mặc định (TCP, GUI quản trị). */
+    private static final LoginRateLimiter SHARED_LIMITER = new LoginRateLimiter();
+
     private final UserDAO userDAO;
     private final SessionManager sessionManager;
+    private final LoginRateLimiter rateLimiter;
+    private final AuditService audit;
 
-    public AuthService() {
-        this(new UserDAO(), SessionManager.getInstance());
+    /** Kết quả xác minh tài khoản + mật khẩu. {@code user} chỉ có khi {@code status == OK}. */
+    public record Authentication(Status status, User user, long retryAfterMinutes) {
+        public enum Status { OK, INVALID, LOCKED, RATE_LIMITED }
     }
 
+    public AuthService() {
+        this(new UserDAO(), SessionManager.getInstance(), SHARED_LIMITER, AuditService.getDefault());
+    }
+
+    /** Dùng trong test: bộ đếm riêng, không ghi database. */
     public AuthService(UserDAO userDAO, SessionManager sessionManager) {
-        if (userDAO == null || sessionManager == null) {
+        this(userDAO, sessionManager, new LoginRateLimiter(), AuditService.logOnly());
+    }
+
+    public AuthService(UserDAO userDAO, SessionManager sessionManager, LoginRateLimiter rateLimiter,
+                       AuditService audit) {
+        if (userDAO == null || sessionManager == null || rateLimiter == null || audit == null) {
             throw new IllegalArgumentException("Thành phần xác thực không được null");
         }
         this.userDAO = userDAO;
         this.sessionManager = sessionManager;
+        this.rateLimiter = rateLimiter;
+        this.audit = audit;
     }
 
     public Response<String> register(String requestId, RegisterDTO registerDTO) {
+        return register(requestId, registerDTO, null);
+    }
+
+    /** @param clientIp địa chỉ IP của Client, dùng để giới hạn số lần đăng ký (null = không giới hạn) */
+    public Response<String> register(String requestId, RegisterDTO registerDTO, String clientIp) {
         String validationError = validateRegister(registerDTO);
 
         if (validationError != null) {
             return Response.error(requestId, StatusCode.BAD_REQUEST, validationError);
+        }
+
+        if (!rateLimiter.tryRegister(clientIp)) {
+            audit.securityEvent("REGISTER_RATE_LIMITED", AuditService.SEVERITY_MEDIUM, null, null, clientIp,
+                    "Vượt giới hạn đăng ký trong một giờ");
+            return Response.error(requestId, StatusCode.FORBIDDEN,
+                    "Đã đăng ký quá nhiều tài khoản từ máy này. Vui lòng thử lại sau.");
         }
 
         try {
@@ -77,28 +109,31 @@ public class AuthService {
     }
 
     public Response<String> login(String requestId, LoginDTO loginDTO) {
+        return login(requestId, loginDTO, null);
+    }
+
+    /** @param clientIp địa chỉ IP của Client, dùng cho giới hạn đăng nhập sai và nhật ký bảo mật */
+    public Response<String> login(String requestId, LoginDTO loginDTO, String clientIp) {
         if (loginDTO == null || isBlank(loginDTO.getUsername()) || isBlank(loginDTO.getPassword())) {
             return Response.error(requestId, StatusCode.BAD_REQUEST, "Vui lòng nhập tài khoản và mật khẩu");
         }
 
         try {
-            String account = loginDTO.getUsername().trim();
-
-            Optional<User> optionalUser = userDAO.findByUsernameOrEmail(account);
-
-            if (optionalUser.isEmpty()) {
-                return invalidCredentials(requestId);
+            Authentication authentication = authenticate(loginDTO.getUsername(), loginDTO.getPassword(), clientIp);
+            switch (authentication.status()) {
+                case RATE_LIMITED -> {
+                    return Response.error(requestId, StatusCode.FORBIDDEN, rateLimitMessage(authentication));
+                }
+                case INVALID -> {
+                    return invalidCredentials(requestId);
+                }
+                case LOCKED -> {
+                    return Response.error(requestId, StatusCode.FORBIDDEN, "Tài khoản đã bị khóa");
+                }
+                default -> {
+                }
             }
-
-            User user = optionalUser.get();
-
-            if (!"ACTIVE".equals(user.getStatus())) {
-                return Response.error(requestId, StatusCode.FORBIDDEN, "Tài khoản đã bị khóa");
-            }
-
-            if (!PasswordUtils.verify(loginDTO.getPassword(), user.getPasswordHash())) {
-                return invalidCredentials(requestId);
-            }
+            User user = authentication.user();
 
             userDAO.updateLastSeen(user.getId());
 
@@ -113,6 +148,62 @@ public class AuthService {
         } catch (SQLException e) {
             e.printStackTrace();
             return Response.error(requestId, StatusCode.SERVER_ERROR, "Không thể đăng nhập");
+        }
+    }
+
+    /**
+     * Xác minh tài khoản và mật khẩu, có giới hạn đăng nhập sai. Dùng cho đăng nhập Client và đăng nhập
+     * quản trị trên GUI Server. Luôn kiểm tra mật khẩu trước khi cho biết tài khoản bị khóa, và luôn chạy
+     * PBKDF2 kể cả khi tài khoản không tồn tại, để không lộ tài khoản nào có thật.
+     */
+    public Authentication authenticate(String accountInput, String password, String clientIp) throws SQLException {
+        String account = accountInput == null ? "" : accountInput.trim();
+        if (account.isEmpty() || password == null || password.isEmpty()
+                || account.length() > 255 || password.length() > 256) {
+            return new Authentication(Authentication.Status.INVALID, null, 0);
+        }
+        LoginRateLimiter.Decision decision = rateLimiter.checkLogin(clientIp, account);
+        if (!decision.allowed()) {
+            return new Authentication(Authentication.Status.RATE_LIMITED, null, decision.retryAfterMinutes());
+        }
+
+        Optional<User> optionalUser = userDAO.findByUsernameOrEmail(account);
+        String storedHash = optionalUser.map(User::getPasswordHash).orElseGet(DummyHash::value);
+        boolean passwordMatches = PasswordUtils.verify(password, storedHash);
+        if (optionalUser.isEmpty() || !passwordMatches) {
+            Long userId = optionalUser.map(User::getId).orElse(null);
+            // Chỉ lưu tên đăng nhập khi tài khoản có thật: chuỗi gõ sai có thể là mật khẩu gõ nhầm ô.
+            String loginName = optionalUser.map(User::getUsername).orElse(null);
+            boolean nowLocked = rateLimiter.recordFailure(clientIp, account);
+            audit.securityEvent("LOGIN_FAILED", AuditService.SEVERITY_LOW, userId, loginName, clientIp,
+                    optionalUser.isEmpty() ? "Tài khoản không tồn tại" : "Sai mật khẩu");
+            if (nowLocked) {
+                audit.securityEvent("LOGIN_RATE_LIMITED", AuditService.SEVERITY_MEDIUM, userId, loginName, clientIp,
+                        "Tạm chặn đăng nhập do sai nhiều lần");
+            }
+            return new Authentication(Authentication.Status.INVALID, null, 0);
+        }
+
+        User user = optionalUser.get();
+        if (!"ACTIVE".equals(user.getStatus())) {
+            audit.securityEvent("LOGIN_LOCKED_ACCOUNT", AuditService.SEVERITY_LOW, user.getId(), user.getUsername(),
+                    clientIp, "Đăng nhập vào tài khoản đang bị khóa");
+            return new Authentication(Authentication.Status.LOCKED, null, 0);
+        }
+        rateLimiter.recordSuccess(clientIp, account);
+        return new Authentication(Authentication.Status.OK, user, 0);
+    }
+
+    public static String rateLimitMessage(Authentication authentication) {
+        return "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau " + authentication.retryAfterMinutes() + " phút.";
+    }
+
+    /** Hash giả để thời gian xử lý tài khoản không tồn tại giống tài khoản có thật. */
+    private static final class DummyHash {
+        private static final String VALUE = PasswordUtils.hash("studyconnect-timing-equalizer");
+
+        static String value() {
+            return VALUE;
         }
     }
 

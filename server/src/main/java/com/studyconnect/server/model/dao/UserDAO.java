@@ -395,6 +395,19 @@ public class UserDAO {
         }
     }
 
+    /** Cột cũ users.role (USER/ADMIN); rỗng khi không có người dùng. */
+    public Optional<String> findLegacyRole(long userId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT role FROM users WHERE id = ?")) {
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.ofNullable(result.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    /** @deprecated Chỉ còn cho mã cũ; kiểm tra quyền dùng PermissionService. */
+    @Deprecated
     public boolean isAdmin(long userId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(

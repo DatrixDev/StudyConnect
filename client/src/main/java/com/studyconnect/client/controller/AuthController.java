@@ -19,9 +19,12 @@ import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
 import com.studyconnect.common.protocol.Response;
+import com.studyconnect.common.dto.AccessDTO;
 import com.studyconnect.common.protocol.ServerEventType;
 import com.studyconnect.common.util.JsonUtils;
 
+import javax.swing.JDialog;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.event.WindowAdapter;
@@ -51,6 +54,8 @@ public class AuthController {
     private DocumentLibraryController activeGroupDocumentController;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
+    /** Server chờ n8n tối đa 60 giây (mặc định, cấu hình ai.rag.timeout.seconds) cộng thời gian xếp hàng. */
+    private static final long AI_REQUEST_TIMEOUT_SECONDS = 120;
 
     public AuthController(
             AuthService authService,
@@ -375,7 +380,8 @@ public class AuthController {
                             body.addProperty("sourceType", sourceType);
                         }
                         Request<String> request = new Request<>(ActionType.AI_RAG_QUERY,CurrentUser.getToken(),body.toString());
-                        Response<String> response = tcpClient.sendRequest(request);
+                        // Server xử lý câu hỏi AI ở luồng nền và chờ n8n tối đa 60 giây (mặc định) cộng thời gian xếp hàng.
+                        Response<String> response = tcpClient.sendRequest(request, AI_REQUEST_TIMEOUT_SECONDS);
                          System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
 
                         if (!response.isSuccess())
@@ -548,6 +554,11 @@ public class AuthController {
     }
 
     private void startSessionServices() {
+        tcpClient.addServerEventListener(ServerEventType.PERMISSIONS_CHANGED, event -> {
+            AccessDTO access = event.getData() == null || event.getData().isBlank()
+                    ? null : JsonUtils.fromJson(event.getData(), AccessDTO.class);
+            if (access != null) SwingUtilities.invokeLater(() -> applyPermissionsChanged(access));
+        });
         tcpClient.addServerEventListener(ServerEventType.SESSION_REVOKED, event -> {
             String reason = event.getData() == null || event.getData().isBlank()
                     ? null : JsonUtils.fromJson(event.getData(), String.class);
@@ -612,6 +623,23 @@ public class AuthController {
     }
 
     
+    /** Server báo quyền thay đổi (gán/thu hồi vai trò, sửa vai trò): cập nhật giao diện ngay. */
+    private void applyPermissionsChanged(AccessDTO access) {
+        if (mainFrame == null || !CurrentUser.isLoggedIn()) return;
+        if (access.getUserId() > 0 && access.getUserId() != CurrentUser.getUserId()) return;
+        boolean couldModerate = CurrentUser.canModerateContent();
+        CurrentUser.setAccess(access);
+        if (couldModerate != CurrentUser.canModerateContent()) mainFrame.refreshPostPermissions();
+        mainFrame.refreshCurrentUser();
+        String reason = access.getReason() == null || access.getReason().isBlank()
+                ? "Quyền của tài khoản đã được cập nhật." : access.getReason();
+        JOptionPane pane = new JOptionPane(reason + "\nVai trò hiện tại: " + CurrentUser.rolesText(),
+                JOptionPane.INFORMATION_MESSAGE);
+        JDialog dialog = pane.createDialog(mainFrame, "Quyền đã thay đổi");
+        dialog.setModal(false);
+        dialog.setVisible(true);
+    }
+
     private void endSession(String message) {
         if (mainFrame == null) return;
         if (connectionMonitor != null) {
