@@ -1,5 +1,8 @@
 package com.studyconnect.server.security;
 
+import java.util.List;
+import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
@@ -109,6 +112,58 @@ public final class LoginRateLimiter {
         if (counter.hits.size() >= registerLimit) return false;
         counter.hits.addLast(now);
         return true;
+    }
+
+    /**
+     * Một khóa đếm đang chặn. {@code kind}: PAIR (IP + tài khoản), IP, ACCOUNT, REGISTER (đăng ký từ IP).
+     * {@code key} dùng cho {@link #unblock(String)}.
+     */
+    public record Block(String key, String kind, String ip, String account, long blockedUntil) {
+        public String kindLabel() {
+            return switch (kind) {
+                case "PAIR" -> "IP + tài khoản";
+                case "IP" -> "Địa chỉ IP";
+                case "ACCOUNT" -> "Tài khoản";
+                case "REGISTER" -> "Đăng ký từ IP";
+                default -> kind;
+            };
+        }
+    }
+
+    /** Các khóa đang bị chặn tại thời điểm gọi, hết hạn muộn nhất trước. */
+    public synchronized List<Block> activeBlocks() {
+        long now = clock.getAsLong();
+        List<Block> blocks = new ArrayList<>();
+        for (Map.Entry<String, Counter> entry : counters.entrySet()) {
+            String key = entry.getKey();
+            Counter counter = entry.getValue();
+            long until;
+            if (key.startsWith("reg|")) {
+                trim(counter, now, REGISTER_WINDOW_MILLIS);
+                if (counter.hits.size() < registerLimit) continue;
+                until = counter.hits.peekFirst() + REGISTER_WINDOW_MILLIS;
+            } else {
+                if (counter.lockedUntil <= now) continue;
+                until = counter.lockedUntil;
+            }
+            String[] parts = key.split("[|]", 3);
+            switch (parts[0]) {
+                case "pair" -> blocks.add(new Block(key, "PAIR", "-".equals(parts[1]) ? null : parts[1],
+                        parts.length > 2 ? parts[2] : "", until));
+                case "ip" -> blocks.add(new Block(key, "IP", parts[1], null, until));
+                case "acct" -> blocks.add(new Block(key, "ACCOUNT", null, parts[1], until));
+                case "reg" -> blocks.add(new Block(key, "REGISTER", parts[1], null, until));
+                default -> {
+                }
+            }
+        }
+        blocks.sort(Comparator.comparingLong(Block::blockedUntil).reversed());
+        return blocks;
+    }
+
+    /** Gỡ chặn một khóa (quản trị viên xác nhận là người dùng thật); true nếu khóa tồn tại. */
+    public synchronized boolean unblock(String key) {
+        return key != null && counters.remove(key) != null;
     }
 
     synchronized int trackedKeys() {

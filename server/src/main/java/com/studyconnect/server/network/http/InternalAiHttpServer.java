@@ -259,6 +259,11 @@ public class InternalAiHttpServer {
                 exchange.sendResponseHeaders(403, -1);
                 return;
             }
+            if (com.studyconnect.server.backup.MaintenanceMode.getDefault().enabled()) {
+                // Đang bảo trì (có thể đang thay thư mục tệp khi khôi phục): n8n nhận 503 và tự thử lại sau.
+                exchange.sendResponseHeaders(503, -1);
+                return;
+            }
             handler.handle(exchange);
         } catch (SQLException exception) {
             System.err.println("[AI HTTP] Lỗi database: " + exception.getMessage());

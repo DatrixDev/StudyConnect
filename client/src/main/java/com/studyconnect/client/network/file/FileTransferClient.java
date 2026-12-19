@@ -449,12 +449,13 @@ public class FileTransferClient {
         try {
             socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
             socket.setSoTimeout(READ_TIMEOUT_MILLIS);
-            return socket;
+            return com.studyconnect.client.network.ClientTls.getDefault().wrap(socket, host, port);
         } catch (IOException exception) {
             try {
                 socket.close();
             } catch (IOException ignored) {
             }
+            if (exception.getCause() instanceof javax.net.ssl.SSLException) throw exception;
             throw new IOException(
                     "Không thể " + action + ": không kết nối được tới File Server ("
                             + host + ":" + port + ").",
@@ -575,11 +576,13 @@ public class FileTransferClient {
             throw new IllegalArgumentException("Tệp gửi Nexora AI tối đa " + (maxBytes / (1024 * 1024)) + " MB");
         }
 
-        Socket socket = new Socket();
+        Socket plain = new Socket();
+        Socket socket;
         try {
-            socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
+            plain.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
+            socket = com.studyconnect.client.network.ClientTls.getDefault().wrap(plain, host, port);
         } catch (IOException exception) {
-            socket.close();
+            plain.close();
             throw exception;
         }
         try (

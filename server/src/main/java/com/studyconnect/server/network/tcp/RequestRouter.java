@@ -12,6 +12,7 @@ import com.studyconnect.common.protocol.ServerEvent;
 import com.studyconnect.common.protocol.ServerEventType;
 import com.studyconnect.common.protocol.StatusCode;
 import com.studyconnect.common.util.JsonUtils;
+import com.studyconnect.server.backup.MaintenanceMode;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
 import com.studyconnect.server.model.dao.DocumentDAO;
@@ -575,6 +576,16 @@ public class RequestRouter {
         }
     }
 
+    /** Hành động vẫn được phục vụ khi bảo trì: Client biết Server còn sống và đọc được thông báo. */
+    private static final java.util.Set<ActionType> MAINTENANCE_ALLOWED =
+            java.util.EnumSet.of(ActionType.PING, ActionType.CLIENT_HELLO, ActionType.LOGOUT);
+    private volatile MaintenanceMode maintenance = MaintenanceMode.getDefault();
+
+    /** Dùng trong test để không phụ thuộc tệp trạng thái bảo trì của máy chạy test. */
+    public void setMaintenanceMode(MaintenanceMode maintenance) {
+        this.maintenance = maintenance == null ? MaintenanceMode.getDefault() : maintenance;
+    }
+
     public Response<String> route(
             Request<String> request,
             ClientHandler sourceConnection
@@ -617,6 +628,11 @@ public class RequestRouter {
         if (rule == null) {
             return Response.error(request.getRequestId(), StatusCode.BAD_REQUEST,
                     "Server chưa hỗ trợ hành động: " + request.getAction());
+        }
+        MaintenanceMode.State maintenanceState = maintenance.state();
+        if (maintenanceState.enabled() && !MAINTENANCE_ALLOWED.contains(request.getAction())) {
+            // Chế độ bảo trì (spec §28): chỉ cho bắt tay, ping và đăng xuất; GUI Server vẫn quản trị bình thường.
+            return Response.error(request.getRequestId(), StatusCode.SERVER_ERROR, maintenanceState.userMessage());
         }
 
         try {

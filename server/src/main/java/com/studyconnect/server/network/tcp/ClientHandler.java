@@ -29,6 +29,8 @@ public class ClientHandler implements Runnable {
     private final ClientConnectionManager connectionManager;
     private final Consumer<String> logConsumer;
     private final Runnable disconnectCallback;
+    private final com.studyconnect.server.network.guard.ServerTls tls;
+    private volatile boolean encrypted;
     private final Object writeLock = new Object();
     private final long connectedAt = System.currentTimeMillis();
     private final String connectionId = UUID.randomUUID().toString();
@@ -50,6 +52,19 @@ public class ClientHandler implements Runnable {
             Consumer<String> logConsumer,
             Runnable disconnectCallback
     ) {
+        this(socket, requestRouter, connectionManager, logConsumer, disconnectCallback,
+                com.studyconnect.server.network.guard.ServerTls.disabled());
+    }
+
+    public ClientHandler(
+            Socket socket,
+            RequestRouter requestRouter,
+            ClientConnectionManager connectionManager,
+            Consumer<String> logConsumer,
+            Runnable disconnectCallback,
+            com.studyconnect.server.network.guard.ServerTls tls
+    ) {
+        this.tls = Objects.requireNonNull(tls, "tls");
         this.socket = Objects.requireNonNull(socket, "socket");
         this.requestRouter = Objects.requireNonNull(
                 requestRouter,
@@ -66,8 +81,11 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try {
+            // Nhận biết TLS trên cùng cổng (server.tls.mode); bắt tay TLS tối đa 15 giây.
+            com.studyconnect.server.network.guard.ServerTls.Opened opened = tls.open(socket, 15_000);
+            encrypted = opened.encrypted();
             input = new DataInputStream(
-                    new FilterInputStream(socket.getInputStream()) {
+                    new FilterInputStream(opened.input()) {
                         @Override
                         public int read() throws IOException {
                             int value = in.read();
@@ -84,7 +102,7 @@ public class ClientHandler implements Runnable {
                     }
             );
             output = new DataOutputStream(
-                    new FilterOutputStream(socket.getOutputStream()) {
+                    new FilterOutputStream(opened.socket().getOutputStream()) {
                         @Override
                         public void write(int value) throws IOException {
                             out.write(value);
@@ -321,6 +339,8 @@ public class ClientHandler implements Runnable {
     }
 
     public String getConnectionId() { return connectionId; }
+    /** Kết nối đã bắt tay TLS. */
+    public boolean isEncrypted() { return encrypted; }
     public int getProtocolVersion() { return protocolVersion; }
     public void setProtocolVersion(int protocolVersion) {
         this.protocolVersion = Math.max(com.studyconnect.common.protocol.ProtocolInfo.VERSION_LEGACY, protocolVersion);

@@ -513,8 +513,18 @@ public class ServerController implements ServerEventListener {
                     ServerLog.getInstance().error(ServerLog.Category.ERROR,
                             "Không đọc được phiên bản schema: " + DatabaseConnection.rootMessage(exception));
                 }
+                // TLS required mà keystore lỗi thì dừng khởi động (không chạy dạng rõ trái cấu hình).
+                com.studyconnect.server.network.guard.ServerTls tls = createTls(config);
+                tlsStatus = tls.status();
+                if (!tls.status().ready() && tls.status().mode() != com.studyconnect.server.network.guard.ServerTls.Mode.OFF) {
+                    ServerLog.getInstance().error(ServerLog.Category.ERROR, tls.status().detail());
+                }
                 TCPServer tcpServer = new TCPServer(config, ServerController.this);
                 FileTransferServer fileServer = new FileTransferServer(config);
+                tcpServer.setTls(tls);
+                fileServer.setTls(tls);
+                tcpServer.setConnectionRejectedListener(ServerController.this::recordConnectionRejected);
+                if (tls.status().ready()) serverLog("TLS: " + tls.status().modeLabel() + " • " + tls.status().detail());
 
                 fileServer.setDocumentListener(change -> {
                     if (tcpServer.isRunning()) tcpServer.getRequestRouter().publishDocumentChange(change);
@@ -1501,7 +1511,27 @@ public class ServerController implements ServerEventListener {
     }
 
     /** Phiên truyền tệp thất bại thành sự kiện bảo mật; gộp các lần lặp lại từ cùng IP trong 1 phút. */
+    private volatile com.studyconnect.server.network.guard.ServerTls.Status tlsStatus;
+
+    private static com.studyconnect.server.network.guard.ServerTls createTls(ServerConfig config) {
+        String password = System.getenv(com.studyconnect.server.network.guard.ServerTls.PASSWORD_ENV);
+        return com.studyconnect.server.network.guard.ServerTls.create(config.getTlsMode(),
+                config.aiSetting("server.tls.keystore", "STUDYCONNECT_TLS_KEYSTORE"),
+                password == null ? null : password.toCharArray());
+    }
+
+    /** Kết nối TCP bị từ chối vì vượt giới hạn theo IP (gộp tối đa một sự kiện mỗi phút cho mỗi IP). */
+    private void recordConnectionRejected(String ip, String reason) {
+        var decision = transferEventThrottle.check("CONNECTION_LIMITED|" + ip);
+        if (!decision.record()) return;
+        auditService.securityEvent("CONNECTION_LIMITED", AuditService.SEVERITY_MEDIUM, null, null, ip,
+                com.studyconnect.server.security.SecurityEventThrottle.withSuppressed("TCP: " + reason,
+                        decision.suppressed()));
+    }
+
     private void recordTransferFailure(FileTransferServer.TransferSnapshot transfer) {
+        // Lỗi do đang bảo trì là chủ ý của quản trị viên, không phải dấu hiệu tấn công.
+        if (com.studyconnect.server.backup.MaintenanceMode.getDefault().enabled()) return;
         boolean upload = transfer.upload();
         // Không gửi thao tác nào: kết nối bị đóng ngay (quét cổng) hoặc bị từ chối vì đã đủ phiên truyền tệp.
         boolean noOperation = "--".equals(transfer.operation());

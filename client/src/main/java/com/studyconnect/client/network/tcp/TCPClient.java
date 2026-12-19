@@ -86,7 +86,8 @@ public class TCPClient implements AutoCloseable {
                 );
             }
 
-            Socket newSocket = new Socket(serverHost, serverPort);
+            Socket newSocket = com.studyconnect.client.network.ClientTls.getDefault()
+                    .wrap(new Socket(serverHost, serverPort), serverHost, serverPort);
             try {
                 socket = newSocket;
                 output = new DataOutputStream(

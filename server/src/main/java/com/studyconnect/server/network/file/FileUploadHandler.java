@@ -59,6 +59,8 @@ public class FileUploadHandler implements Runnable {
     private final Path uploadDirectory;
     private final FileTransferServer.Transfer transfer;
     private final DocumentTransferHandler.Context documents;
+    private final com.studyconnect.server.network.guard.ServerTls tls;
+    private Socket activeSocket;
 
     public FileUploadHandler(Socket socket, Settings settings, FileTransferServer.Transfer transfer) {
         this(socket, settings, transfer, null);
@@ -66,6 +68,13 @@ public class FileUploadHandler implements Runnable {
 
     public FileUploadHandler(Socket socket, Settings settings, FileTransferServer.Transfer transfer,
                              DocumentTransferHandler.Context documents) {
+        this(socket, settings, transfer, documents, com.studyconnect.server.network.guard.ServerTls.disabled());
+    }
+
+    public FileUploadHandler(Socket socket, Settings settings, FileTransferServer.Transfer transfer,
+                             DocumentTransferHandler.Context documents,
+                             com.studyconnect.server.network.guard.ServerTls tls) {
+        this.tls = tls;
         this.documents = documents;
         this.socket = socket;
         this.authService = new AuthService();
@@ -74,6 +83,13 @@ public class FileUploadHandler implements Runnable {
         this.settings = settings;
         this.uploadDirectory = settings.uploadDirectory();
         this.transfer = transfer;
+    }
+
+    /** Nhận biết TLS trên cùng cổng File Server; ghi socket dùng để gửi vào {@link #activeSocket}. */
+    private java.io.InputStream openTls(Socket raw) throws IOException {
+        com.studyconnect.server.network.guard.ServerTls.Opened opened = tls.open(raw, 15_000);
+        activeSocket = opened.socket();
+        return opened.input();
     }
 
     @Override
@@ -88,20 +104,22 @@ public class FileUploadHandler implements Runnable {
                 DataInputStream input =
                         new DataInputStream(
                                 new BufferedInputStream(
-                                        countReceived(currentSocket.getInputStream())
+                                        countReceived(openTls(currentSocket))
                                 )
                         );
 
                 DataOutputStream output =
                         new DataOutputStream(
                                 new BufferedOutputStream(
-                                        countSent(currentSocket.getOutputStream())
+                                        countSent(activeSocket.getOutputStream())
                                 )
                         )
         ) {
             try {
                 String operation = input.readUTF();
                 transfer.setOperation(operation);
+                var maintenance = com.studyconnect.server.backup.MaintenanceMode.getDefault().state();
+                if (maintenance.enabled()) throw new IllegalArgumentException(maintenance.userMessage());
                 if("UPLOAD_AI_ATTACHMENT".equals(operation) ) {
                     AiFileUploadHandler aiFileUploadHandler = new AiFileUploadHandler(authService);
                     aiFileUploadHandler.handleUpload(input,output);

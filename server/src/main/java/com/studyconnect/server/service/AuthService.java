@@ -41,6 +41,11 @@ public class AuthService {
         this(new UserDAO(), SessionManager.getInstance(), SHARED_LIMITER, AuditService.getDefault());
     }
 
+    /** Bộ đếm chống dò mật khẩu của Server đang chạy (Trung tâm bảo mật xem và gỡ chặn). */
+    public static LoginRateLimiter sharedRateLimiter() {
+        return SHARED_LIMITER;
+    }
+
     /** Dùng trong test: bộ đếm riêng, không ghi database. */
     public AuthService(UserDAO userDAO, SessionManager sessionManager) {
         this(userDAO, sessionManager, new LoginRateLimiter(), AuditService.logOnly());

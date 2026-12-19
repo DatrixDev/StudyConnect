@@ -43,6 +43,23 @@ public class FileTransferServer {
     private final AtomicBoolean stopped = new AtomicBoolean();
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
+    private volatile com.studyconnect.server.network.guard.ServerTls tls =
+            com.studyconnect.server.network.guard.ServerTls.disabled();
+    private volatile com.studyconnect.server.network.guard.ConnectionGuard guard =
+            new com.studyconnect.server.network.guard.ConnectionGuard(10_000, 1_000_000);
+
+    /** Bật TLS trên cổng File Server; gọi trước {@link #run()}. */
+    public void setTls(com.studyconnect.server.network.guard.ServerTls tls) {
+        this.tls = tls == null ? com.studyconnect.server.network.guard.ServerTls.disabled() : tls;
+    }
+
+    public void setConnectionGuard(com.studyconnect.server.network.guard.ConnectionGuard guard) {
+        if (guard != null) this.guard = guard;
+    }
+
+    public com.studyconnect.server.network.guard.ConnectionGuard getConnectionGuard() {
+        return guard;
+    }
 
     public FileTransferServer(int port) {
         this(port, 16);
@@ -62,6 +79,8 @@ public class FileTransferServer {
                         config.getMaxImageMb() * 1024L * 1024L,
                         config.getMaxDocumentMb() * 1024L * 1024L
                 ), defaultDocuments(Paths.get(config.getLibraryDirectory()), config.getMaxLibraryMb() * 1024L * 1024L));
+        this.guard = new com.studyconnect.server.network.guard.ConnectionGuard(config.getMaxConnectionsPerIp(),
+                config.getConnectionsPerMinutePerIp());
     }
 
     
@@ -130,6 +149,20 @@ public class FileTransferServer {
                         closeSocket(socket);
                         break;
                     }
+                    InetAddress remote = socket.getInetAddress();
+                    var limiter = guard;
+                    var allowed = limiter.tryAcquire(remote);
+                    if (!allowed.allowed()) {
+                        closeSocket(socket);
+                        Transfer rejected = new Transfer(remote == null ? "--" : remote.getHostAddress());
+                        rejected.fail("Từ chối: " + allowed.reason());
+                        archive(rejected);
+                        continue;
+                    }
+                    java.util.concurrent.atomic.AtomicBoolean released = new java.util.concurrent.atomic.AtomicBoolean();
+                    Runnable release = () -> {
+                        if (released.compareAndSet(false, true)) limiter.release(remote);
+                    };
                     socket.setSoTimeout(timeoutMillis);
                     connections.add(socket);
                     Transfer transfer = new Transfer(socket.getInetAddress() == null
@@ -138,8 +171,9 @@ public class FileTransferServer {
                         pool.execute(() -> {
                             activeTransfers.add(transfer);
                             try {
-                                new FileUploadHandler(socket, settings, transfer, documents).run();
+                                new FileUploadHandler(socket, settings, transfer, documents, tls).run();
                             } finally {
+                                release.run();
                                 connections.remove(socket);
                                 closeSocket(socket);
                                 transfer.finishIfRunning("Kết nối đã đóng trước khi hoàn tất");
@@ -147,6 +181,7 @@ public class FileTransferServer {
                             }
                         });
                     } catch (RejectedExecutionException exception) {
+                        release.run();
                         connections.remove(socket);
                         closeSocket(socket);
                         transfer.fail("Từ chối: đã đạt giới hạn phiên truyền tệp");
