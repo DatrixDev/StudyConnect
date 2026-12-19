@@ -26,7 +26,7 @@ public class IncomingCallDialog extends JDialog {
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.setBorder(new EmptyBorder(30, 28, 28, 28));
 
         JPanel content = new JPanel();
@@ -71,18 +71,18 @@ public class IncomingCallDialog extends JDialog {
 
         JButton accept = MainTheme.textButton("Nhận", true);
         accept.setIcon(MainTheme.svgIcon(
-                MainTheme.IconType.PHONE, 19, Color.WHITE
+                MainTheme.IconType.PHONE, 19, MainTheme.ON_PRIMARY
         ));
 
         JButton reject = new JButton("Từ chối");
         reject.setFont(MainTheme.font(Font.BOLD, 14));
-        reject.setForeground(Color.WHITE);
-        reject.setBackground(MainTheme.DANGER);
+        reject.setForeground(MainTheme.ON_PRIMARY);
+        reject.setBackground(MainTheme.DANGER_SOLID);
         reject.setOpaque(true);
         reject.setFocusPainted(false);
         reject.setBorder(new EmptyBorder(12, 16, 12, 16));
         reject.setIcon(MainTheme.svgIcon(
-                MainTheme.IconType.PHONE, 19, Color.WHITE
+                MainTheme.IconType.PHONE, 19, MainTheme.ON_PRIMARY
         ));
 
         accept.addActionListener(event -> {

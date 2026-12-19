@@ -2,6 +2,7 @@ package com.studyconnect.client.view.call;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.CallDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -16,9 +17,16 @@ import java.util.List;
 public class CallHistoryDialog extends JDialog {
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault());
+    private static final String CARD_TABLE = "table";
+    private static final String CARD_STATE = "state";
 
     private final long currentUserId;
     private final DefaultTableModel model;
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel center = new JPanel(centerCards);
+    /** Đang tải / chưa có cuộc gọi / lỗi khi chưa có dòng nào. */
+    private final StateView stateView = new StateView();
+    /** Số cuộc gọi dưới bảng khi đã có dữ liệu. */
     private final JLabel stateLabel;
 
     public CallHistoryDialog(Window owner, long currentUserId) {
@@ -64,17 +72,24 @@ public class CallHistoryDialog extends JDialog {
         JScrollPane scroll = new JScrollPane(table);
         scroll.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER));
 
-        stateLabel = new JLabel("Đang tải lịch sử cuộc gọi...");
+        center.setOpaque(false);
+        center.add(scroll, CARD_TABLE);
+        center.add(stateView, CARD_STATE);
+        stateView.showLoading("Đang tải lịch sử cuộc gọi...");
+        centerCards.show(center, CARD_STATE);
+
+        stateLabel = new JLabel(" ");
         stateLabel.setFont(MainTheme.font(Font.PLAIN, 13));
         stateLabel.setForeground(MainTheme.MUTED);
 
         root.add(title, BorderLayout.NORTH);
-        root.add(scroll, BorderLayout.CENTER);
+        root.add(center, BorderLayout.CENTER);
         root.add(stateLabel, BorderLayout.SOUTH);
         setContentPane(root);
     }
 
     public void showCalls(List<CallDTO> calls) {
+        if (calls == null) calls = List.of();
         model.setRowCount(0);
         for (CallDTO call : calls) {
             model.addRow(new Object[]{
@@ -86,12 +101,27 @@ public class CallHistoryDialog extends JDialog {
             });
         }
         stateLabel.setForeground(MainTheme.MUTED);
-        stateLabel.setText(calls.isEmpty() ? "Chưa có cuộc gọi nào" : calls.size() + " cuộc gọi gần nhất");
+        if (calls.isEmpty()) {
+            stateView.showEmpty("Chưa có cuộc gọi nào", null);
+            centerCards.show(center, CARD_STATE);
+            stateLabel.setText(" ");
+        } else {
+            centerCards.show(center, CARD_TABLE);
+            stateLabel.setText(calls.size() + " cuộc gọi gần nhất");
+        }
     }
 
     public void showError(String message) {
-        stateLabel.setForeground(MainTheme.DANGER);
-        stateLabel.setText(message == null || message.isBlank() ? "Không tải được lịch sử cuộc gọi" : message);
+        String text = message == null || message.isBlank() ? "Không tải được lịch sử cuộc gọi" : message;
+        if (model.getRowCount() > 0) {
+            stateLabel.setForeground(MainTheme.DANGER);
+            stateLabel.setText(text);
+            return;
+        }
+        // Hộp thoại không có thao tác tải lại: đóng và mở lại sẽ tải lại.
+        stateView.showError(text, null);
+        centerCards.show(center, CARD_STATE);
+        stateLabel.setText(" ");
     }
 
     static String typeText(CallDTO call, long currentUserId) {

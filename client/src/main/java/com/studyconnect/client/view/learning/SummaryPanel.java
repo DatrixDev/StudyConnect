@@ -6,6 +6,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.AiSummaryDTO;
 import com.studyconnect.common.dto.LearningCommandDTO;
 import com.studyconnect.common.dto.LearningSourceDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -26,7 +27,7 @@ public class SummaryPanel extends JPanel {
     };
     private final CardLayout listCards = new CardLayout();
     private final JPanel listHost = new JPanel(listCards);
-    private final LearningUi.Message listMessage = new LearningUi.Message();
+    private final StateView listState = new StateView();
     private final JButton createButton = MainTheme.textButton("Tóm tắt mới", true);
 
     private final CardLayout detailCards = new CardLayout();
@@ -51,7 +52,8 @@ public class SummaryPanel extends JPanel {
         setOpaque(false);
         add(listCard(), BorderLayout.WEST);
         add(detailCard(), BorderLayout.CENTER);
-        showListMessage("Chưa tải danh sách bản tóm tắt.", false);
+        listState.showEmpty("Chưa tải danh sách bản tóm tắt.", null);
+        showListState();
         showDetailMessage("Chọn một bản tóm tắt hoặc bấm \"Tóm tắt mới\".");
     }
 
@@ -77,7 +79,8 @@ public class SummaryPanel extends JPanel {
         });
         listHost.setOpaque(false);
         listHost.add(MainTheme.scrollPane(list), "list");
-        listHost.add(listMessage, "message");
+        listState.setTextWidth(240);
+        listHost.add(listState, "state");
         card.add(listHost, BorderLayout.CENTER);
         return card;
     }
@@ -143,12 +146,24 @@ public class SummaryPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (model.isEmpty()) showListMessage("Đang tải bản tóm tắt...", false);
+        if (model.isEmpty()) {
+            listState.showLoading("Đang tải bản tóm tắt...");
+            showListState();
+        }
     }
 
     public void showError(String text) {
-        if (model.isEmpty()) showListMessage(text, true);
-        else page.showNotice(text, true);
+        if (model.isEmpty()) {
+            listState.showError(text, page.actions() == null ? null : this::reload);
+            showListState();
+        } else {
+            page.showNotice(text, true);
+        }
+    }
+
+    /** "Thử lại": tải lại danh sách như khi mở tab Tóm tắt. */
+    private void reload() {
+        if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_SUMMARY);
     }
 
     public void setSummaries(List<AiSummaryDTO> summaries) {
@@ -162,11 +177,16 @@ public class SummaryPanel extends JPanel {
             suppressSelection = false;
         }
         if (model.isEmpty()) {
-            showListMessage("Chưa có bản tóm tắt nào. Chọn tài liệu trong thư viện hoặc tải tệp lên để Nexora tóm tắt.",
-                    false);
+            showEmptyList();
         } else {
             listCards.show(listHost, "list");
         }
+    }
+
+    private void showEmptyList() {
+        listState.showEmpty("Chưa có bản tóm tắt nào.",
+                "Chọn tài liệu trong thư viện hoặc tải tệp lên để Nexora tóm tắt.");
+        showListState();
     }
 
     private void select(long id) {
@@ -241,7 +261,7 @@ public class SummaryPanel extends JPanel {
             current = null;
             showDetailMessage("Đã xóa bản tóm tắt.");
         }
-        if (model.isEmpty()) showListMessage("Chưa có bản tóm tắt nào.", false);
+        if (model.isEmpty()) showEmptyList();
     }
 
     public Long currentId() {
@@ -278,9 +298,8 @@ public class SummaryPanel extends JPanel {
         return String.join(" ", parts);
     }
 
-    private void showListMessage(String text, boolean error) {
-        listMessage.show(text, error);
-        listCards.show(listHost, "message");
+    private void showListState() {
+        listCards.show(listHost, "state");
     }
 
     private void showDetailMessage(String text) {
@@ -301,10 +320,6 @@ public class SummaryPanel extends JPanel {
 
     String warningLabel() {
         return warning.getText();
-    }
-
-    String listMessageText() {
-        return listMessage.text();
     }
 
     boolean cancelVisible() {
@@ -350,7 +365,7 @@ public class SummaryPanel extends JPanel {
                     LearningUi.dateTime(summary.getCreatedAt())));
             state.setText(LearningUi.statusText(summary.getStatus(), summary.getJobStatus()));
             state.setForeground(LearningUi.statusColor(summary.getStatus()));
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(describe(summary));
             return this;

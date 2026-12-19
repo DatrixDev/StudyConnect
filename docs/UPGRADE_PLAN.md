@@ -173,5 +173,5 @@ Mỗi giai đoạn: nhánh Git riêng từ `main`, commit cục bộ, **không p
 - [x] GĐ5: Summary, Quiz, Flashcard, Recommendation. Xong mã và test; chờ áp dụng V14, import 4 workflow học tập và nghiệm thu.
 - [x] GĐ6: AI Moderation, AI Security, AI Dashboard, 8 workflow n8n. Xong mã và test; chờ áp dụng V15, import workflow 07/08 và nghiệm thu.
 - [x] GĐ7: Backup/Restore, Security Center, Docker AI stack, TLS; thêm mã hóa media UDP (§31), kiểm nội dung upload (§32), rà soát bảo mật (§29). Xong mã và test; không cần V16. Chờ cấu hình sao lưu/TLS và nghiệm thu, xem `docs/BACKUP_RESTORE.md`, `docs/SECURITY_AUDIT.md`.
-- [ ] GĐ8: đồng nhất giao diện, Light/Dark
+- [x] GĐ8: đồng nhất giao diện, Light/Dark. Design token chung, Sáng/Tối đổi ngay, trạng thái tải/trống/lỗi chung, bảng quản trị có phân trang/menu chuột phải, mục Nexora AI gộp Trò chuyện + Học tập, test chụp màn hình 2 kích thước × 2 tỉ lệ. Chờ nghiệm thu trên màn hình thật, xem `docs/UI_GUIDE.md`.
 - [ ] GĐ9: hồi quy, tích hợp, tài liệu, báo cáo cuối

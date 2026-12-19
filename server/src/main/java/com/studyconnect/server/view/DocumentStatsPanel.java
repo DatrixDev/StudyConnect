@@ -203,7 +203,7 @@ public class DocumentStatsPanel extends JPanel {
                 new BarChartPanel.Series("Tải lên", ServerTheme.TEAL, BarChartPanel.values(points, StatsPointDTO::getUploads)),
                 new BarChartPanel.Series("Lượt tải", ServerTheme.NAVY,
                         BarChartPanel.values(points, StatsPointDTO::getDownloads)),
-                new BarChartPanel.Series("Lượt xem", new Color(242, 153, 74),
+                new BarChartPanel.Series("Lượt xem", ServerTheme.INFO,
                         BarChartPanel.values(points, StatsPointDTO::getViews))));
         uploadersModel.setRowCount(0);
         for (TopUploader row : uploaders) {
@@ -271,7 +271,8 @@ public class DocumentStatsPanel extends JPanel {
         ServerTheme.configureTable(table);
         for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         card.add(caption, BorderLayout.NORTH);
-        card.add(new JScrollPane(table), BorderLayout.CENTER);
+        card.add(ServerTheme.withEmptyState(new JScrollPane(table), table, "Chưa có dữ liệu",
+                "Không có hoạt động trong khoảng thời gian đã chọn."), BorderLayout.CENTER);
         return card;
     }
 }

@@ -5,28 +5,60 @@ import com.formdev.flatlaf.extras.FlatSVGIcon;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import com.studyconnect.common.ui.DesignTokens;
+import com.studyconnect.common.ui.StateView;
+import com.studyconnect.common.ui.DesignTokens.Token;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
 
 public final class ServerTheme {
-    public static final Color NAVY = new Color(8, 43, 79);
-    public static final Color TEAL = new Color(0, 150, 119);
-    public static final Color TEAL_DARK = new Color(0, 111, 91);
-    public static final Color MINT = new Color(235, 249, 245);
-    public static final Color BACKGROUND = new Color(245, 250, 252);
-    public static final Color TEXT = new Color(22, 48, 77);
-    public static final Color MUTED = new Color(105, 123, 145);
-    public static final Color BORDER = new Color(211, 224, 232);
-    public static final Color SUCCESS = new Color(13, 174, 91);
-    public static final Color DANGER = new Color(220, 53, 69);
+    public static final Color NAVY = DesignTokens.color(Token.HEADING);
+    public static final Color TEAL = DesignTokens.color(Token.PRIMARY);
+    public static final Color TEAL_DARK = DesignTokens.color(Token.PRIMARY_STRONG);
+    public static final Color MINT = DesignTokens.color(Token.PRIMARY_SOFT);
+    public static final Color BACKGROUND = DesignTokens.color(Token.BACKGROUND);
+    public static final Color TEXT = DesignTokens.color(Token.TEXT);
+    public static final Color MUTED = DesignTokens.color(Token.TEXT_MUTED);
+    public static final Color BORDER = DesignTokens.color(Token.BORDER);
+    public static final Color SUCCESS = DesignTokens.color(Token.SUCCESS);
+    public static final Color DANGER = DesignTokens.color(Token.DANGER);
+    public static final Color SURFACE = DesignTokens.color(Token.SURFACE);
+    public static final Color SURFACE_ALT = DesignTokens.color(Token.SURFACE_ALT);
+    public static final Color SURFACE_SUNKEN = DesignTokens.color(Token.SURFACE_SUNKEN);
+    public static final Color HOVER = DesignTokens.color(Token.HOVER);
+    public static final Color SELECTED = DesignTokens.color(Token.SELECTED);
+    public static final Color BORDER_STRONG = DesignTokens.color(Token.BORDER_STRONG);
+    public static final Color DIVIDER = DesignTokens.color(Token.DIVIDER);
+    public static final Color PLACEHOLDER = DesignTokens.color(Token.PLACEHOLDER);
+    public static final Color PRIMARY_HOVER = DesignTokens.color(Token.PRIMARY_HOVER);
+    public static final Color DISABLED = DesignTokens.color(Token.DISABLED);
+    public static final Color ON_PRIMARY = DesignTokens.color(Token.ON_PRIMARY);
+    public static final Color SUCCESS_SOFT = DesignTokens.color(Token.SUCCESS_SOFT);
+    public static final Color WARNING = DesignTokens.color(Token.WARNING);
+    public static final Color WARNING_SOFT = DesignTokens.color(Token.WARNING_SOFT);
+    public static final Color DANGER_SOFT = DesignTokens.color(Token.DANGER_SOFT);
+    public static final Color DANGER_SOLID = DesignTokens.color(Token.DANGER_SOLID);
+    public static final Color SUCCESS_SOLID = DesignTokens.color(Token.SUCCESS_SOLID);
+    public static final Color INFO = DesignTokens.color(Token.INFO);
+    public static final Color INFO_SOFT = DesignTokens.color(Token.INFO_SOFT);
+    public static final Color SHADOW = DesignTokens.color(Token.SHADOW);
+    public static final Color SCRIM = DesignTokens.color(Token.SCRIM);
+    public static final Color MEDIA_BACKGROUND = DesignTokens.color(Token.MEDIA_BACKGROUND);
+    public static final Color MEDIA_SURFACE = DesignTokens.color(Token.MEDIA_SURFACE);
+    public static final Color MEDIA_CONTROL = DesignTokens.color(Token.MEDIA_CONTROL);
+    public static final Color ON_MEDIA = DesignTokens.color(Token.ON_MEDIA);
+    public static final Color ON_MEDIA_MUTED = DesignTokens.color(Token.ON_MEDIA_MUTED);
+    public static final Color MEDIA_ACTIVE = DesignTokens.color(Token.MEDIA_ACTIVE);
+    public static final Color MEDIA_ALERT = DesignTokens.color(Token.MEDIA_ALERT);
 
     private ServerTheme() {
     }
 
     public static Font font(int style, int size) {
-        return new Font("Segoe UI", style, size);
+        return DesignTokens.font(style, size);
     }
 
     public static Icon icon(String name, int size, Color color) {
@@ -142,7 +174,7 @@ public final class ServerTheme {
 
     public static JPanel card(LayoutManager layout) {
         JPanel panel = new JPanel(layout);
-        panel.setBackground(Color.WHITE);
+        panel.setBackground(SURFACE);
         panel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
                 new EmptyBorder(14, 16, 14, 16)
@@ -153,7 +185,7 @@ public final class ServerTheme {
     public static JButton primaryButton(String text) {
         JButton button = new JButton(text);
         button.setFont(font(Font.BOLD, 13));
-        button.setForeground(Color.WHITE);
+        button.setForeground(ON_PRIMARY);
         button.setBackground(TEAL);
         button.setFocusPainted(false);
         button.setBorder(new EmptyBorder(9, 16, 9, 16));
@@ -165,7 +197,7 @@ public final class ServerTheme {
         JButton button = new JButton(text);
         button.setFont(font(Font.BOLD, 13));
         button.setForeground(NAVY);
-        button.setBackground(Color.WHITE);
+        button.setBackground(SURFACE);
         button.setFocusPainted(false);
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
@@ -223,15 +255,33 @@ public final class ServerTheme {
         JOptionPane.showMessageDialog(parent, scroll, title, JOptionPane.PLAIN_MESSAGE);
     }
 
+    /**
+     * Bảng nhỏ không dùng {@link DataTablePanel}: khi bảng không có dòng thì hiện trạng thái trống chung thay cho một
+     * khung bảng rỗng (spec §36). Tự chuyển lại khi model có dữ liệu.
+     */
+    public static JComponent withEmptyState(JScrollPane scroll, JTable table, String title, String hint) {
+        CardLayout layout = new CardLayout();
+        JPanel host = new JPanel(layout);
+        host.setOpaque(false);
+        StateView state = new StateView().showEmpty(title, hint);
+        state.setTextWidth(260);
+        host.add(scroll, "table");
+        host.add(state, "state");
+        Runnable update = () -> layout.show(host, table.getRowCount() == 0 ? "state" : "table");
+        table.getModel().addTableModelListener(event -> SwingUtilities.invokeLater(update));
+        update.run();
+        return host;
+    }
+
     public static void configureTable(JTable table) {
         table.setRowHeight(34);
         table.setShowVerticalLines(false);
-        table.setGridColor(new Color(231, 238, 243));
-        table.setSelectionBackground(new Color(220, 245, 238));
+        table.setGridColor(DIVIDER);
+        table.setSelectionBackground(SELECTED);
         table.setSelectionForeground(TEXT);
         table.setFont(font(Font.PLAIN, 13));
         table.getTableHeader().setFont(font(Font.BOLD, 12));
-        table.getTableHeader().setBackground(new Color(238, 246, 249));
+        table.getTableHeader().setBackground(SURFACE_SUNKEN);
         table.getTableHeader().setForeground(NAVY);
         table.setFillsViewportHeight(true);
     }

@@ -10,7 +10,7 @@ import java.awt.event.MouseEvent;
 
 
 public class OnlineUserItem extends JPanel {
-    private static final Color HOVER = new Color(234, 248, 245);
+    private static final Color HOVER = MainTheme.HOVER;
 
     public OnlineUserItem(UserDTO user) {
         this(user, true, null);

@@ -2,6 +2,7 @@ package com.studyconnect.client.view.document;
 
 import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
+import com.studyconnect.common.ui.StateView;
 import com.studyconnect.common.util.DocumentFormats;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.studyconnect.client.view.StateViews.shown;
 import static org.junit.jupiter.api.Assertions.*;
 
 
@@ -88,6 +90,37 @@ class DocumentLibraryPanelTest {
         assertEquals(20, query.getOffset());
         group.setStudyGroup(0);
         assertTrue(group.getDocuments().isEmpty());
+    }
+
+    @Test
+    void listAreaUsesSharedStateViewForLoadingEmptyAndError() {
+        DocumentLibraryPanel library = panel(false);
+        library.setLoading(0);
+        assertEquals(StateView.Kind.LOADING, shown(library).kind());
+
+        library.setError("Mất kết nối", 0);
+        StateView error = shown(library);
+        assertEquals(StateView.Kind.ERROR, error.kind());
+        assertEquals("Mất kết nối", error.detailText());
+        assertTrue(error.actionButton().isVisible());
+        error.actionButton().doClick();
+        assertEquals(1, searches.size(), "Thử lại gửi lại tìm kiếm");
+        assertEquals(0, searches.get(0).getOffset());
+
+        library.setDocuments(List.of(), 0);
+        assertEquals(StateView.Kind.EMPTY, shown(library).kind());
+        assertEquals("Chưa có tài liệu nào bạn được xem.", shown(library).titleText());
+        library.setDocuments(List.of(document(1, "pdf", 1000)), 0);
+        assertNull(shown(library), "Có tài liệu thì hiện danh sách");
+        library.setAvailable(false);
+        assertEquals(StateView.Kind.INFO, shown(library).kind());
+
+        DocumentLibraryPanel group = panel(true);
+        assertEquals(StateView.Kind.INFO, shown(group).kind(), "Chưa chọn nhóm");
+        group.setStudyGroup(3);
+        group.setDocuments(List.of(), 0);
+        assertEquals("Nhóm chưa có tài liệu.", shown(group).titleText());
+        assertEquals("Hãy tải lên tài liệu đầu tiên.", shown(group).detailText());
     }
 
     @Test

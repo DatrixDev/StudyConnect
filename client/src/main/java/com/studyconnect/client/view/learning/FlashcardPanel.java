@@ -4,6 +4,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.FlashcardDTO;
 import com.studyconnect.common.dto.FlashcardDeckDTO;
 import com.studyconnect.common.dto.LearningCommandDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -31,7 +32,7 @@ public class FlashcardPanel extends JPanel {
     };
     private final CardLayout listCards = new CardLayout();
     private final JPanel listHost = new JPanel(listCards);
-    private final LearningUi.Message listMessage = new LearningUi.Message();
+    private final StateView listState = new StateView();
     private final JButton createButton = MainTheme.textButton("Tạo bộ thẻ", true);
     private final JMenuItem generateItem = new JMenuItem("Tạo bằng Nexora AI...");
 
@@ -75,7 +76,8 @@ public class FlashcardPanel extends JPanel {
         decks.add(detailCard(), BorderLayout.CENTER);
         add(decks, "decks");
         add(study, "study");
-        showListMessage("Chưa tải bộ thẻ.", false);
+        listState.showEmpty("Chưa tải bộ thẻ.", null);
+        showListState();
         showDetailMessage("Chọn một bộ thẻ để ôn tập, hoặc bấm \"Tạo bộ thẻ\".");
     }
 
@@ -108,7 +110,8 @@ public class FlashcardPanel extends JPanel {
         });
         listHost.setOpaque(false);
         listHost.add(MainTheme.scrollPane(list), "list");
-        listHost.add(listMessage, "message");
+        listState.setTextWidth(240);
+        listHost.add(listState, "state");
         card.add(listHost, BorderLayout.CENTER);
         return card;
     }
@@ -204,12 +207,24 @@ public class FlashcardPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (model.isEmpty()) showListMessage("Đang tải bộ thẻ...", false);
+        if (model.isEmpty()) {
+            listState.showLoading("Đang tải bộ thẻ...");
+            showListState();
+        }
     }
 
     public void showError(String text) {
-        if (model.isEmpty()) showListMessage(text, true);
-        else page.showNotice(text, true);
+        if (model.isEmpty()) {
+            listState.showError(text, page.actions() == null ? null : this::reload);
+            showListState();
+        } else {
+            page.showNotice(text, true);
+        }
+    }
+
+    /** "Thử lại": tải lại danh sách như khi mở tab Thẻ ghi nhớ. */
+    private void reload() {
+        if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_FLASHCARD);
     }
 
     public void setDecks(List<FlashcardDeckDTO> decks) {
@@ -224,11 +239,16 @@ public class FlashcardPanel extends JPanel {
             suppressSelection = false;
         }
         if (model.isEmpty()) {
-            showListMessage("Chưa có bộ thẻ nào. Tạo bằng Nexora từ tài liệu, chủ đề, cuộc trò chuyện, hoặc tự tạo thẻ.",
-                    false);
+            showEmptyList();
         } else {
             listCards.show(listHost, "list");
         }
+    }
+
+    private void showEmptyList() {
+        listState.showEmpty("Chưa có bộ thẻ nào.",
+                "Tạo bằng Nexora từ tài liệu, chủ đề, cuộc trò chuyện, hoặc tự tạo thẻ.");
+        showListState();
     }
 
     /** Bộ thẻ đầy đủ (có danh sách thẻ và tiến độ ôn của người dùng). */
@@ -332,7 +352,7 @@ public class FlashcardPanel extends JPanel {
             showDetailMessage("Đã xóa bộ thẻ.");
             screens.show(this, "decks");
         }
-        if (model.isEmpty()) showListMessage("Chưa có bộ thẻ nào.", false);
+        if (model.isEmpty()) showEmptyList();
     }
 
     public void cardRemoved(long cardId) {
@@ -490,9 +510,8 @@ public class FlashcardPanel extends JPanel {
         return "Ôn lại sau " + days + " ngày";
     }
 
-    private void showListMessage(String text, boolean error) {
-        listMessage.show(text, error);
-        listCards.show(listHost, "message");
+    private void showListState() {
+        listCards.show(listHost, "state");
     }
 
     private void showDetailMessage(String text) {
@@ -562,7 +581,7 @@ public class FlashcardPanel extends JPanel {
                 badge.setText(LearningUi.statusText(deck.getStatus(), deck.getJobStatus()));
                 badge.setForeground(LearningUi.statusColor(deck.getStatus()));
             }
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(deck.getTitle() + ", " + sub.getText() + ", " + badge.getText());
             return this;
@@ -598,7 +617,7 @@ public class FlashcardPanel extends JPanel {
             String schedule = schedule(card, System.currentTimeMillis());
             due.setText(schedule);
             due.setForeground(schedule.startsWith("Đến hạn") ? LearningUi.WARNING : MainTheme.MUTED);
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(card.getFront() + ", " + schedule);
             return this;

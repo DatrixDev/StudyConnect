@@ -1,6 +1,6 @@
 package com.studyconnect.client;
 
-import com.formdev.flatlaf.FlatLightLaf;
+import com.studyconnect.client.view.component.ThemeManager;
 import com.studyconnect.client.controller.AuthController;
 import com.studyconnect.client.network.file.FileTransferClient;
 import com.studyconnect.client.network.tcp.TCPClient;
@@ -91,37 +91,8 @@ public class ClientApplication {
         return fallback;
     }
 
+    /** FlatLaf, design token chung và chế độ Sáng/Tối đã lưu (spec §36). */
     private static void configureLookAndFeel() {
-        FlatLightLaf.setup();
-
-        UIManager.put("defaultFont", getSystemOptimalFont());
-
-        UIManager.put("Component.arc", 14);
-        UIManager.put("Button.arc", 14);
-        UIManager.put("TextComponent.arc", 12);
-
-        UIManager.put("Component.focusWidth", 1);
-        UIManager.put("Component.innerFocusWidth", 0);
-
-        UIManager.put("ScrollBar.width", 10);
-        UIManager.put("ScrollBar.thumbArc", 999);
-        UIManager.put("ScrollBar.trackArc", 999);
-
-        UIManager.put("ScrollBar.showButtons", false);
-        UIManager.put("Component.arrowType", "triangle");
-        UIManager.put("TextComponent.selectAllOnFocusPolicy", "once");
-        UIManager.put("ToolTip.arc", 10);
-    }
-
-    private static Font getSystemOptimalFont() {
-        GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
-        String[] fontNames = ge.getAvailableFontFamilyNames();
-
-        for (String fontName : fontNames) {
-            if ("Segoe UI".equalsIgnoreCase(fontName)) {
-                return new Font("Segoe UI", Font.PLAIN, 14);
-            }
-        }
-        return new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+        ThemeManager.installSaved();
     }
 }

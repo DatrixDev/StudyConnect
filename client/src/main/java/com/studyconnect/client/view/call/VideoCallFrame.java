@@ -2,6 +2,7 @@ package com.studyconnect.client.view.call;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.CallDTO;
+import com.studyconnect.common.ui.DesignTokens;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -15,8 +16,8 @@ import java.awt.image.BufferedImage;
 
 
 public class VideoCallFrame extends JFrame {
-    private static final Color VIDEO_BACKGROUND = new Color(16, 32, 52);
-    private static final Color VIDEO_TEXT = new Color(214, 226, 238);
+    private static final Color VIDEO_BACKGROUND = MainTheme.MEDIA_BACKGROUND;
+    private static final Color VIDEO_TEXT = MainTheme.ON_MEDIA_MUTED;
     
     private static final long REMOTE_STALE_MILLIS = 3000;
 
@@ -113,7 +114,7 @@ public class VideoCallFrame extends JFrame {
         header.add(statusWrapper, BorderLayout.EAST);
 
         MainTheme.RoundedPanel videoArea = new MainTheme.RoundedPanel(28);
-        videoArea.setFill(Color.WHITE);
+        videoArea.setFill(MainTheme.SURFACE);
         videoArea.setLayout(new BorderLayout());
         videoArea.setBorder(new EmptyBorder(16, 16, 20, 20));
 
@@ -139,15 +140,15 @@ public class VideoCallFrame extends JFrame {
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 32, 0));
         controls.setOpaque(false);
 
-        micButton = new ControlButton(new MicIcon(27), "Tắt mic", MainTheme.NAVY);
+        micButton = new ControlButton(new MicIcon(27), "Tắt mic", MainTheme.MEDIA_CONTROL);
         micButton.button.addActionListener(event -> {
             if (micListener != null) micListener.run();
         });
         controls.add(micButton);
 
         if (video) {
-            cameraButton = new ControlButton(MainTheme.svgIcon(MainTheme.IconType.VIDEO, 27, Color.WHITE),
-                    "Tắt camera", MainTheme.NAVY);
+            cameraButton = new ControlButton(MainTheme.svgIcon(MainTheme.IconType.VIDEO, 27, MainTheme.ON_PRIMARY),
+                    "Tắt camera", MainTheme.MEDIA_CONTROL);
             cameraButton.button.addActionListener(event -> {
                 if (cameraListener != null) cameraListener.run();
             });
@@ -156,8 +157,8 @@ public class VideoCallFrame extends JFrame {
             cameraButton = null;
         }
 
-        ControlButton endButton = new ControlButton(MainTheme.svgIcon(MainTheme.IconType.PHONE, 27, Color.WHITE),
-                "Kết thúc", MainTheme.DANGER);
+        ControlButton endButton = new ControlButton(MainTheme.svgIcon(MainTheme.IconType.PHONE, 27, MainTheme.ON_PRIMARY),
+                "Kết thúc", MainTheme.DANGER_SOLID);
         endButton.button.addActionListener(event -> requestEndCall());
         controls.add(endButton);
 
@@ -246,7 +247,7 @@ public class VideoCallFrame extends JFrame {
             return;
         }
         micButton.setCaption(enabled ? "Tắt mic" : "Bật mic");
-        micButton.setButtonColor(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+        micButton.setButtonColor(enabled ? MainTheme.MEDIA_CONTROL : MainTheme.DANGER_SOLID);
     }
 
     
@@ -267,7 +268,7 @@ public class VideoCallFrame extends JFrame {
         cameraOn = enabled;
         if (cameraButton == null) return;
         cameraButton.setCaption(enabled ? "Tắt camera" : "Bật camera");
-        cameraButton.setButtonColor(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+        cameraButton.setButtonColor(enabled ? MainTheme.MEDIA_CONTROL : MainTheme.DANGER_SOLID);
         localVideo.showMessage(enabled ? "Đang mở camera..." : "Camera đã tắt");
     }
 
@@ -396,7 +397,7 @@ public class VideoCallFrame extends JFrame {
             }
 
             if (mirror) {
-                g.setColor(new Color(255, 255, 255, 170));
+                g.setColor(DesignTokens.alpha(MainTheme.ON_MEDIA, 170));
                 g.setStroke(new BasicStroke(2f));
                 g.draw(new RoundRectangle2D.Float(1, 1, width - 2, height - 2, arc, arc));
             }
@@ -418,7 +419,7 @@ public class VideoCallFrame extends JFrame {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.translate(x, y);
             g.scale(size / 24.0, size / 24.0);
-            g.setColor(Color.WHITE);
+            g.setColor(MainTheme.ON_PRIMARY);
             g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(new RoundRectangle2D.Float(9, 2, 6, 12, 6, 6));
             g.draw(new Arc2D.Float(5, 6, 14, 12, 180, 180, Arc2D.OPEN));

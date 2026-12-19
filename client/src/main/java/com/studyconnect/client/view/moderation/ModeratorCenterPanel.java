@@ -9,6 +9,7 @@ import com.studyconnect.common.dto.ModerationPageDTO;
 import com.studyconnect.common.dto.ReportDTO;
 import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.protocol.Permission;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -141,12 +142,12 @@ public class ModeratorCenterPanel extends JPanel {
         summary.setText(text == null || text.isBlank() ? " " : text);
     }
 
-    public void setReportsLoading() { reports.showMessage("Đang tải báo cáo...", false); }
-    public void setRestrictionsLoading() { restrictions.showMessage("Đang tải hạn chế quyền...", false); }
-    public void setHistoryLoading() { history.showMessage("Đang tải lịch sử...", false); }
-    public void setReportsError(String message) { reports.showMessage(message, true); showReport(null); }
-    public void setRestrictionsError(String message) { restrictions.showMessage(message, true); showRestriction(null); }
-    public void setHistoryError(String message) { history.showMessage(message, true); showAction(null); }
+    public void setReportsLoading() { reports.showLoading("Đang tải báo cáo..."); }
+    public void setRestrictionsLoading() { restrictions.showLoading("Đang tải hạn chế quyền..."); }
+    public void setHistoryLoading() { history.showLoading("Đang tải lịch sử..."); }
+    public void setReportsError(String message) { reports.showError(message, true); showReport(null); }
+    public void setRestrictionsError(String message) { restrictions.showError(message, true); showRestriction(null); }
+    public void setHistoryError(String message) { history.showError(message, true); showAction(null); }
 
     public void setReports(ModerationPageDTO page) {
         reports.setPage(page == null ? List.of() : page.getReports(), page);
@@ -296,7 +297,7 @@ public class ModeratorCenterPanel extends JPanel {
 
     private static JComponent detailCard(String title, JTextArea text, JComponent buttons) {
         JPanel card = new JPanel(new BorderLayout(0, 10));
-        card.setBackground(Color.WHITE);
+        card.setBackground(MainTheme.SURFACE);
         card.setBorder(new CompoundBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
                 new EmptyBorder(14, 16, 14, 16)));
         card.setMinimumSize(new Dimension(300, 0));
@@ -306,7 +307,7 @@ public class ModeratorCenterPanel extends JPanel {
         card.add(label, BorderLayout.NORTH);
         JScrollPane scroll = new JScrollPane(text);
         scroll.setBorder(null);
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
         card.add(scroll, BorderLayout.CENTER);
         if (buttons != null) card.add(buttons, BorderLayout.SOUTH);
         return card;
@@ -319,7 +320,7 @@ public class ModeratorCenterPanel extends JPanel {
         area.setWrapStyleWord(true);
         area.setFont(MainTheme.font(Font.PLAIN, 13));
         area.setForeground(MainTheme.TEXT);
-        area.setBackground(Color.WHITE);
+        area.setBackground(MainTheme.SURFACE);
         area.setOpaque(true);
         area.setBorder(null);
         return area;
@@ -329,7 +330,7 @@ public class ModeratorCenterPanel extends JPanel {
 
     private void reloadReports(int page) {
         if (actions == null || !CurrentUser.has(Permission.REPORT_VIEW)) {
-            reports.showMessage("Cần quyền xem báo cáo vi phạm.", true);
+            reports.showError("Cần quyền xem báo cáo vi phạm.", false);
             return;
         }
         ModerationCommandDTO filter = new ModerationCommandDTO();
@@ -566,7 +567,8 @@ public class ModeratorCenterPanel extends JPanel {
         final JPanel component = new JPanel(new BorderLayout(0, 6));
         private final CardLayout cards = new CardLayout();
         private final JPanel host = new JPanel(cards);
-        private final JLabel message = new JLabel("", SwingConstants.CENTER);
+        private final StateView state = new StateView();
+        private final java.util.function.IntConsumer pageLoader;
         private final JLabel pageLabel = new JLabel(" ", SwingConstants.CENTER);
         private final JButton previous = MainTheme.textButton("‹ Trang trước", false);
         private final JButton next = MainTheme.textButton("Trang sau ›", false);
@@ -575,6 +577,7 @@ public class ModeratorCenterPanel extends JPanel {
 
         PagedList(ListCellRenderer<T> renderer, String emptyText, java.util.function.IntConsumer pageLoader) {
             this.emptyText = emptyText;
+            this.pageLoader = pageLoader;
             list.setCellRenderer(renderer);
             list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             component.setOpaque(false);
@@ -582,11 +585,10 @@ public class ModeratorCenterPanel extends JPanel {
             component.setMinimumSize(new Dimension(320, 0));
             host.setOpaque(false);
             host.add(MainTheme.scrollPane(list), "list");
-            message.setFont(MainTheme.font(Font.PLAIN, 13));
-            JPanel center = new JPanel(new GridBagLayout());
-            center.setOpaque(false);
-            center.add(message);
-            host.add(center, "message");
+            state.setTextWidth(240);
+            state.showEmpty("Chưa tải danh sách", null);
+            host.add(state, "message");
+            cards.show(host, "message");
             JPanel pager = new JPanel(new BorderLayout());
             pager.setOpaque(false);
             pageLabel.setFont(MainTheme.font(Font.PLAIN, 12));
@@ -604,16 +606,23 @@ public class ModeratorCenterPanel extends JPanel {
             next.setEnabled(false);
         }
 
-        void showMessage(String text, boolean error) {
-            message.setText("<html><center>" + escape(text) + "</center></html>");
-            message.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
+        void showLoading(String text) {
+            state.showLoading(text);
             cards.show(host, "message");
-            if (error) {
-                model.clear();
-                previous.setEnabled(false);
-                next.setEnabled(false);
-                pageLabel.setText(" ");
-            }
+        }
+
+        /** Lỗi tải: xóa danh sách; {@code retry} = có nút "Thử lại" tải lại trang đang xem (không có khi thiếu quyền). */
+        void showError(String text, boolean retry) {
+            state.showError(text, retry ? () -> pageLoader.accept(page) : null);
+            cards.show(host, "message");
+            model.clear();
+            previous.setEnabled(false);
+            next.setEnabled(false);
+            pageLabel.setText(" ");
+        }
+
+        StateView state() {
+            return state;
         }
 
         void setPage(List<T> items, ModerationPageDTO data) {
@@ -628,7 +637,8 @@ public class ModeratorCenterPanel extends JPanel {
             previous.setEnabled(page > 0);
             next.setEnabled(page + 1 < pages);
             if (items.isEmpty()) {
-                showMessage(emptyText, false);
+                state.showEmpty(emptyText, null);
+                cards.show(host, "message");
                 return;
             }
             cards.show(host, "list");
@@ -647,10 +657,6 @@ public class ModeratorCenterPanel extends JPanel {
             if (item instanceof ModerationActionDTO action) return action.getId();
             return 0;
         }
-    }
-
-    private static String escape(String text) {
-        return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     // ===== Hiển thị dòng =====
@@ -684,9 +690,9 @@ public class ModeratorCenterPanel extends JPanel {
 
         void paintRow(boolean selected, String badgeText, boolean alert) {
             badge.setText(badgeText);
-            badge.setBackground(selected ? MainTheme.TEAL : (alert ? new Color(254, 236, 236) : MainTheme.MINT));
-            badge.setForeground(selected ? Color.WHITE : (alert ? MainTheme.DANGER : MainTheme.TEAL_DARK));
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            badge.setBackground(selected ? MainTheme.TEAL : (alert ? MainTheme.DANGER_SOFT : MainTheme.MINT));
+            badge.setForeground(selected ? MainTheme.ON_PRIMARY : (alert ? MainTheme.DANGER : MainTheme.TEAL_DARK));
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
         }
     }
 

@@ -4,6 +4,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.LearningCommandDTO;
 import com.studyconnect.common.dto.LearningSourceDTO;
 import com.studyconnect.common.dto.RecommendationDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -32,7 +33,7 @@ public class RecommendationPanel extends JPanel {
     };
     private final CardLayout cards = new CardLayout();
     private final JPanel host = new JPanel(cards);
-    private final LearningUi.Message message = new LearningUi.Message();
+    private final StateView stateView = new StateView();
     private final JButton preview = MainTheme.textButton("Xem trước", false);
     private final JButton learn = MainTheme.textButton("Học với Nexora", false);
     private final JButton refresh = MainTheme.textButton("Làm mới", false);
@@ -43,7 +44,8 @@ public class RecommendationPanel extends JPanel {
         setOpaque(false);
         add(preferencesCard(), BorderLayout.NORTH);
         add(listCard(), BorderLayout.CENTER);
-        showMessage("Chưa tải gợi ý.", false);
+        stateView.showEmpty("Chưa tải gợi ý.", null);
+        showState();
     }
 
     private JComponent preferencesCard() {
@@ -81,9 +83,7 @@ public class RecommendationPanel extends JPanel {
         addLearnItem(menu, "Tạo đề trắc nghiệm", LearningCommandDTO.KIND_QUIZ);
         addLearnItem(menu, "Tạo thẻ ghi nhớ", LearningCommandDTO.KIND_FLASHCARD);
         learn.addActionListener(event -> menu.show(learn, 0, learn.getHeight()));
-        refresh.addActionListener(event -> {
-            if (page.actions() != null) page.actions().loadRecommendations();
-        });
+        refresh.addActionListener(event -> reload());
         buttons.add(preview);
         buttons.add(learn);
         buttons.add(refresh);
@@ -95,10 +95,15 @@ public class RecommendationPanel extends JPanel {
         list.addListSelectionListener(event -> updateButtons());
         host.setOpaque(false);
         host.add(MainTheme.scrollPane(list), "list");
-        host.add(message, "message");
+        host.add(stateView, "state");
         card.add(host, BorderLayout.CENTER);
         updateButtons();
         return card;
+    }
+
+    /** Tải lại gợi ý (nút "Làm mới" và "Thử lại" dùng chung). */
+    private void reload() {
+        if (page.actions() != null) page.actions().loadRecommendations();
     }
 
     private void addLearnItem(JPopupMenu menu, String label, String kind) {
@@ -134,12 +139,19 @@ public class RecommendationPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (model.isEmpty()) showMessage("Đang tìm tài liệu phù hợp...", false);
+        if (model.isEmpty()) {
+            stateView.showLoading("Đang tìm tài liệu phù hợp...");
+            showState();
+        }
     }
 
     public void showError(String text) {
-        if (model.isEmpty()) showMessage(text, true);
-        else page.showNotice(text, true);
+        if (model.isEmpty()) {
+            stateView.showError(text, page.actions() == null ? null : this::reload);
+            showState();
+        } else {
+            page.showNotice(text, true);
+        }
     }
 
     public void setRecommendations(RecommendationDTO value) {
@@ -153,8 +165,9 @@ public class RecommendationPanel extends JPanel {
         model.clear();
         if (value.getItems() != null) for (RecommendationDTO.Item item : value.getItems()) model.addElement(item);
         if (model.isEmpty()) {
-            showMessage("Chưa có gợi ý phù hợp. Hãy nhập chủ đề quan tâm ở trên, hoặc bật dùng lịch sử xem/tải tài liệu.",
-                    false);
+            stateView.showEmpty("Chưa có gợi ý phù hợp.",
+                    "Hãy nhập chủ đề quan tâm ở trên, hoặc bật dùng lịch sử xem/tải tài liệu.");
+            showState();
         } else {
             cards.show(host, "list");
         }
@@ -174,9 +187,8 @@ public class RecommendationPanel extends JPanel {
         return message == null || message.isBlank() || base.equals(message) ? base : base + " " + message;
     }
 
-    private void showMessage(String text, boolean error) {
-        message.show(text, error);
-        cards.show(host, "message");
+    private void showState() {
+        cards.show(host, "state");
     }
 
     // Kiểm thử
@@ -241,7 +253,7 @@ public class RecommendationPanel extends JPanel {
             parts.add(item.getDownloads() + " lượt tải");
             sub.setText(String.join(" • ", parts));
             reason.setText(item.getReasonText() == null ? " " : item.getReasonText());
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(item.getTitle() + ", " + sub.getText() + ", " + reason.getText());
             return this;

@@ -76,6 +76,7 @@ import com.studyconnect.server.view.FilePanel;
 import com.studyconnect.server.view.ServerFrame;
 import com.studyconnect.server.view.ServerTheme;
 import com.studyconnect.server.view.SettingsPanel;
+import com.studyconnect.server.view.ServerThemeManager;
 import com.studyconnect.server.view.DocumentAdminPanel;
 import com.studyconnect.server.view.DocumentStatsPanel;
 import com.studyconnect.server.model.dao.DocumentAdminDAO;
@@ -1976,8 +1977,9 @@ public class ServerController implements ServerEventListener {
                 panel.setBusy(false);
                 try {
                     get();
+                    ServerThemeManager.apply(ServerConfig.current().getUiTheme());
                     panel.setConfig(ServerConfig.current());
-                    panel.setStatus("Đã lưu. Database, phiên đăng nhập và nhật ký áp dụng ngay"
+                    panel.setStatus("Đã lưu. Database, phiên đăng nhập, giao diện và nhật ký áp dụng ngay"
                             + (running ? "; cổng mạng, thread pool, timeout và lưu trữ áp dụng khi khởi động lại Server."
                             : "."), false);
                 } catch (InterruptedException exception) {

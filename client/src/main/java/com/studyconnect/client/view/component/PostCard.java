@@ -473,7 +473,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         person.add(identity, BorderLayout.CENTER);
 
         tagLabel.setOpaque(true);
-        tagLabel.setBackground(new Color(225, 248, 242));
+        tagLabel.setBackground(MainTheme.MINT);
         tagLabel.setForeground(MainTheme.TEAL_DARK);
         tagLabel.setFont(MainTheme.font(Font.BOLD, 12));
         tagLabel.setBorder(new EmptyBorder(7, 13, 7, 13));
@@ -685,7 +685,7 @@ public class PostCard extends MainTheme.RoundedPanel {
     }
 
     private void updateLikeButton() {
-        Color color = liked ? new Color(24, 119, 242) : MainTheme.NAVY;
+        Color color = liked ? MainTheme.INFO : MainTheme.NAVY;
         likeButton.setText("Thích (" + likeCount + ")");
         likeButton.setForeground(color);
         likeButton.setIcon(

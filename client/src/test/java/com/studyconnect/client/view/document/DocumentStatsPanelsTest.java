@@ -4,11 +4,14 @@ import com.studyconnect.common.dto.ContributionStatsDTO;
 import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.common.dto.LeaderboardDTO;
 import com.studyconnect.common.dto.StatsPointDTO;
+import com.studyconnect.common.ui.StateView;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.studyconnect.client.view.StateViews.shown;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DocumentStatsPanelsTest {
@@ -48,10 +51,13 @@ class DocumentStatsPanelsTest {
     @Test
     void contributionShowsServerNumbersAndHidesViewsWithoutV12() {
         ContributionPanel panel = new ContributionPanel();
-        assertTrue(panel.messageText().contains("Chưa tải"));
+        assertEquals(StateView.Kind.EMPTY, shown(panel).kind());
+        assertTrue(shown(panel).titleText().contains("Chưa tải"));
         panel.showLoading();
-        assertTrue(panel.messageText().contains("Đang tải"));
+        assertEquals(StateView.Kind.LOADING, shown(panel).kind());
+        assertTrue(shown(panel).titleText().contains("Đang tải"));
         panel.setStats(stats(true));
+        assertNull(shown(panel), "Có số liệu thì ẩn khung trạng thái");
         assertEquals("4", panel.cardValues().get(0));
         assertEquals("27", panel.cardValues().get(1));
         assertEquals("80", panel.cardValues().get(2));
@@ -63,9 +69,21 @@ class DocumentStatsPanelsTest {
         assertEquals("--", panel.cardValues().get(2), "Server chưa có V12: không hiện số lượt xem giả");
         assertEquals(1, panel.chart().series().size(), "Chỉ còn cột tải lên");
 
+        panel.showError("Mất kết nối tạm thời");
+        assertNull(shown(panel), "Đã có số liệu thì giữ nguyên, chỉ báo lỗi ở chân trang");
+        assertEquals("4", panel.cardValues().get(0));
+
         ContributionPanel failed = new ContributionPanel();
+        AtomicInteger refreshes = new AtomicInteger();
+        failed.setRefreshAction(refreshes::incrementAndGet);
         failed.showError("Server chưa bật thống kê tài liệu");
+        StateView error = shown(failed);
+        assertEquals(StateView.Kind.ERROR, error.kind());
+        assertTrue(error.detailText().contains("Server chưa bật"));
         assertTrue(failed.messageText().contains("Server chưa bật"));
+        assertTrue(error.actionButton().isVisible());
+        error.actionButton().doClick();
+        assertEquals(1, refreshes.get(), "Thử lại dùng đúng thao tác tải lại của màn hình");
     }
 
     private static LeaderboardDTO.Entry user(int rank, long id, String name, long value) {
@@ -104,6 +122,37 @@ class DocumentStatsPanelsTest {
         assertEquals(List.of(LeaderboardDTO.ALL), periods);
         panel.selectPeriod("YEAR", true);
         assertEquals(1, periods.size(), "Bỏ qua kỳ không hợp lệ");
+    }
+
+    @Test
+    void leaderboardStatesUseSharedStateViewAndRetryReloadsSelectedPeriod() {
+        LeaderboardPanel panel = new LeaderboardPanel();
+        assertEquals(StateView.Kind.EMPTY, shown(panel).kind());
+        assertEquals("Chưa tải bảng xếp hạng.", shown(panel).titleText());
+        panel.showLoading();
+        assertEquals(StateView.Kind.LOADING, shown(panel).kind());
+
+        panel.showError(null);
+        StateView error = shown(panel);
+        assertEquals(StateView.Kind.ERROR, error.kind());
+        assertEquals("Không thể tải bảng xếp hạng.", error.detailText());
+        assertFalse(error.actionButton().isVisible(), "Chưa có thao tác tải lại thì không hiện nút Thử lại");
+
+        List<String> periods = new ArrayList<>();
+        panel.setPeriodListener(periods::add);
+        panel.selectPeriod(LeaderboardDTO.MONTH, false);
+        panel.showError("Mất kết nối");
+        error = shown(panel);
+        assertEquals("Mất kết nối", error.detailText());
+        assertTrue(error.actionButton().isVisible());
+        error.actionButton().doClick();
+        assertEquals(List.of(LeaderboardDTO.MONTH), periods, "Thử lại tải lại đúng kỳ đang chọn");
+
+        LeaderboardDTO board = new LeaderboardDTO();
+        board.setPeriod(LeaderboardDTO.MONTH);
+        board.setGeneratedAt(1_800_000_000_000L);
+        panel.setBoard(board);
+        assertNull(shown(panel), "Có bảng xếp hạng thì ẩn khung trạng thái");
     }
 
     @Test

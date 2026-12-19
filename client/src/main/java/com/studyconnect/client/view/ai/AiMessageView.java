@@ -4,6 +4,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.client.view.message.MessageBubble;
 import com.studyconnect.common.dto.AiJobEventDTO;
 import com.studyconnect.common.dto.AiMessageDTO;
+import com.studyconnect.common.ui.ThemeHtml;
 import com.studyconnect.common.dto.AiSourceDTO;
 import com.studyconnect.common.dto.MessageDTO;
 
@@ -50,10 +51,10 @@ public final class AiMessageView extends JPanel {
         }
     }
 
-    static final Color OCR_TINT = new Color(255, 244, 222);
-    static final Color OCR_TEXT = new Color(146, 90, 0);
-    static final Color VISION_TINT = new Color(232, 240, 254);
-    static final Color VISION_TEXT = new Color(30, 86, 184);
+    static final Color OCR_TINT = MainTheme.WARNING_SOFT;
+    static final Color OCR_TEXT = MainTheme.WARNING;
+    static final Color VISION_TINT = MainTheme.INFO_SOFT;
+    static final Color VISION_TEXT = MainTheme.INFO;
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
 
     private final AiMessageDTO message;
@@ -112,7 +113,7 @@ public final class AiMessageView extends JPanel {
 
     private void buildAssistant(boolean latest, Actions actions) {
         MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(16);
-        card.setFill(AiMessageDTO.FAILED.equals(message.getStatus()) ? new Color(254, 242, 242) : Color.WHITE);
+        card.setFill(AiMessageDTO.FAILED.equals(message.getStatus()) ? MainTheme.DANGER_SOFT : MainTheme.SURFACE);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new EmptyBorder(10, 14, 12, 16));
 
@@ -306,31 +307,56 @@ public final class AiMessageView extends JPanel {
      * nội dung chỉ chứa các thẻ định dạng do SafeMarkdown sinh ra.
      */
     public static final class HtmlView extends JEditorPane {
+        private final String bodyHtml;
+
         public HtmlView(String bodyHtml) {
-            HTMLEditorKit kit = new HTMLEditorKit();
-            StyleSheet css = new StyleSheet();
-            css.addRule("body { font-family: 'Segoe UI', sans-serif; font-size: 13pt; color: #123153; margin: 0; }");
-            css.addRule("p { margin-top: 0; margin-bottom: 6px; }");
-            css.addRule("h2, h3, h4 { color: #073b70; margin-top: 4px; margin-bottom: 4px; }");
-            css.addRule("code { font-family: Consolas, monospace; background-color: #eaf8f5; color: #007866; }");
-            css.addRule("pre { font-family: Consolas, monospace; background-color: #f3f6f9; "
-                    + "border: 1px solid #cfdce7; padding: 6px; margin-bottom: 6px; }");
-            css.addRule("blockquote { color: #718096; border-left: 3px solid #009b83; padding-left: 8px; margin-left: 0; }");
-            css.addRule("table { border: 1px solid #cfdce7; margin-bottom: 6px; }");
-            css.addRule("th { background-color: #eaf8f5; color: #073b70; border: 1px solid #cfdce7; }");
-            css.addRule("td { border: 1px solid #cfdce7; }");
-            css.addRule("ul, ol { margin-top: 0; margin-bottom: 6px; margin-left: 22px; }");
-            css.addRule(".math { font-family: Serif; color: #073b70; }");
-            css.addRule("div.math { font-size: 14pt; margin-top: 2px; margin-bottom: 8px; margin-left: 16px; }");
-            kit.setStyleSheet(css);
-            setEditorKit(kit);
+            this.bodyHtml = bodyHtml;
             setEditable(false);
             setOpaque(false);
             setFocusable(true);
             setBorder(BorderFactory.createEmptyBorder());
             putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.FALSE);
-            setText("<html><body>" + bodyHtml + "</body></html>");
+            applyStyle();
             setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+
+        /** Đổi chế độ Sáng/Tối: dựng lại stylesheet theo màu mới. */
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (bodyHtml != null) applyStyle();
+        }
+
+        private void applyStyle() {
+            HTMLEditorKit kit = new HTMLEditorKit();
+            kit.setStyleSheet(styleSheet());
+            setEditorKit(kit);
+            setText("<html><body>" + bodyHtml + "</body></html>");
+        }
+
+        static StyleSheet styleSheet() {
+            String text = ThemeHtml.css(MainTheme.TEXT);
+            String heading = ThemeHtml.css(MainTheme.NAVY);
+            String border = ThemeHtml.css(MainTheme.BORDER);
+            String soft = ThemeHtml.css(MainTheme.MINT);
+            StyleSheet css = new StyleSheet();
+            css.addRule("body { font-family: 'Segoe UI', sans-serif; font-size: 13pt; color: " + text + "; margin: 0; }");
+            css.addRule("p { margin-top: 0; margin-bottom: 6px; }");
+            css.addRule("h2, h3, h4 { color: " + heading + "; margin-top: 4px; margin-bottom: 4px; }");
+            css.addRule("code { font-family: Consolas, monospace; background-color: " + soft + "; color: "
+                    + ThemeHtml.css(MainTheme.TEAL_DARK) + "; }");
+            css.addRule("pre { font-family: Consolas, monospace; background-color: "
+                    + ThemeHtml.css(MainTheme.SURFACE_SUNKEN) + "; color: " + text + "; "
+                    + "border: 1px solid " + border + "; padding: 6px; margin-bottom: 6px; }");
+            css.addRule("blockquote { color: " + ThemeHtml.css(MainTheme.MUTED) + "; border-left: 3px solid "
+                    + ThemeHtml.css(MainTheme.TEAL) + "; padding-left: 8px; margin-left: 0; }");
+            css.addRule("table { border: 1px solid " + border + "; margin-bottom: 6px; }");
+            css.addRule("th { background-color: " + soft + "; color: " + heading + "; border: 1px solid " + border + "; }");
+            css.addRule("td { border: 1px solid " + border + "; }");
+            css.addRule("ul, ol { margin-top: 0; margin-bottom: 6px; margin-left: 22px; }");
+            css.addRule(".math { font-family: Serif; color: " + heading + "; }");
+            css.addRule("div.math { font-size: 14pt; margin-top: 2px; margin-bottom: 8px; margin-left: 16px; }");
+            return css;
         }
 
         @Override

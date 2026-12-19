@@ -1,5 +1,6 @@
 package com.studyconnect.server.view;
 
+import com.studyconnect.common.ui.StateView;
 import com.studyconnect.common.util.DocumentFormats;
 import com.studyconnect.server.model.dao.DocumentAdminDAO;
 
@@ -44,6 +45,10 @@ public class DocumentAdminPanel extends JPanel {
         }
     };
     private final JTable table = new JTable(model);
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel center = new JPanel(centerCards);
+    private final StateView stateView = new StateView();
+    private final RowMenu<Row> rowMenu;
     private final JLabel statusLabel = new JLabel(" ");
     private final JButton previousButton = ServerTheme.secondaryButton("‹ Trang trước");
     private final JButton nextButton = ServerTheme.secondaryButton("Trang sau ›");
@@ -101,7 +106,13 @@ public class DocumentAdminPanel extends JPanel {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         int[] widths = {50, 230, 160, 50, 80, 130, 120, 80, 45, 45, 55, 50, 60, 130};
         for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        center.setOpaque(false);
+        center.add(new JScrollPane(table), "table");
+        JPanel stateHost = ServerTheme.card(new BorderLayout());
+        stateHost.add(stateView, BorderLayout.CENTER);
+        center.add(stateHost, "state");
+        add(center, BorderLayout.CENTER);
+        rowMenu = RowMenu.install(table, this::getSelected, () -> doubleClickAction);
 
         JPanel footer = new JPanel(new BorderLayout(8, 0));
         footer.setOpaque(false);
@@ -157,6 +168,7 @@ public class DocumentAdminPanel extends JPanel {
         if (needsSelection) {
             selectionButtons.add(button);
             button.setEnabled(false);
+            rowMenu.addEntry(text, action, button);
         }
         actions.add(button);
         return button;
@@ -216,14 +228,34 @@ public class DocumentAdminPanel extends JPanel {
     public void setLoading() {
         statusLabel.setForeground(ServerTheme.MUTED);
         statusLabel.setText("Đang tải dữ liệu...");
+        if (rows.isEmpty()) {
+            stateView.showLoading("Đang tải tài liệu...");
+            showState();
+        }
     }
 
     public void showError(String message) {
         rows.clear();
         model.setRowCount(0);
+        String text = message == null ? "Không thể tải dữ liệu." : message;
         statusLabel.setForeground(ServerTheme.DANGER);
-        statusLabel.setText(message == null ? "Không thể tải dữ liệu." : message);
+        statusLabel.setText(text);
+        stateView.showError(text, () -> requery(offset));
+        showState();
         updateButtons();
+    }
+
+    /** Trạng thái đang hiện ở giữa (null khi đang hiện bảng). Dùng cho test. */
+    StateView.Kind centerState() {
+        return center.getComponent(0).isVisible() ? null : stateView.kind();
+    }
+
+    JPopupMenu rowMenu() {
+        return rowMenu.populate() ? rowMenu : null;
+    }
+
+    private void showState() {
+        centerCards.show(center, "state");
     }
 
     public void setPage(List<Row> page, long totalRows, int pageOffset) {
@@ -240,6 +272,13 @@ public class DocumentAdminPanel extends JPanel {
             if (row.document().id() == selectedId) restore = i;
         }
         if (restore >= 0) table.getSelectionModel().setSelectionInterval(restore, restore);
+        if (rows.isEmpty()) {
+            stateView.showEmpty("Không có tài liệu nào khớp bộ lọc",
+                    "Thử bỏ bớt bộ lọc. Nếu thư viện chưa từng có dữ liệu, hãy kiểm tra migration V9 đã được áp dụng.");
+            showState();
+        } else {
+            centerCards.show(center, "table");
+        }
         updatePaging();
         updateButtons();
     }

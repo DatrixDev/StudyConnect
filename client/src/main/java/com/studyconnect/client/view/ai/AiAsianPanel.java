@@ -7,6 +7,7 @@ import com.studyconnect.common.dto.AiJobEventDTO;
 import com.studyconnect.common.dto.AiMessageDTO;
 import com.studyconnect.common.dto.AiStatusDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -45,6 +46,8 @@ public class AiAsianPanel extends JPanel {
 
     private final List<DraftConversation> drafts = new ArrayList<>();
     private final JPanel historyList = new JPanel();
+    /** Trạng thái trống của danh sách lịch sử (cột hẹp nên thu gọn chữ). */
+    private final StateView historyState = new StateView();
     private final JPanel chatCard = new JPanel(new CardLayout());
     private final JTextField search = new JTextField();
     private final JLabel chatTitle = new JLabel("NEXORA AI");
@@ -142,12 +145,12 @@ public class AiAsianPanel extends JPanel {
     private void createUi() {
         MainTheme.RoundedPanel sidebar = new MainTheme.RoundedPanel(18);
         sidebar.setLayout(new BorderLayout(0, 12));
-        sidebar.setBackground(Color.WHITE);
+        sidebar.setBackground(MainTheme.SURFACE);
         sidebar.setPreferredSize(new Dimension(285, 0));
         sidebar.setBorder(new EmptyBorder(15, 13, 15, 13));
 
         JButton newChat = actionButton("Chat mới", true);
-        newChat.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 20, Color.WHITE));
+        newChat.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 20, MainTheme.ON_PRIMARY));
         newChat.setIconTextGap(10);
         newChat.setAlignmentX(Component.LEFT_ALIGNMENT);
         newChat.addActionListener(e -> newChat());
@@ -191,11 +194,13 @@ public class AiAsianPanel extends JPanel {
             }
         });
         historyList.setLayout(new BoxLayout(historyList, BoxLayout.Y_AXIS));
-        historyList.setBackground(Color.WHITE);
+        historyList.setBackground(MainTheme.SURFACE);
+        historyState.setTextWidth(180);
+        historyState.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JScrollPane historyScroll = new JScrollPane(historyList);
         historyScroll.setBorder(null);
-        historyScroll.getViewport().setBackground(Color.WHITE);
+        historyScroll.getViewport().setBackground(MainTheme.SURFACE);
         historyScroll.getVerticalScrollBar().setUnitIncrement(16);
         sidebar.add(historyScroll, BorderLayout.CENTER);
 
@@ -205,11 +210,11 @@ public class AiAsianPanel extends JPanel {
 
         MainTheme.RoundedPanel right = new MainTheme.RoundedPanel(18);
         right.setLayout(new BorderLayout());
-        right.setBackground(Color.WHITE);
+        right.setBackground(MainTheme.SURFACE);
         right.setBorder(new EmptyBorder(4, 4, 4, 4));
 
         JPanel chatHeader = new JPanel(new BorderLayout(12, 0));
-        chatHeader.setBackground(Color.WHITE);
+        chatHeader.setBackground(MainTheme.SURFACE);
         JLabel logo = new JLabel(MainTheme.svgIcon(MainTheme.IconType.GRADUATION_CAP, 36, MainTheme.TEAL));
 
         JPanel titleGroup = new JPanel();
@@ -235,7 +240,7 @@ public class AiAsianPanel extends JPanel {
         chatHeader.add(logo, BorderLayout.WEST);
         chatHeader.add(titleGroup, BorderLayout.CENTER);
         chatHeader.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(220, 230, 235)),
+                BorderFactory.createMatteBorder(0, 0, 1, 0, MainTheme.DIVIDER),
                 new EmptyBorder(10, 12, 10, 12)));
         right.add(chatHeader, BorderLayout.NORTH);
 
@@ -643,7 +648,7 @@ public class AiAsianPanel extends JPanel {
 
     private void redrawServerHistory() {
         if (conversations.isEmpty()) {
-            historyList.add(emptyLabel(search.getText().isBlank() ? "Chưa có cuộc trò chuyện"
+            historyList.add(historyEmpty(search.getText().isBlank() ? "Chưa có cuộc trò chuyện"
                     : "Không tìm thấy cuộc trò chuyện"));
             return;
         }
@@ -715,7 +720,7 @@ public class AiAsianPanel extends JPanel {
 
     private void redrawDraftHistory() {
         String filter = search.getText().trim().toLowerCase(Locale.ROOT);
-        if (drafts.isEmpty()) historyList.add(emptyLabel("Chưa có cuộc trò chuyện"));
+        if (drafts.isEmpty()) historyList.add(historyEmpty("Chưa có cuộc trò chuyện"));
         for (DraftConversation draft : drafts) {
             if (!draft.title.toLowerCase(Locale.ROOT).contains(filter)) continue;
             JButton item = historyButton(draft.title, draft.time, draft == active);
@@ -728,11 +733,15 @@ public class AiAsianPanel extends JPanel {
         }
     }
 
-    private static JLabel emptyLabel(String text) {
-        JLabel none = new JLabel(text);
-        none.setForeground(MainTheme.MUTED);
-        none.setBorder(new EmptyBorder(22, 5, 4, 5));
-        return none;
+    /** Trạng thái trống gọn ở đầu danh sách lịch sử (không giãn hết chiều cao cột). */
+    private StateView historyEmpty(String title) {
+        historyState.showEmpty(title, null);
+        historyState.setMaximumSize(new Dimension(Integer.MAX_VALUE, historyState.getPreferredSize().height));
+        return historyState;
+    }
+
+    StateView historyState() {
+        return historyState;
     }
 
     private static JButton historyButton(String title, String detail, boolean selected) {
@@ -741,7 +750,7 @@ public class AiAsianPanel extends JPanel {
         item.setHorizontalAlignment(SwingConstants.LEFT);
         item.setFont(MainTheme.font(Font.PLAIN, 12));
         item.setForeground(MainTheme.NAVY);
-        item.setBackground(selected ? TINT : Color.WHITE);
+        item.setBackground(selected ? TINT : MainTheme.SURFACE);
         item.setFocusPainted(false);
         item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         item.putClientProperty("FlatLaf.style", "arc: 30; borderWidth: 0; focusWidth: 0; innerFocusWidth: 0");
@@ -771,8 +780,8 @@ public class AiAsianPanel extends JPanel {
     private static JButton actionButton(String caption, boolean primary) {
         JButton button = new JButton(caption);
         button.setFont(MainTheme.font(Font.BOLD, 15));
-        button.setForeground(primary ? Color.WHITE : MainTheme.NAVY);
-        button.setBackground(primary ? MainTheme.TEAL : Color.WHITE);
+        button.setForeground(primary ? MainTheme.ON_PRIMARY : MainTheme.NAVY);
+        button.setBackground(primary ? MainTheme.TEAL : MainTheme.SURFACE);
         button.setFocusPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.putClientProperty("JButton.buttonType", "roundRect");

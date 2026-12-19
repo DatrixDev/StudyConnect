@@ -1,6 +1,118 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n) và Giai đoạn 7 (sao lưu/khôi phục có kiểm chứng, chế độ bảo trì, TLS cho TCP/File, mã hóa media UDP, giới hạn kết nối theo IP, kiểm nội dung tệp tải lên, Trung tâm bảo mật, compose AI stack, rà soát bảo mật); chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n, sao lưu, TLS theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n) Giai đoạn 7 (sao lưu/khôi phục có kiểm chứng, chế độ bảo trì, TLS cho TCP/File, mã hóa media UDP, giới hạn kết nối theo IP, kiểm nội dung tệp tải lên, Trung tâm bảo mật, compose AI stack, rà soát bảo mật) và Giai đoạn 8 (design token chung, Sáng/Tối, trạng thái tải/trống/lỗi thống nhất, bảng quản trị phân trang/menu chuột phải, mục Nexora AI gộp Trò chuyện + Học tập); chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n, sao lưu, TLS theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 8 (20/12/2026) — XONG MÃ/TEST, CHỜ NGHIỆM THU GIAO DIỆN TRÊN MÀN HÌNH THẬT
+
+Nhánh `feature/phase8-ui-theme` tách từ commit cuối của Giai đoạn 7 (`92b6331`). Các commit chỉ ở máy này: **chưa push,
+chưa động tới VPS hay database thật.** Không có migration, không đổi giao thức, không thêm dependency (FlatLaf đã có sẵn).
+
+Hướng dẫn: `docs/UI_GUIDE.md`.
+
+### Đã làm
+- **Design token chung (§36)**:
+  - `common/ui/DesignTokens` là bảng màu, cỡ chữ, khoảng cách, bo góc dùng chung cho Client và GUI Server. Trước đây
+    Server có bảng màu riêng.
+  - Màu là `ThemeColor`, đọc theo chế độ hiện tại mỗi lần vẽ. Các hằng cũ (`MainTheme.NAVY`, `TEAL`, `ServerTheme.*`,
+    `AuthTheme.*`) giữ tên và trỏ về token.
+  - Giữ màu thương hiệu (navy `#073B70`, xanh ngọc `#009B83`). Ở chế độ Sáng, chữ phụ, màu lỗi và màu thành công đậm
+    hơn một chút để đạt tương phản WCAG 4.5:1.
+  - Thay mọi màu viết cứng trong khoảng 60 lớp View của Client/Server bằng token. Màu cố ý giữ (màu loại tệp, mặt
+    trời trang trí, nền trong suốt) ghi chú `token-exempt`.
+  - Test chặn `HardcodedColorGuardTest` ở cả hai module.
+- **Sáng/Tối (§36)**:
+  - Client: nút mặt trăng/mặt trời trên thanh trên cùng; đổi ngay, lưu ở `~/.studyconnect/client-ui.properties`.
+  - GUI Server: "Cài đặt Server" → "Giao diện"; áp dụng khi lưu, lưu `ui.theme` trong `server.properties`.
+  - Đổi chế độ cập nhật cả màu trong nhãn HTML (`ThemeHtml`), popup đang ẩn, khung trả lời Nexora.
+  - Khung cuộc gọi luôn dùng nền tối ở cả hai chế độ.
+- **Trạng thái tải/trống/lỗi thống nhất**: `common/ui/StateView` (biểu tượng + tiêu đề + mô tả + nút "Thử lại" hoặc
+  thao tác). Đã dùng ở:
+  - Server: bảng chung `DataTablePanel`, bảng tài liệu quản trị, bảng Client đang kết nối, các bảng thống kê tài liệu.
+  - Client: Bảng xếp hạng, Đóng góp, Thư viện tài liệu, các mục Học tập, Thông báo, Lịch sử cuộc gọi, lịch sử Nexora,
+    bình luận, ba danh sách của Moderator Center.
+  - Lỗi tải có nút "Thử lại" chạy đúng thao tác tải lại sẵn có. Không có nút khi thiếu quyền hoặc màn hình không có
+    cách tải lại.
+- **Bảng quản trị (§38)**: `DataTablePanel` có thêm:
+  - Phân trang 100 dòng; sắp xếp trên toàn bộ dòng đã lọc trước khi chia trang.
+  - Nút xóa nhanh ô tìm kiếm.
+  - Menu chuột phải và phím Enter để xem chi tiết (`RowMenu`). Mục menu đi theo nút: ẩn theo quyền thì không hiện.
+  - "Làm mới" kiêm "Thử lại"; xuất CSV đủ mọi trang.
+  - Bảng tài liệu quản trị dùng chung `RowMenu`/`StateView`.
+  - Thao tác nguy hiểm vẫn qua hộp xác nhận hoặc ô ghi chú bắt buộc bấm OK như trước (đã rà từng thao tác).
+- **Trang "Tài khoản"** chuyển sang `DataTablePanel`:
+  - Bộ lọc vai trò đủ 4 vai trò hệ thống (trước chỉ có USER/ADMIN).
+  - Nút thao tác chỉ bấm được khi đã chọn dòng.
+  - Sửa lỗi cũ: ảnh đại diện không hiện sau khi tải xong.
+- **Điều hướng Client (§37)**: gộp "AI ASIAN" và "Học tập" thành mục **Nexora AI** với hai thẻ "Trò chuyện"/"Học tập".
+  Thẻ "Học tập" chỉ hiện khi Server bật tính năng. Không thêm mục "Cài đặt" vì chưa có màn hình tương ứng.
+- **Bố cục**:
+  - Sửa chữ bị cắt: chú thích thẻ số liệu dashboard ở 1280px, ghi chú trang AI/Bảo mật (`InfoCardPanel` tự xuống dòng).
+  - Dải dịch vụ dashboard không còn trống trước lần làm mới đầu.
+  - Biểu đồ hoạt động không chồng nhãn trục khi cửa sổ thấp.
+  - Nút sidebar Client có tên cho trình đọc màn hình.
+  - Ảnh trang trí dưới sidebar Client không còn đè lên menu khi cửa sổ thấp (tự ẩn khi thiếu chỗ). Ở chế độ Tối ảnh hòa
+    vào nền.
+  - Nút chính bị vô hiệu dùng nền chìm thay vì nền xanh ngọc với chữ mờ không đọc được.
+  - Khung cuộc gọi: viền "đang nói" và nhãn "mic tắt" dùng token riêng, luôn đủ tương phản trên nền video tối.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`
+  (MySQL thử nghiệm cục bộ, không phải database thật): **BUILD SUCCESS**.
+  - Client **148/148** (GĐ7: 138). Server **350 test: 341 đạt, 9 bỏ qua, 0 lỗi** (GĐ7: 334). 9 test bỏ qua vẫn là các
+    test opt-in cần database có dữ liệu thật hoặc Server E2E (`DatabaseReadOnly`, `GroupFeaturesReadOnly`,
+    `MilestoneReadOnly`, `CommittedUpload`, `MySqlWorkflow`).
+- Test mới hoặc mở rộng:
+
+  | Test | Kiểm tra |
+  |---|---|
+  | `DesignTokensTest` | tương phản WCAG cả hai chế độ, màu đổi theo chế độ |
+  | `ThemeHtmlTest` | đổi màu HTML khi đổi chế độ |
+  | `HardcodedColorGuardTest` (Client, Server) | không còn màu viết cứng ngoài lớp theme |
+  | `DataTablePanelTest` (+3) | phân trang + sắp xếp, trạng thái trống/lỗi/thử lại, menu chuột phải + Enter |
+  | `UserManagementPanelTest`, `DocumentAdminPanelTest` | bộ lọc vai trò, nút theo dòng chọn, trạng thái, menu |
+  | `ServerConfigTest` (+1) | `ui.theme` mặc định Sáng, chỉ nhận light/dark |
+  | `ModeratorCenterPanelStateTest` | đang tải/trống/lỗi có "Thử lại", thiếu quyền thì không |
+  | Test trạng thái các trang Client | Bảng xếp hạng, Đóng góp, Thư viện, Học tập, Thông báo, Lịch sử cuộc gọi, lịch sử Nexora |
+  | `ServerThemeRenderTest`, `ClientThemeRenderTest` (cờ GUI) | xem dưới |
+
+- **Chụp màn hình:**
+  - 14 trang GUI Server; màn hình đăng nhập và 7 trang Client (Bảng tin, Tin nhắn, Nhóm học tập, Tài liệu, Nexora AI
+    – Trò chuyện, Nexora AI – Học tập, Kiểm duyệt).
+  - Mỗi trang ở 4 biến thể: Sáng/Tối × 1280×720 (tỉ lệ 1.0) và 1920×1080 (tỉ lệ 1.5); tổng 56 + 32 ảnh. Ảnh được vẽ
+    theo tỉ lệ màn hình của máy test.
+  - Test kiểm độ sáng nền đúng chế độ, không có nhãn hoặc nút bị cắt chữ.
+  - `ClientThemeRenderTest` còn kiểm đổi chế độ khi đang chạy: chế độ được lưu, màu HTML đổi theo, popup đang ẩn cũng
+    đổi; giá trị hỏng trong file thì về Sáng.
+  - Đã xem ảnh bằng mắt và sửa thêm những lỗi test không bắt được (mục **Bố cục** ở trên; logo "Study" vô hình ở chế
+    độ Tối do mã màu trong HTML).
+- **Chưa chạy, và lý do:**
+  - Chưa mở ứng dụng thật trên màn hình 100%/125%/150% của Windows; test chỉ mô phỏng tỉ lệ phóng bằng `flatlaf.uiScale`.
+  - Không có trình đọc màn hình trên máy này; mới kiểm tên trợ năng bằng mã.
+  - 9 test opt-in như trên.
+
+### Việc cần chủ dự án làm
+1. Mở Client và GUI Server trên màn hình thật (100%, 125%, 150% của Windows), đổi Sáng/Tối, xem các trang chính và
+   cửa sổ cuộc gọi. Test tự động chỉ mô phỏng tỉ lệ phóng bằng `flatlaf.uiScale`.
+2. Báo lại nếu muốn chỉnh sắc độ nào: chỉ sửa ở `DesignTokens`, không sửa từng View.
+3. Còn từ các giai đoạn trước: V10–V15, workflow n8n GĐ4–6, secret AI, sao lưu, TLS, MySQL 3308 trên VPS.
+
+### Tệp thay đổi
+- `common`: thêm `ui/DesignTokens`, `ui/StateView`, `ui/ThemeHtml`.
+- `server`:
+  - thêm `view/ServerThemeManager`, `view/RowMenu`;
+  - sửa `ServerTheme`, `DataTablePanel`, `UserManagementPanel`, `DocumentAdminPanel`, `DashboardPanel`, `ServerFrame`,
+    `BarChartPanel`, `DocumentStatsPanel`, `InfoCardPanel`, `SettingsPanel`, `ServerController`,
+    `ServerConfig`, `ServerApplication`;
+  - test: `DesignTokensTest`, `ThemeHtmlTest`, `ServerThemeRenderTest`, `HardcodedColorGuardTest`,
+    `UserManagementPanelTest`, `DocumentAdminPanelTest`; mở rộng `DataTablePanelTest`, `ServerConfigTest`.
+- `client`:
+  - thêm `view/component/ThemeManager`, biểu tượng `moon.svg`, `sparkles.svg`;
+  - sửa `ClientApplication`, `MainTheme`, `AuthTheme`, `MainFrame`, `SidebarMenuButton` và khoảng 50 lớp View (thay màu
+    viết cứng, dùng `StateView`);
+  - test: `ClientThemeRenderTest`, `HardcodedColorGuardTest`, `ModeratorCenterPanelStateTest`, `StateViews` (hỗ trợ
+    test); thêm test trạng thái trong `DocumentStatsPanelsTest`, `DocumentLibraryPanelTest`, `LearningPanelsTest`,
+    `NotificationTextTest`, `CallHistoryDialogTest`, `AiAsianPanelTest`.
+- `docs/`: thêm `UI_GUIDE.md`; cập nhật `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 7 (20/12/2026) — XONG MÃ/TEST, CHỜ CẤU HÌNH SAO LƯU/TLS VÀ NGHIỆM THU
 

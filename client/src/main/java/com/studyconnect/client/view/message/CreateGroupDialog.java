@@ -34,7 +34,7 @@ public class CreateGroupDialog extends JDialog {
         this.confirmButton = MainTheme.textButton(createMode ? "Tạo nhóm" : "Thêm vào nhóm", true);
 
         JPanel form = new JPanel(new BorderLayout(0, 10));
-        form.setBackground(Color.WHITE);
+        form.setBackground(MainTheme.SURFACE);
         form.setBorder(new EmptyBorder(18, 22, 6, 22));
         JPanel top = new JPanel();
         top.setOpaque(false);
@@ -72,13 +72,13 @@ public class CreateGroupDialog extends JDialog {
         cancel.addActionListener(event -> dispose());
         confirmButton.addActionListener(event -> submit());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        buttons.setBackground(Color.WHITE);
+        buttons.setBackground(MainTheme.SURFACE);
         buttons.setBorder(new EmptyBorder(4, 22, 18, 22));
         buttons.add(cancel);
         buttons.add(confirmButton);
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.add(form, BorderLayout.CENTER);
         root.add(buttons, BorderLayout.SOUTH);
         setContentPane(root);

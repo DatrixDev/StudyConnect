@@ -3,6 +3,7 @@ package com.studyconnect.client.view.message;
 import com.studyconnect.client.view.component.AvatarView;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.UserDTO;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -36,10 +37,10 @@ public class UserPickerPanel extends JPanel {
         this.maxSelection = Math.max(1, maxSelection);
         setOpaque(false);
         resultList.setLayout(new BoxLayout(resultList, BoxLayout.Y_AXIS));
-        resultList.setBackground(Color.WHITE);
+        resultList.setBackground(MainTheme.SURFACE);
         JScrollPane scroll = MainTheme.scrollPane(resultList);
         scroll.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true));
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
         scroll.setPreferredSize(new Dimension(380, 260));
         summary.setFont(MainTheme.font(Font.PLAIN, 12));
         summary.setForeground(MainTheme.MUTED);
@@ -137,7 +138,7 @@ public class UserPickerPanel extends JPanel {
 
     private JComponent row(UserDTO user) {
         JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setBackground(Color.WHITE);
+        row.setBackground(MainTheme.SURFACE);
         row.setBorder(new EmptyBorder(5, 8, 5, 8));
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
@@ -156,7 +157,7 @@ public class UserPickerPanel extends JPanel {
         left.setOpaque(false);
         left.add(check);
         left.add(avatar);
-        JLabel text = new JLabel("<html><b>" + escape(name(user)) + "</b><br><span style='color:#718096'>@"
+        JLabel text = new JLabel("<html><b>" + escape(name(user)) + "</b><br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>@"
                 + escape(user.getUsername() == null ? "" : user.getUsername())
                 + (user.isOnline() ? " · đang trực tuyến" : "") + "</span></html>");
         text.setFont(MainTheme.font(Font.PLAIN, 12));

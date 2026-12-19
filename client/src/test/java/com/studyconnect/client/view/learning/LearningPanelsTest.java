@@ -13,6 +13,7 @@ import com.studyconnect.common.dto.QuizAttemptDTO;
 import com.studyconnect.common.dto.QuizDTO;
 import com.studyconnect.common.dto.QuizQuestionDTO;
 import com.studyconnect.common.dto.RecommendationDTO;
+import com.studyconnect.common.ui.StateView;
 import org.junit.jupiter.api.Test;
 
 import java.awt.GraphicsEnvironment;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import static com.studyconnect.client.view.StateViews.shown;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
@@ -142,7 +144,54 @@ class LearningPanelsTest {
         panel.summaryRemoved(2);
         assertEquals(1, panel.rows().size());
         panel.setSummaries(List.of());
-        assertTrue(panel.listMessageText().contains("Chưa có bản tóm tắt"));
+        StateView empty = shown(panel);
+        assertEquals(StateView.Kind.EMPTY, empty.kind());
+        assertTrue(empty.titleText().contains("Chưa có bản tóm tắt"));
+        assertTrue(empty.detailText().contains("tải tệp lên"));
+    }
+
+    @Test
+    void learningListsShareStateViewAndRetryReloadsTheTab() {
+        Recorder recorder = new Recorder();
+        LearningPage page = page(recorder);
+
+        page.summaries().showLoading();
+        assertEquals(StateView.Kind.LOADING, shown(page.summaries()).kind());
+        page.summaries().showError("Mất kết nối");
+        StateView error = shown(page.summaries());
+        assertEquals(StateView.Kind.ERROR, error.kind());
+        assertEquals("Mất kết nối", error.detailText());
+        error.actionButton().doClick();
+        assertEquals("tab:" + LearningPage.TAB_SUMMARY, recorder.calls.get(recorder.calls.size() - 1));
+
+        page.quizzes().showError("Mất kết nối");
+        shown(page.quizzes()).actionButton().doClick();
+        assertEquals("tab:" + LearningPage.TAB_QUIZ, recorder.calls.get(recorder.calls.size() - 1));
+        page.quizzes().setQuizzes(List.of());
+        assertEquals("Chưa có đề nào.", shown(page.quizzes()).titleText());
+
+        page.flashcards().showError("Mất kết nối");
+        shown(page.flashcards()).actionButton().doClick();
+        assertEquals("tab:" + LearningPage.TAB_FLASHCARD, recorder.calls.get(recorder.calls.size() - 1));
+        page.flashcards().setDecks(List.of());
+        assertEquals("Chưa có bộ thẻ nào.", shown(page.flashcards()).titleText());
+
+        page.recommendations().showError("Mất kết nối");
+        shown(page.recommendations()).actionButton().doClick();
+        assertEquals("recommend", recorder.calls.get(recorder.calls.size() - 1), "Thử lại dùng thao tác Làm mới");
+        page.recommendations().setRecommendations(new RecommendationDTO());
+        assertEquals(StateView.Kind.EMPTY, shown(page.recommendations()).kind());
+        assertEquals("Chưa có gợi ý phù hợp.", shown(page.recommendations()).titleText());
+
+        page.stats().showError("Mất kết nối");
+        shown(page.stats()).actionButton().doClick();
+        assertEquals("tab:" + LearningPage.TAB_STATS, recorder.calls.get(recorder.calls.size() - 1));
+
+        AiSummaryDTO ready = summary(1, AiSummaryDTO.READY);
+        page.summaries().setSummaries(List.of(ready));
+        page.summaries().showError("Lỗi tạm thời");
+        assertNull(shown(page.summaries()), "Đã có danh sách thì giữ nguyên, chỉ báo lỗi ở thông báo");
+        assertTrue(page.noticeText().contains("Lỗi tạm thời"));
     }
 
     // ------------------------------------------------------------------ trắc nghiệm
@@ -390,7 +439,14 @@ class LearningPanelsTest {
     @Test
     void statsShowServerNumbersWithoutInventingData() {
         LearningStatsPanel panel = new LearningStatsPanel();
-        assertTrue(panel.messageText().contains("Chưa tải"));
+        assertEquals(StateView.Kind.EMPTY, shown(panel).kind());
+        assertTrue(shown(panel).titleText().contains("Chưa tải"));
+        panel.showLoading();
+        assertEquals(StateView.Kind.LOADING, shown(panel).kind());
+        panel.showError(null);
+        assertEquals(StateView.Kind.ERROR, shown(panel).kind());
+        assertEquals("Không tải được thống kê.", shown(panel).detailText());
+        assertFalse(shown(panel).actionButton().isVisible(), "Ngoài trang Học tập thì không có thao tác tải lại");
         LearningStatsDTO stats = new LearningStatsDTO();
         stats.setActiveDaysStreak(4);
         stats.setReviewsLast7Days(25);
@@ -408,6 +464,7 @@ class LearningPanelsTest {
         }
         stats.setDays(days);
         panel.setStats(stats);
+        assertNull(shown(panel), "Có số liệu thì ẩn khung trạng thái");
         List<String> values = panel.tileValues();
         assertEquals("4", values.get(0));
         assertEquals("80%", values.get(2));

@@ -1,13 +1,47 @@
 package com.studyconnect.client.view.call;
 
 import com.studyconnect.common.dto.CallDTO;
+import com.studyconnect.common.ui.StateView;
 import org.junit.jupiter.api.Test;
 
+import javax.swing.SwingUtilities;
+import java.awt.GraphicsEnvironment;
+import java.util.List;
+
+import static com.studyconnect.client.view.StateViews.shown;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class CallHistoryDialogTest {
     private static final long ME = 1;
     private static final long OTHER = 2;
+
+    @Test
+    void showsSharedStateOnlyWhenThereAreNoCalls() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Cần màn hình để tạo JDialog");
+        SwingUtilities.invokeAndWait(() -> {
+            CallHistoryDialog dialog = new CallHistoryDialog(null, ME);
+            try {
+                assertEquals(StateView.Kind.LOADING, shown(dialog.getContentPane()).kind());
+                dialog.showCalls(List.of());
+                assertEquals(StateView.Kind.EMPTY, shown(dialog.getContentPane()).kind());
+                assertEquals("Chưa có cuộc gọi nào", shown(dialog.getContentPane()).titleText());
+
+                dialog.showError("Server không phản hồi");
+                StateView error = shown(dialog.getContentPane());
+                assertEquals(StateView.Kind.ERROR, error.kind());
+                assertEquals("Server không phản hồi", error.detailText());
+                assertFalse(error.actionButton().isVisible(), "Hộp thoại không có thao tác tải lại riêng");
+
+                dialog.showCalls(List.of(call(ME, OTHER, "AUDIO", "MISSED")));
+                assertNull(shown(dialog.getContentPane()), "Có cuộc gọi thì hiện bảng và số lượng");
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
 
     @Test
     void describesTypeDirectionAndOtherParty() {

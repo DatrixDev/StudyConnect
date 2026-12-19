@@ -30,10 +30,10 @@ import java.time.format.DateTimeFormatter;
 
 public class MessageBubble extends JPanel {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
-    private static final Color OUTGOING = new Color(0, 166, 139);
-    private static final Color OUTGOING_HOVER = new Color(0, 135, 112);
-    private static final Color INCOMING = new Color(228, 230, 235);
-    private static final Color INCOMING_HOVER = new Color(216, 218, 223);
+    private static final Color OUTGOING = MainTheme.TEAL;
+    private static final Color OUTGOING_HOVER = MainTheme.PRIMARY_HOVER;
+    private static final Color INCOMING = MainTheme.DIVIDER;
+    private static final Color INCOMING_HOVER = MainTheme.BORDER;
     private static final int MAX_TEXT_WIDTH = 360;
     private static final int MIN_TEXT_WIDTH = 34;
 
@@ -210,7 +210,7 @@ public class MessageBubble extends JPanel {
         area.setBorder(null);
         // Logical fonts let Java fall back to installed emoji fonts for missing glyphs.
         area.setFont(new Font(Font.DIALOG, Font.PLAIN, 14));
-        area.setForeground(mine ? Color.WHITE : new Color(5, 5, 5));
+        area.setForeground(mine ? MainTheme.ON_PRIMARY : MainTheme.TEXT);
         area.setCaretColor(area.getForeground());
         area.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
 

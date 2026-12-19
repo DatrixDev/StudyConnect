@@ -10,6 +10,7 @@ import com.studyconnect.common.dto.FollowDTO;
 import com.studyconnect.common.dto.PostDTO;
 import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.dto.UserProfileDTO;
+import com.studyconnect.common.ui.DesignTokens;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -31,8 +32,8 @@ import java.util.function.LongConsumer;
 
 
 public class ProfilePanel extends JPanel {
-    private static final Color SOFT_BACKGROUND = new Color(245, 251, 250);
-    private static final Color CHIP_BACKGROUND = new Color(232, 247, 244);
+    private static final Color SOFT_BACKGROUND = MainTheme.BACKGROUND;
+    private static final Color CHIP_BACKGROUND = MainTheme.MINT;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private enum Tab { POSTS, FOLLOWERS, FOLLOWING }
@@ -583,7 +584,7 @@ public class ProfilePanel extends JPanel {
         prompt.setHorizontalAlignment(SwingConstants.LEFT);
         prompt.setFont(MainTheme.font(Font.PLAIN, 13));
         prompt.setForeground(MainTheme.MUTED);
-        prompt.setBackground(new Color(246, 249, 251));
+        prompt.setBackground(MainTheme.SURFACE_SUNKEN);
         prompt.setFocusPainted(false);
         prompt.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         prompt.setBorder(BorderFactory.createCompoundBorder(
@@ -855,7 +856,7 @@ public class ProfilePanel extends JPanel {
                     new EmptyBorder(4, 6, 4, 6)
             ));
             button.setOpaque(true);
-            button.setBackground(Color.WHITE);
+            button.setBackground(MainTheme.SURFACE);
             button.addActionListener(event -> {
                 if (changeAvatarAction != null) changeAvatarAction.run();
             });
@@ -902,7 +903,7 @@ public class ProfilePanel extends JPanel {
 
             if (isOwnProfile()) {
                 JButton edit = MainTheme.textButton("Chỉnh sửa hồ sơ", true);
-                edit.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 16, Color.WHITE));
+                edit.setIcon(MainTheme.svgIcon(MainTheme.IconType.EDIT, 16, MainTheme.ON_PRIMARY));
                 edit.setIconTextGap(7);
                 edit.addActionListener(event -> {
                     if (editProfileAction != null) editProfileAction.run();
@@ -1035,16 +1036,18 @@ public class ProfilePanel extends JPanel {
                     0, 0, getWidth(), getHeight() + 22, 22, 22
             );
             g.setClip(clip);
+            g.setColor(MainTheme.SURFACE);
+            g.fillRect(0, 0, getWidth(), getHeight());
             g.setPaint(new GradientPaint(
-                    0, 0, new Color(211, 251, 239),
-                    getWidth(), getHeight(), new Color(189, 230, 249)
+                    0, 0, DesignTokens.alpha(MainTheme.TEAL, 44),
+                    getWidth(), getHeight(), DesignTokens.alpha(MainTheme.INFO, 64)
             ));
             g.fillRect(0, 0, getWidth(), getHeight());
 
-            paintMountain(g, new Color(132, 218, 203, 115), 0.60, 0.40);
-            paintMountain(g, new Color(91, 185, 184, 95), 0.76, 0.22);
+            paintMountain(g, DesignTokens.alpha(MainTheme.TEAL, 40), 0.60, 0.40);
+            paintMountain(g, DesignTokens.alpha(MainTheme.TEAL, 45), 0.76, 0.22);
 
-            g.setColor(new Color(255, 255, 255, 145));
+            g.setColor(DesignTokens.alpha(MainTheme.SURFACE, 145));
             g.fillOval(getWidth() - 190, 18, 82, 38);
             g.fillOval(getWidth() - 145, 8, 100, 48);
             g.dispose();

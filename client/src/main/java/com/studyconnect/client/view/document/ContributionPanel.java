@@ -5,6 +5,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.ContributionStatsDTO;
 import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.common.dto.StatsPointDTO;
+import com.studyconnect.common.ui.StateView;
 import com.studyconnect.common.util.DocumentFormats;
 
 import javax.swing.*;
@@ -16,14 +17,13 @@ import java.util.List;
 
 /** "Đóng góp của tôi": số tài liệu đã chia sẻ, lượt tải/xem, quota và biểu đồ 12 tháng. Số liệu do Server tính. */
 public class ContributionPanel extends JPanel {
-    public static final Color VIEWS_COLOR = new Color(242, 153, 74);
+    public static final Color VIEWS_COLOR = MainTheme.WARNING;
     private static final String CARD_CONTENT = "content";
-    private static final String CARD_MESSAGE = "message";
+    private static final String CARD_STATE = "state";
 
     private final CardLayout cards = new CardLayout();
     private final JPanel host = new JPanel(cards);
-    private final JLabel message = new JLabel("", SwingConstants.CENTER);
-    private final JButton retryButton = MainTheme.textButton("Thử lại", false);
+    private final StateView stateView = new StateView();
 
     private final JLabel sharedValue = value();
     private final JLabel sharedDetail = detail();
@@ -44,25 +44,12 @@ public class ContributionPanel extends JPanel {
     public ContributionPanel() {
         super(new BorderLayout());
         setOpaque(false);
-        message.setFont(MainTheme.font(Font.PLAIN, 14));
-        message.setForeground(MainTheme.MUTED);
-        JPanel messagePanel = new JPanel(new GridBagLayout());
-        messagePanel.setOpaque(false);
-        JPanel messageBox = new JPanel(new BorderLayout(0, 10));
-        messageBox.setOpaque(false);
-        messageBox.add(message, BorderLayout.CENTER);
-        JPanel retryRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        retryRow.setOpaque(false);
-        retryRow.add(retryButton);
-        messageBox.add(retryRow, BorderLayout.SOUTH);
-        messagePanel.add(messageBox);
-        retryButton.addActionListener(event -> { if (refreshAction != null) refreshAction.run(); });
-
         host.setOpaque(false);
         host.add(createContent(), CARD_CONTENT);
-        host.add(messagePanel, CARD_MESSAGE);
+        host.add(stateView, CARD_STATE);
         add(host, BorderLayout.CENTER);
-        showMessage("Chưa tải thống kê.", false);
+        stateView.showEmpty("Chưa tải thống kê.", null);
+        cards.show(host, CARD_STATE);
     }
 
     public void setRefreshAction(Runnable action) {
@@ -145,24 +132,27 @@ public class ContributionPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (stats == null) showMessage("Đang tải thống kê đóng góp...", false);
-        else footer.setText("Đang cập nhật...");
+        if (stats == null) {
+            stateView.showLoading("Đang tải thống kê đóng góp...");
+            cards.show(host, CARD_STATE);
+        } else {
+            footer.setText("Đang cập nhật...");
+        }
     }
 
     public void showError(String text) {
         if (stats == null) {
-            showMessage(text == null ? "Không thể tải thống kê." : text, true);
+            stateView.showError(text == null ? "Không thể tải thống kê." : text,
+                    refreshAction == null ? null : this::refresh);
+            cards.show(host, CARD_STATE);
         } else {
             footer.setForeground(MainTheme.DANGER);
             footer.setText(text);
         }
     }
 
-    private void showMessage(String text, boolean error) {
-        message.setText("<html><div style='text-align:center;width:420px'>" + escape(text) + "</div></html>");
-        message.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
-        retryButton.setVisible(error);
-        cards.show(host, CARD_MESSAGE);
+    private void refresh() {
+        if (refreshAction != null) refreshAction.run();
     }
 
     public void setStats(ContributionStatsDTO value) {
@@ -219,8 +209,10 @@ public class ContributionPanel extends JPanel {
         return List.of(sharedValue.getText(), downloadsValue.getText(), viewsValue.getText(), quotaValue.getText());
     }
 
+    /** Tiêu đề và chi tiết của trạng thái đang hiển thị (đang tải / chưa có / lỗi). */
     public String messageText() {
-        return message.getText();
+        String detail = stateView.detailText();
+        return detail.isBlank() ? stateView.titleText() : stateView.titleText() + "\n" + detail;
     }
 
     private static void fill(DefaultListModel<DocumentDTO> model, List<DocumentDTO> documents) {
@@ -308,10 +300,6 @@ public class ContributionPanel extends JPanel {
         return card;
     }
 
-    private static String escape(String text) {
-        return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
     private static final class DocumentRenderer extends JPanel implements ListCellRenderer<DocumentDTO> {
         private final JLabel title = new JLabel();
         private final JLabel meta = new JLabel();
@@ -340,7 +328,7 @@ public class ContributionPanel extends JPanel {
             text.append(" • ").append(new SimpleDateFormat("dd/MM/yyyy").format(new Date(document.getCreatedAt())));
             if (document.isHidden()) text.append(" • Đang bị ẩn");
             meta.setText(text.toString());
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(document.getTitle() + ", " + text);
             return this;

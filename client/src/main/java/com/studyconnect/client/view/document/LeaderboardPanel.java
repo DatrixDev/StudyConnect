@@ -2,6 +2,7 @@ package com.studyconnect.client.view.document;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.LeaderboardDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -15,7 +16,7 @@ import java.util.function.Consumer;
 /** Bảng xếp hạng đóng góp tài liệu theo tuần, tháng hoặc toàn thời gian (Server tính và lọc). */
 public class LeaderboardPanel extends JPanel {
     private static final String CARD_CONTENT = "content";
-    private static final String CARD_MESSAGE = "message";
+    private static final String CARD_STATE = "state";
 
     private final List<JToggleButton> periodButtons = new ArrayList<>();
     private final JButton refreshButton = MainTheme.textButton("Làm mới", false);
@@ -23,7 +24,7 @@ public class LeaderboardPanel extends JPanel {
     private final JLabel notice = new JLabel(" ");
     private final CardLayout cards = new CardLayout();
     private final JPanel host = new JPanel(cards);
-    private final JLabel message = new JLabel("", SwingConstants.CENTER);
+    private final StateView stateView = new StateView();
     private final RankList uploaders = new RankList("Chia sẻ nhiều tài liệu nhất", false);
     private final RankList documents = new RankList("Tài liệu được tải nhiều nhất", true);
     private final RankList downloaded = new RankList("Người chia sẻ được tải nhiều nhất", false);
@@ -55,7 +56,7 @@ public class LeaderboardPanel extends JPanel {
         right.setOpaque(false);
         right.add(updated);
         right.add(refreshButton);
-        refreshButton.addActionListener(event -> { if (periodListener != null) periodListener.accept(period); });
+        refreshButton.addActionListener(event -> reload());
         header.add(periods, BorderLayout.WEST);
         header.add(right, BorderLayout.EAST);
 
@@ -64,21 +65,22 @@ public class LeaderboardPanel extends JPanel {
         lists.add(uploaders.card);
         lists.add(documents.card);
         lists.add(downloaded.card);
-        message.setFont(MainTheme.font(Font.PLAIN, 14));
-        message.setForeground(MainTheme.MUTED);
-        JPanel messagePanel = new JPanel(new GridBagLayout());
-        messagePanel.setOpaque(false);
-        messagePanel.add(message);
         host.setOpaque(false);
         host.add(lists, CARD_CONTENT);
-        host.add(messagePanel, CARD_MESSAGE);
+        host.add(stateView, CARD_STATE);
 
         notice.setFont(MainTheme.font(Font.PLAIN, 12));
         notice.setForeground(MainTheme.MUTED);
         add(header, BorderLayout.NORTH);
         add(host, BorderLayout.CENTER);
         add(notice, BorderLayout.SOUTH);
-        showMessage("Chưa tải bảng xếp hạng.", false);
+        stateView.showEmpty("Chưa tải bảng xếp hạng.", null);
+        showState();
+    }
+
+    /** Tải lại kỳ đang chọn (nút "Làm mới" và "Thử lại" dùng chung). */
+    private void reload() {
+        if (periodListener != null) periodListener.accept(period);
     }
 
     public void setPeriodListener(Consumer<String> listener) {
@@ -104,7 +106,7 @@ public class LeaderboardPanel extends JPanel {
 
     private void styleButtons() {
         for (JToggleButton button : periodButtons) {
-            button.setForeground(button.isSelected() ? Color.WHITE : MainTheme.TEXT);
+            button.setForeground(button.isSelected() ? MainTheme.ON_PRIMARY : MainTheme.TEXT);
             button.repaint();
         }
     }
@@ -118,10 +120,10 @@ public class LeaderboardPanel extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int arc = getHeight();
                 if (isSelected()) {
-                    g.setColor(getModel().isRollover() ? MainTheme.TEAL_DARK : MainTheme.TEAL);
+                    g.setColor(getModel().isRollover() ? MainTheme.PRIMARY_HOVER : MainTheme.TEAL);
                     g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
                 } else {
-                    g.setColor(getModel().isRollover() ? MainTheme.MINT : Color.WHITE);
+                    g.setColor(getModel().isRollover() ? MainTheme.MINT : MainTheme.SURFACE);
                     g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
                     g.setColor(MainTheme.BORDER);
                     g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
@@ -140,20 +142,24 @@ public class LeaderboardPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (board == null || !period.equals(board.getPeriod())) showMessage("Đang tải bảng xếp hạng...", false);
-        else updated.setText("Đang cập nhật...");
+        if (board == null || !period.equals(board.getPeriod())) {
+            stateView.showLoading("Đang tải bảng xếp hạng...");
+            showState();
+        } else {
+            updated.setText("Đang cập nhật...");
+        }
     }
 
     public void showError(String text) {
         board = null;
-        showMessage(text == null ? "Không thể tải bảng xếp hạng." : text, true);
+        stateView.showError(text == null ? "Không thể tải bảng xếp hạng." : text,
+                periodListener == null ? null : this::reload);
+        showState();
     }
 
-    private void showMessage(String text, boolean error) {
-        message.setText("<html><div style='text-align:center;width:420px'>" + escape(text) + "</div></html>");
-        message.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
+    private void showState() {
         updated.setText(" ");
-        cards.show(host, CARD_MESSAGE);
+        cards.show(host, CARD_STATE);
     }
 
     public void setBoard(LeaderboardDTO value) {
@@ -285,7 +291,7 @@ public class LeaderboardPanel extends JPanel {
                 boolean mine = entry.getUserId() == currentUserId;
                 rank.setText(String.valueOf(entry.getRank()));
                 rank.setBackground(entry.getRank() <= 3 ? MainTheme.TEAL : MainTheme.MINT);
-                rank.setForeground(entry.getRank() <= 3 ? Color.WHITE : MainTheme.TEAL_DARK);
+                rank.setForeground(entry.getRank() <= 3 ? MainTheme.ON_PRIMARY : MainTheme.TEAL_DARK);
                 if (documentMode) {
                     name.setText(entry.getDocumentTitle());
                     sub.setText((entry.getSubject() == null || entry.getSubject().isBlank() ? "" : entry.getSubject()
@@ -296,7 +302,7 @@ public class LeaderboardPanel extends JPanel {
                 }
                 name.setForeground(MainTheme.TEXT);
                 value.setText(valueText.apply(entry));
-                setBackground(mine ? MainTheme.MINT : selected ? new Color(240, 246, 250) : Color.WHITE);
+                setBackground(mine ? MainTheme.MINT : selected ? MainTheme.SELECTED : MainTheme.SURFACE);
                 setOpaque(true);
                 getAccessibleContext().setAccessibleName(describe(entry));
                 return this;

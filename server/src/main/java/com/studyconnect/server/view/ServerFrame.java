@@ -1,5 +1,6 @@
 package com.studyconnect.server.view;
 
+import com.studyconnect.common.ui.ThemeHtml;
 import com.studyconnect.server.model.dto.AdminFollowDTO;
 import com.studyconnect.server.model.dto.AdminUserDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
@@ -181,7 +182,7 @@ public class ServerFrame extends JFrame {
         );
 
         sidebar.setBackground(
-                new Color(238, 250, 246)
+                ServerTheme.MINT
         );
 
         sidebar.setBorder(
@@ -214,8 +215,8 @@ public class ServerFrame extends JFrame {
 
         JLabel logo = new JLabel(
                 "<html><div style='text-align:center'>"
-                        + "<span style='color:#073b70'>Study</span>"
-                        + "<span style='color:#009b83'>Connect</span>"
+                        + "<span style='color:" + ThemeHtml.css(ServerTheme.NAVY) + "'>Study</span>"
+                        + "<span style='color:" + ThemeHtml.css(ServerTheme.TEAL) + "'>Connect</span>"
                         + " Server"
                         + "</div></html>",
 
@@ -324,7 +325,7 @@ public class ServerFrame extends JFrame {
                         icon,
                         19,
                         selected
-                                ? Color.WHITE
+                                ? ServerTheme.ON_PRIMARY
                                 : ServerTheme.NAVY
                 )
         );
@@ -412,7 +413,7 @@ public class ServerFrame extends JFrame {
         );
 
         Color foreground = selected
-                ? Color.WHITE
+                ? ServerTheme.ON_PRIMARY
                 : ServerTheme.NAVY;
 
         button.setIcon(
@@ -434,7 +435,7 @@ public class ServerFrame extends JFrame {
 
         } else {
             button.setBackground(
-                    new Color(0, 0, 0, 0)
+                    new Color(0, 0, 0, 0) // token-exempt: trong suốt
             );
             button.setOpaque(false);
             button.setContentAreaFilled(false);
@@ -475,7 +476,7 @@ public class ServerFrame extends JFrame {
                 new BorderLayout(20, 0)
         );
 
-        header.setBackground(Color.WHITE);
+        header.setBackground(ServerTheme.SURFACE);
         header.setPreferredSize(
                 new Dimension(0, 96)
         );

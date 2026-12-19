@@ -94,6 +94,23 @@ class AiAsianPanelTest {
     }
 
     @Test
+    void emptyHistoryUsesCompactSharedEmptyState() throws Exception {
+        onEdt(() -> {
+            AiAsianPanel panel = new AiAsianPanel();
+            panel.enableServerHistory(new Recorder());
+            panel.showConversations(List.of());
+            com.studyconnect.common.ui.StateView state = panel.historyState();
+            assertNotNull(state.getParent(), "Danh sách trống hiện khung trạng thái");
+            assertEquals(com.studyconnect.common.ui.StateView.Kind.EMPTY, state.kind());
+            assertEquals("Chưa có cuộc trò chuyện", state.titleText());
+            assertTrue(state.getMaximumSize().height < 400, "Khung trạng thái gọn trong cột lịch sử hẹp");
+
+            panel.showConversations(List.of(conversation(1, "Ôn tập đệ quy")));
+            assertNull(state.getParent(), "Có cuộc trò chuyện thì bỏ khung trạng thái");
+        });
+    }
+
+    @Test
     void oldServersKeepTheLocalDraftNotice() throws Exception {
         onEdt(() -> {
             AiAsianPanel panel = new AiAsianPanel();

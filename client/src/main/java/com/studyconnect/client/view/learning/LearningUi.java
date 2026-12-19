@@ -16,8 +16,8 @@ final class LearningUi {
     static final String READY = "READY";
     static final String FAILED = "FAILED";
     static final String CANCELLED = "CANCELLED";
-    static final Color WARNING = new Color(180, 83, 9);
-    static final Color SELECTED_ROW = new Color(240, 246, 250);
+    static final Color WARNING = MainTheme.WARNING;
+    static final Color SELECTED_ROW = MainTheme.SELECTED;
     /** Màu chữ của nút viên thuốc khi không được chọn (mặc định MainTheme.TEXT). */
     static final String PILL_COLOR = "learning.pillColor";
 
@@ -60,17 +60,17 @@ final class LearningUi {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int arc = getHeight();
                 if (isSelected()) {
-                    g.setColor(getModel().isRollover() ? MainTheme.TEAL_DARK : MainTheme.TEAL);
+                    g.setColor(getModel().isRollover() ? MainTheme.PRIMARY_HOVER : MainTheme.TEAL);
                     g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
                 } else {
-                    g.setColor(getModel().isRollover() ? MainTheme.MINT : Color.WHITE);
+                    g.setColor(getModel().isRollover() ? MainTheme.MINT : MainTheme.SURFACE);
                     g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
                     g.setColor(MainTheme.BORDER);
                     g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
                 }
                 g.dispose();
                 Object normal = getClientProperty(PILL_COLOR);
-                setForeground(isSelected() ? Color.WHITE : normal instanceof Color color ? color : MainTheme.TEXT);
+                setForeground(isSelected() ? MainTheme.ON_PRIMARY : normal instanceof Color color ? color : MainTheme.TEXT);
                 super.paintComponent(graphics);
             }
         };

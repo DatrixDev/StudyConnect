@@ -2,6 +2,7 @@ package com.studyconnect.client.view.component;
 
 import com.studyconnect.common.dto.NotificationDTO;
 import com.studyconnect.common.dto.NotificationListDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -16,11 +17,12 @@ import java.util.function.IntConsumer;
 
 
 public class NotificationPanel extends JPanel {
-    private static final Color UNREAD_BACKGROUND = new Color(234, 248, 245);
+    private static final Color UNREAD_BACKGROUND = MainTheme.MINT;
 
     private final List<NotificationDTO> notifications = new ArrayList<>();
     private final MainTheme.VerticalPanel listPanel = new MainTheme.VerticalPanel();
     private final JButton markAllButton = MainTheme.textButton("Đánh dấu tất cả đã đọc", false);
+    private final StateView stateView = new StateView();
     private int unreadCount;
     private boolean loaded;
 
@@ -30,11 +32,11 @@ public class NotificationPanel extends JPanel {
 
     public NotificationPanel() {
         super(new BorderLayout());
-        setBackground(Color.WHITE);
+        setBackground(MainTheme.SURFACE);
         setPreferredSize(new Dimension(390, 460));
 
         JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(Color.WHITE);
+        header.setBackground(MainTheme.SURFACE);
         header.setBorder(BorderFactory.createCompoundBorder(
                 new MatteBorder(0, 0, 1, 0, MainTheme.BORDER),
                 new EmptyBorder(12, 16, 10, 10)
@@ -55,14 +57,18 @@ public class NotificationPanel extends JPanel {
         header.add(markAllButton, BorderLayout.EAST);
 
         listPanel.setOpaque(true);
-        listPanel.setBackground(Color.WHITE);
+        listPanel.setBackground(MainTheme.SURFACE);
         JScrollPane scroll = MainTheme.scrollPane(listPanel);
         scroll.getViewport().setOpaque(true);
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
+
+        stateView.setTextWidth(300);
+        stateView.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         add(header, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
-        showMessage("Đang tải thông báo...", false);
+        stateView.showLoading("Đang tải thông báo...");
+        showState();
     }
 
     public boolean isLoaded() {
@@ -75,16 +81,19 @@ public class NotificationPanel extends JPanel {
 
     public void showLoading() {
         if (!loaded) {
-            showMessage("Đang tải thông báo...", false);
+            stateView.showLoading("Đang tải thông báo...");
+            showState();
         }
     }
 
     public void showError(String message) {
         markAllButton.setEnabled(unreadCount > 0);
         if (!loaded) {
-            showMessage(message == null || message.isBlank()
+            // Bảng thông báo không có thao tác tải lại riêng: mở lại bảng sẽ tải lại.
+            stateView.showError(message == null || message.isBlank()
                     ? "Không thể tải thông báo."
-                    : message, true);
+                    : message, null);
+            showState();
         } else {
             JOptionPane.showMessageDialog(this, message, "Thông báo", JOptionPane.ERROR_MESSAGE);
         }
@@ -138,7 +147,8 @@ public class NotificationPanel extends JPanel {
     private void render() {
         listPanel.removeAll();
         if (notifications.isEmpty()) {
-            showMessage("Bạn chưa có thông báo nào.", false);
+            stateView.showEmpty("Bạn chưa có thông báo nào.", null);
+            showState();
             return;
         }
         for (NotificationDTO notification : notifications) {
@@ -148,18 +158,9 @@ public class NotificationPanel extends JPanel {
         listPanel.repaint();
     }
 
-    private void showMessage(String text, boolean error) {
+    private void showState() {
         listPanel.removeAll();
-        JLabel label = new JLabel(
-                "<html><div style='text-align:center;width:300px'>" + escapeHtml(text) + "</div></html>",
-                SwingConstants.CENTER
-        );
-        label.setFont(MainTheme.font(Font.PLAIN, 13));
-        label.setForeground(error ? MainTheme.DANGER : MainTheme.MUTED);
-        label.setBorder(new EmptyBorder(40, 16, 40, 16));
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
-        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, 140));
-        listPanel.add(label);
+        listPanel.add(stateView);
         listPanel.revalidate();
         listPanel.repaint();
     }
@@ -167,9 +168,9 @@ public class NotificationPanel extends JPanel {
     private JComponent createRow(NotificationDTO notification) {
         JPanel row = new JPanel(new BorderLayout(10, 0));
         row.setOpaque(true);
-        row.setBackground(notification.isRead() ? Color.WHITE : UNREAD_BACKGROUND);
+        row.setBackground(notification.isRead() ? MainTheme.SURFACE : UNREAD_BACKGROUND);
         row.setBorder(BorderFactory.createCompoundBorder(
-                new MatteBorder(0, 0, 1, 0, new Color(236, 241, 245)),
+                new MatteBorder(0, 0, 1, 0, MainTheme.DIVIDER),
                 new EmptyBorder(9, 14, 9, 12)
         ));
         row.setAlignmentX(Component.LEFT_ALIGNMENT);

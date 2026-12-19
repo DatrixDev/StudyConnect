@@ -36,7 +36,7 @@ public class StudyGroupEditDialog extends JDialog {
         this.editing = editing;
         confirmButton = MainTheme.textButton(editing == null ? "Tạo nhóm" : "Lưu thay đổi", true);
         JPanel form = new JPanel(new GridBagLayout());
-        form.setBackground(Color.WHITE);
+        form.setBackground(MainTheme.SURFACE);
         form.setBorder(new EmptyBorder(16, 20, 8, 20));
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
@@ -78,7 +78,7 @@ public class StudyGroupEditDialog extends JDialog {
 
         statusLabel.setForeground(MainTheme.DANGER);
         JPanel buttons = new JPanel(new BorderLayout());
-        buttons.setBackground(Color.WHITE);
+        buttons.setBackground(MainTheme.SURFACE);
         buttons.setBorder(new EmptyBorder(6, 20, 14, 20));
         buttons.add(statusLabel, BorderLayout.CENTER);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
@@ -91,7 +91,7 @@ public class StudyGroupEditDialog extends JDialog {
         buttons.add(right, BorderLayout.EAST);
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.add(form, BorderLayout.CENTER);
         root.add(buttons, BorderLayout.SOUTH);
         setContentPane(root);

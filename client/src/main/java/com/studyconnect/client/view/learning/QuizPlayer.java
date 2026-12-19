@@ -16,8 +16,8 @@ import java.util.List;
  * hoặc sau khi trả lời từng câu ở chế độ luyện tập); Client không tự chấm.
  */
 final class QuizPlayer extends JPanel {
-    private static final Color CORRECT_FILL = new Color(220, 252, 231);
-    private static final Color WRONG_FILL = new Color(254, 226, 226);
+    private static final Color CORRECT_FILL = MainTheme.SUCCESS_SOFT;
+    private static final Color WRONG_FILL = MainTheme.DANGER_SOFT;
 
     private final LearningPage page;
     private final Runnable back;
@@ -279,7 +279,7 @@ final class QuizPlayer extends JPanel {
             button.setForeground(MainTheme.TEXT);
             button.setBorder(new EmptyBorder(8, 10, 8, 10));
             button.setOpaque(true);
-            button.setBackground(Color.WHITE);
+            button.setBackground(MainTheme.SURFACE);
             if (correct != null && correct == i) button.setBackground(CORRECT_FILL);
             else if (correct != null && selected != null && selected == i) button.setBackground(WRONG_FILL);
             button.setSelected(selected != null && selected == i);
@@ -391,7 +391,7 @@ final class QuizPlayer extends JPanel {
 
     private JComponent reviewItem(int number, QuizQuestionDTO question, QuizAttemptDTO.Answer answer, boolean right) {
         MainTheme.RoundedPanel item = new MainTheme.RoundedPanel(14);
-        item.setFill(right ? new Color(240, 253, 244) : new Color(254, 242, 242));
+        item.setFill(right ? MainTheme.SUCCESS_SOFT : MainTheme.DANGER_SOFT);
         item.setLayout(new BoxLayout(item, BoxLayout.Y_AXIS));
         item.setBorder(new EmptyBorder(10, 12, 12, 14));
         item.setAlignmentX(LEFT_ALIGNMENT);

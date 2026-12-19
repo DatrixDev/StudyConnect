@@ -1,6 +1,7 @@
 package com.studyconnect.client.view.ai;
 
 import com.studyconnect.client.view.component.MainTheme;
+import com.studyconnect.common.ui.DesignTokens;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -35,7 +36,7 @@ public class AiWelcomePanel extends JPanel {
                 new MainTheme.RoundedPanel(18);
 
         card.setLayout(new BorderLayout());
-        card.setFill(Color.WHITE);
+        card.setFill(MainTheme.SURFACE);
         card.setBorder(new EmptyBorder(16, 18, 16, 18));
 
         card.setCursor(
@@ -218,7 +219,7 @@ public class AiWelcomePanel extends JPanel {
             int cy = y + size / 2;
 
             for (int i = 12; i >= 1; i--) {
-                g2.setColor(new Color(0, 190, 165, 5));
+                g2.setColor(DesignTokens.alpha(MainTheme.TEAL, 5));
                 g2.fillOval(
                         cx - d / 2 - i,
                         cy - d / 2 - i,
@@ -229,18 +230,18 @@ public class AiWelcomePanel extends JPanel {
 
             g2.setPaint(new GradientPaint(
                     cx - d / 2, cy - d / 2,
-                    new Color(188, 255, 245),
+                    MainTheme.MINT,
                     cx + d / 2, cy + d / 2,
                     MainTheme.TEAL
             ));
 
             g2.fillOval(cx - d / 2, cy - d / 2, d, d);
 
-            g2.setColor(new Color(255, 255, 255, 190));
+            g2.setColor(DesignTokens.alpha(MainTheme.SURFACE, 190));
             g2.setStroke(new BasicStroke(2f));
             g2.drawOval(cx - d / 2, cy - d / 2, d, d);
 
-            g2.setColor(Color.WHITE);
+            g2.setColor(MainTheme.ON_PRIMARY);
 
             Path2D left = new Path2D.Double();
             left.moveTo(cx - 2, cy - 13);
@@ -264,7 +265,7 @@ public class AiWelcomePanel extends JPanel {
     private static final class WavePanel extends JPanel {
 
         WavePanel() {
-            setBackground(Color.WHITE);
+            setBackground(MainTheme.SURFACE);
         }
 
         @Override
@@ -297,8 +298,8 @@ public class AiWelcomePanel extends JPanel {
             top.closePath();
 
             g2.setPaint(new GradientPaint(
-                    0, 0, new Color(244, 255, 252),
-                    w, 120, new Color(165, 244, 226)
+                    0, 0, DesignTokens.alpha(MainTheme.TEAL, 10),
+                    w, 120, DesignTokens.alpha(MainTheme.TEAL, 90)
             ));
             g2.fill(top);
 
@@ -314,8 +315,8 @@ public class AiWelcomePanel extends JPanel {
             bottom.closePath();
 
             g2.setPaint(new GradientPaint(
-                    0, h - 100, new Color(237, 255, 251),
-                    w, h, new Color(157, 240, 225)
+                    0, h - 100, DesignTokens.alpha(MainTheme.TEAL, 18),
+                    w, h, DesignTokens.alpha(MainTheme.TEAL, 98)
             ));
             g2.fill(bottom);
 

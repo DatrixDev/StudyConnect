@@ -2,6 +2,7 @@ package com.studyconnect.client.view.study;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.StudyGroupRequestDTO;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -21,7 +22,7 @@ public class StudyGroupInboxDialog extends JDialog {
     public StudyGroupInboxDialog(Window owner) {
         super(owner, "Lời mời & yêu cầu nhóm học tập", ModalityType.MODELESS);
         JPanel root = new JPanel(new BorderLayout(0, 8));
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.setBorder(new EmptyBorder(14, 18, 14, 18));
         status.setForeground(MainTheme.MUTED);
         root.add(status, BorderLayout.NORTH);
@@ -67,11 +68,11 @@ public class StudyGroupInboxDialog extends JDialog {
             row.setBorder(new EmptyBorder(6, 0, 6, 0));
             String text = item.isInvite()
                     ? "<html><b>" + StudyGroupsPanel.escape(item.getGroupName()) + "</b> — "
-                    + StudyGroupsPanel.escape(item.getSubject()) + "<br><span style='color:#718096'>"
+                    + StudyGroupsPanel.escape(item.getSubject()) + "<br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>"
                     + StudyGroupsPanel.escape(item.getCreatedByName()) + " mời bạn • "
                     + StudyGroupsPanel.formatTime(item.getCreatedAt()) + "</span></html>"
                     : "<html><b>" + StudyGroupsPanel.escape(item.getGroupName()) + "</b> — "
-                    + StudyGroupsPanel.escape(item.getSubject()) + "<br><span style='color:#718096'>Bạn đã xin tham gia • "
+                    + StudyGroupsPanel.escape(item.getSubject()) + "<br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>Bạn đã xin tham gia • "
                     + StudyGroupsPanel.formatTime(item.getCreatedAt()) + "</span></html>";
             JLabel label = new JLabel(text);
             label.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));

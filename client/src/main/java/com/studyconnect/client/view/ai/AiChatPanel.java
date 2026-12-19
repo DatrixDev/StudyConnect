@@ -44,12 +44,12 @@ public class AiChatPanel extends JPanel {
     public AiChatPanel(Runnable onSend) {
         super(new BorderLayout());
         this.onSend = onSend;
-        setBackground(Color.WHITE);
+        setBackground(MainTheme.SURFACE);
 
         messagesScroll.getViewport().setOpaque(true);
-        messagesScroll.getViewport().setBackground(Color.WHITE);
+        messagesScroll.getViewport().setBackground(MainTheme.SURFACE);
         messagesScroll.getVerticalScrollBar().setUnitIncrement(18);
-        messagesList.setBackground(Color.WHITE);
+        messagesList.setBackground(MainTheme.SURFACE);
         messagesList.setOpaque(true);
         messagesList.setBorder(new EmptyBorder(18, 20, 20, 20));
 
@@ -198,12 +198,12 @@ public class AiChatPanel extends JPanel {
 
         MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(20);
         card.setLayout(new BorderLayout(0, 8));
-        card.setBackground(Color.WHITE);
+        card.setBackground(MainTheme.SURFACE);
         card.setBorder(new EmptyBorder(10, 12, 10, 12));
 
         input.setFont(MainTheme.font(Font.PLAIN, 14));
         input.setForeground(MainTheme.TEXT);
-        input.setBackground(Color.WHITE);
+        input.setBackground(MainTheme.SURFACE);
         input.setLineWrap(true);
         input.setWrapStyleWord(true);
         input.setRows(2);
@@ -296,7 +296,7 @@ public class AiChatPanel extends JPanel {
 
         sendButton.setText("");
         sendButton.setIcon(MainTheme.svgIcon(
-                MainTheme.IconType.SEND, 20, Color.WHITE
+                MainTheme.IconType.SEND, 20, MainTheme.ON_PRIMARY
         ));
 
         sendButton.setPreferredSize(new Dimension(44, 44));

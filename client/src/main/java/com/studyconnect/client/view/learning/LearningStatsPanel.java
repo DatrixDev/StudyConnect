@@ -3,6 +3,7 @@ package com.studyconnect.client.view.learning;
 import com.studyconnect.client.view.component.BarChart;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.LearningStatsDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import java.awt.*;
@@ -11,11 +12,11 @@ import java.util.List;
 
 /** Tab "Thống kê": số liệu học tập của chính người dùng do Server đếm bằng SQL (không ước lượng bằng AI). */
 public class LearningStatsPanel extends JPanel {
-    private static final Color QUIZ_COLOR = new Color(30, 126, 229);
+    private static final Color QUIZ_COLOR = MainTheme.INFO;
 
     private final CardLayout cards = new CardLayout();
     private final JPanel host = new JPanel(cards);
-    private final LearningUi.Message message = new LearningUi.Message();
+    private final StateView stateView = new StateView();
     private final LearningUi.Tile streak = new LearningUi.Tile("Ngày học liên tiếp");
     private final LearningUi.Tile reviews = new LearningUi.Tile("Lượt ôn thẻ (7 ngày)");
     private final LearningUi.Tile accuracy = new LearningUi.Tile("Nhớ đúng (7 ngày)");
@@ -50,17 +51,31 @@ public class LearningStatsPanel extends JPanel {
         content.add(chartCard, BorderLayout.CENTER);
         host.setOpaque(false);
         host.add(content, "content");
-        host.add(message, "message");
+        host.add(stateView, "state");
         add(host, BorderLayout.CENTER);
-        showMessage("Chưa tải thống kê.", false);
+        stateView.showEmpty("Chưa tải thống kê.", null);
+        showState();
     }
 
     public void showLoading() {
-        if (streak.value().equals("--")) showMessage("Đang tải thống kê...", false);
+        if (streak.value().equals("--")) {
+            stateView.showLoading("Đang tải thống kê...");
+            showState();
+        }
     }
 
     public void showError(String text) {
-        showMessage(text == null ? "Không tải được thống kê." : text, true);
+        stateView.showError(text == null ? "Không tải được thống kê." : text, reloadAction());
+        showState();
+    }
+
+    /** "Thử lại" mở lại tab Thống kê như khi người dùng chọn tab (null khi chưa nằm trong trang Học tập). */
+    private Runnable reloadAction() {
+        LearningPage page = (LearningPage) SwingUtilities.getAncestorOfClass(LearningPage.class, this);
+        if (page == null || page.actions() == null) return null;
+        return () -> {
+            if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_STATS);
+        };
     }
 
     public void setStats(LearningStatsDTO stats) {
@@ -98,9 +113,8 @@ public class LearningStatsPanel extends JPanel {
         return value == null ? "--" : value + "%";
     }
 
-    private void showMessage(String text, boolean error) {
-        message.show(text, error);
-        cards.show(host, "message");
+    private void showState() {
+        cards.show(host, "state");
     }
 
     // Kiểm thử
@@ -115,9 +129,5 @@ public class LearningStatsPanel extends JPanel {
 
     BarChart chart() {
         return chart;
-    }
-
-    String messageText() {
-        return message.text();
     }
 }

@@ -3,6 +3,8 @@ package com.studyconnect.client.view.component;
 import com.studyconnect.client.model.CurrentUser;
 import com.studyconnect.common.dto.CommentDTO;
 import com.studyconnect.common.dto.UserDTO;
+import com.studyconnect.common.ui.StateView;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -32,14 +34,14 @@ public class CommentDialog extends JDialog {
     private static final int REPLY_INDENT = 28;
     private static final int MAX_BUBBLE_WIDTH = 470;
 
-    private static final Color DIALOG_BACKGROUND = new Color(255, 255, 255);
-    private static final Color LIST_BACKGROUND = new Color(248, 250, 252);
-    private static final Color BUBBLE_BACKGROUND = new Color(238, 242, 246);
-    private static final Color BUBBLE_HOVER = new Color(232, 238, 243);
-    private static final Color INPUT_BACKGROUND = new Color(241, 245, 248);
-    private static final Color META_TEXT = new Color(101, 116, 139);
-    private static final Color LINK_TEXT = new Color(51, 65, 85);
-    private static final Color REPLY_LINE = new Color(215, 226, 232);
+    private static final Color DIALOG_BACKGROUND = MainTheme.SURFACE;
+    private static final Color LIST_BACKGROUND = MainTheme.SURFACE_ALT;
+    private static final Color BUBBLE_BACKGROUND = MainTheme.SURFACE_SUNKEN;
+    private static final Color BUBBLE_HOVER = MainTheme.DIVIDER;
+    private static final Color INPUT_BACKGROUND = MainTheme.SURFACE_SUNKEN;
+    private static final Color META_TEXT = MainTheme.MUTED;
+    private static final Color LINK_TEXT = MainTheme.TEXT;
+    private static final Color REPLY_LINE = MainTheme.BORDER;
 
     private final JPanel commentsPanel = new JPanel();
     private final JScrollPane commentsScrollPane;
@@ -51,6 +53,7 @@ public class CommentDialog extends JDialog {
     private final JLabel replyLabel = new JLabel();
     private final JButton cancelReplyButton = createLinkButton("Hủy");
     private final Map<Long, CommentDTO> commentsById = new LinkedHashMap<>();
+    private final StateView emptyState = new StateView();
 
     private CommentDTO replyTarget;
     private boolean loading;
@@ -124,7 +127,7 @@ public class CommentDialog extends JDialog {
         commentCountLabel.setForeground(MainTheme.TEAL_DARK);
         commentCountLabel.setBorder(new EmptyBorder(7, 12, 7, 12));
         commentCountLabel.setOpaque(true);
-        commentCountLabel.setBackground(new Color(229, 248, 243));
+        commentCountLabel.setBackground(MainTheme.MINT);
         commentCountLabel.setVerticalAlignment(SwingConstants.TOP);
 
         header.add(icon, BorderLayout.WEST);
@@ -179,7 +182,7 @@ public class CommentDialog extends JDialog {
 
     private void configureReplyPanel() {
         replyPanel.setOpaque(true);
-        replyPanel.setBackground(new Color(238, 249, 246));
+        replyPanel.setBackground(MainTheme.MINT);
         replyPanel.setBorder(BorderFactory.createCompoundBorder(
                 new MatteBorder(0, 3, 0, 0, MainTheme.TEAL),
                 new EmptyBorder(8, 11, 8, 8)
@@ -229,7 +232,7 @@ public class CommentDialog extends JDialog {
 
     private void configureSendButton() {
         sendButton.setFont(MainTheme.font(Font.BOLD, 12));
-        sendButton.setIcon(MainTheme.svgIcon(MainTheme.IconType.SEND, 17, Color.WHITE));
+        sendButton.setIcon(MainTheme.svgIcon(MainTheme.IconType.SEND, 17, MainTheme.ON_PRIMARY));
         sendButton.setIconTextGap(7);
         sendButton.setPreferredSize(new Dimension(88, 48));
         sendButton.setMinimumSize(new Dimension(88, 48));
@@ -365,34 +368,11 @@ public class CommentDialog extends JDialog {
     }
 
     private void showEmptyState() {
-        JPanel emptyPanel = new JPanel();
-        emptyPanel.setOpaque(false);
-        emptyPanel.setLayout(new BoxLayout(emptyPanel, BoxLayout.Y_AXIS));
-        emptyPanel.setBorder(new EmptyBorder(90, 20, 50, 20));
-        emptyPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        emptyPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 260));
-
-        JLabel icon = new JLabel(
-                MainTheme.svgIcon(MainTheme.IconType.COMMENT, 42, new Color(148, 163, 184))
-        );
-        icon.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel title = new JLabel("Chưa có bình luận");
-        title.setFont(MainTheme.font(Font.BOLD, 17));
-        title.setForeground(MainTheme.NAVY);
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel subtitle = new JLabel("Hãy là người đầu tiên chia sẻ suy nghĩ của bạn.");
-        subtitle.setFont(MainTheme.font(Font.PLAIN, 12));
-        subtitle.setForeground(MainTheme.MUTED);
-        subtitle.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        emptyPanel.add(icon);
-        emptyPanel.add(Box.createVerticalStrut(12));
-        emptyPanel.add(title);
-        emptyPanel.add(Box.createVerticalStrut(6));
-        emptyPanel.add(subtitle);
-        commentsPanel.add(emptyPanel);
+        emptyState.showEmpty("Chưa có bình luận", "Hãy là người đầu tiên chia sẻ suy nghĩ của bạn.");
+        emptyState.setAlignmentX(Component.LEFT_ALIGNMENT);
+        // Đặt khối trống ở phần trên danh sách, phần còn lại dành cho khoảng trống.
+        emptyState.setMaximumSize(new Dimension(Integer.MAX_VALUE, 300));
+        commentsPanel.add(emptyState);
         commentsPanel.add(Box.createVerticalGlue());
     }
 
@@ -639,7 +619,7 @@ public class CommentDialog extends JDialog {
         String author = safeAuthor(comment.getAuthorName());
         replyLabel.setText(
                 "<html>Đang trả lời <b>" + escapeHtml(author)
-                        + "</b><br><span style='color:#64748b'>"
+                        + "</b><br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>"
                         + preview(comment.getContent()) + "</span></html>"
         );
         replyPanel.setVisible(true);
@@ -686,7 +666,7 @@ public class CommentDialog extends JDialog {
             sendButton.setText(loading ? "Đang gửi..." : "Gửi");
             sendButton.setIcon(loading
                     ? null
-                    : MainTheme.svgIcon(MainTheme.IconType.SEND, 17, Color.WHITE));
+                    : MainTheme.svgIcon(MainTheme.IconType.SEND, 17, MainTheme.ON_PRIMARY));
             updateSendButtonState();
         });
     }

@@ -6,6 +6,7 @@ import com.studyconnect.common.dto.GroupMemberDTO;
 import com.studyconnect.common.dto.StudyGroupDTO;
 import com.studyconnect.common.dto.StudyGroupPostDTO;
 import com.studyconnect.common.dto.StudyGroupRequestDTO;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -294,7 +295,7 @@ public class StudyGroupsPanel extends JPanel {
         detailHost.add(centered(new JLabel("Đang tải thông tin nhóm...", SwingConstants.CENTER)), CARD_LOADING);
 
         MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(18);
-        card.setFill(Color.WHITE);
+        card.setFill(MainTheme.SURFACE);
         card.setLayout(new BorderLayout(0, 12));
         card.setBorder(new EmptyBorder(18, 20, 18, 20));
         JPanel header = new JPanel();
@@ -628,7 +629,7 @@ public class StudyGroupsPanel extends JPanel {
         AvatarView avatar = new AvatarView(post.getAuthorName() == null ? "?" : post.getAuthorName(), topLevel ? 30 : 24);
         avatar.setAvatar(post.getAuthorId(), post.getAuthorAvatarUrl());
         header.add(avatar, BorderLayout.WEST);
-        JLabel author = new JLabel("<html><b>" + escape(post.getAuthorName()) + "</b>  <span style='color:#718096'>"
+        JLabel author = new JLabel("<html><b>" + escape(post.getAuthorName()) + "</b>  <span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>"
                 + formatTime(post.getCreatedAt()) + "</span></html>");
         author.setFont(MainTheme.font(Font.PLAIN, 13));
         header.add(author, BorderLayout.CENTER);
@@ -688,7 +689,7 @@ public class StudyGroupsPanel extends JPanel {
         avatar.setOnline(member.isOnline());
         row.add(avatar, BorderLayout.WEST);
         JLabel label = new JLabel("<html><b>" + escape(name) + "</b>" + (member.getUserId() == currentUserId ? " (bạn)" : "")
-                + "<br><span style='color:#718096'>" + roleLabel(member.getRole())
+                + "<br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>" + roleLabel(member.getRole())
                 + (member.isOnline() ? " • đang online" : "") + "</span></html>");
         row.add(label, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
@@ -746,9 +747,9 @@ public class StudyGroupsPanel extends JPanel {
             row.setOpaque(false);
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             String text = request.isInvite()
-                    ? "<html><b>" + escape(request.getUserName()) + "</b><br><span style='color:#718096'>Đã được "
+                    ? "<html><b>" + escape(request.getUserName()) + "</b><br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>Đã được "
                     + escape(request.getCreatedByName()) + " mời • " + formatTime(request.getCreatedAt()) + "</span></html>"
-                    : "<html><b>" + escape(request.getUserName()) + "</b> xin tham gia<br><span style='color:#718096'>"
+                    : "<html><b>" + escape(request.getUserName()) + "</b> xin tham gia<br><span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>"
                     + formatTime(request.getCreatedAt())
                     + (request.getMessage() == null ? "" : " • “" + escape(request.getMessage()) + "”") + "</span></html>";
             row.add(new JLabel(text), BorderLayout.CENTER);
@@ -859,7 +860,7 @@ public class StudyGroupsPanel extends JPanel {
                     : StudyGroupRequestDTO.KIND_REQUEST.equals(group.getMyPendingKind()) ? "Đang chờ duyệt" : "Chưa tham gia";
             detail.setText(StudyGroupDTO.typeLabel(group.getGroupType()) + ": " + group.getSubject() + "  •  "
                     + group.getMemberCount() + " thành viên  •  " + status);
-            setBackground(isSelected ? MainTheme.MINT : Color.WHITE);
+            setBackground(isSelected ? MainTheme.MINT : MainTheme.SURFACE);
             title.setForeground(MainTheme.TEXT);
             detail.setForeground(MainTheme.MUTED);
             getAccessibleContext().setAccessibleName(group.getName() + ", " + detail.getText());

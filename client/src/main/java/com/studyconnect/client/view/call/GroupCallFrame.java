@@ -3,6 +3,7 @@ package com.studyconnect.client.view.call;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.GroupCallDTO;
 import com.studyconnect.common.dto.GroupCallParticipantDTO;
+import com.studyconnect.common.ui.DesignTokens;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -20,9 +21,9 @@ import java.util.Set;
 
 
 public class GroupCallFrame extends JFrame {
-    private static final Color VIDEO_BACKGROUND = new Color(16, 32, 52);
-    private static final Color VIDEO_TEXT = new Color(214, 226, 238);
-    private static final Color SPEAKING = new Color(46, 204, 113);
+    private static final Color VIDEO_BACKGROUND = MainTheme.MEDIA_BACKGROUND;
+    private static final Color VIDEO_TEXT = MainTheme.ON_MEDIA_MUTED;
+    private static final Color SPEAKING = MainTheme.MEDIA_ACTIVE;
     private static final long STALE_MILLIS = 3000;
 
     private final long selfUserId;
@@ -92,7 +93,7 @@ public class GroupCallFrame extends JFrame {
 
         grid.setOpaque(false);
         MainTheme.RoundedPanel stage = new MainTheme.RoundedPanel(24);
-        stage.setFill(Color.WHITE);
+        stage.setFill(MainTheme.SURFACE);
         stage.setLayout(new BorderLayout());
         stage.setBorder(new EmptyBorder(12, 12, 12, 12));
         stage.add(grid, BorderLayout.CENTER);
@@ -111,23 +112,23 @@ public class GroupCallFrame extends JFrame {
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 0));
         controls.setOpaque(false);
-        styleControl(micButton, MainTheme.NAVY);
+        styleControl(micButton, MainTheme.MEDIA_CONTROL);
         micButton.addActionListener(event -> {
             if (micListener != null) micListener.run();
         });
         controls.add(micButton);
         if (video) {
-            styleControl(cameraButton, MainTheme.NAVY);
+            styleControl(cameraButton, MainTheme.MEDIA_CONTROL);
             cameraButton.addActionListener(event -> {
                 if (cameraListener != null) cameraListener.run();
             });
             controls.add(cameraButton);
         }
-        styleControl(leaveButton, MainTheme.DANGER);
+        styleControl(leaveButton, MainTheme.DANGER_SOLID);
         leaveButton.addActionListener(event -> requestLeave());
         controls.add(leaveButton);
         if (canEndForAll) {
-            styleControl(endAllButton, new Color(120, 30, 30));
+            styleControl(endAllButton, MainTheme.DANGER_SOLID);
             endAllButton.setToolTipText("Người bắt đầu, chủ nhóm hoặc quản trị viên nhóm có thể kết thúc cho mọi người");
             endAllButton.addActionListener(event -> {
                 int choice = JOptionPane.showConfirmDialog(this, "Kết thúc cuộc gọi cho tất cả thành viên?",
@@ -155,7 +156,7 @@ public class GroupCallFrame extends JFrame {
 
     private static void styleControl(JButton button, Color color) {
         button.setFont(MainTheme.font(Font.BOLD, 13));
-        button.setForeground(Color.WHITE);
+        button.setForeground(MainTheme.ON_PRIMARY);
         button.setBackground(color);
         button.putClientProperty("JButton.buttonType", "roundRect");
         button.setFocusPainted(false);
@@ -281,7 +282,7 @@ public class GroupCallFrame extends JFrame {
     public void setMicEnabled(boolean enabled) {
         onEdt(() -> {
             micButton.setText(enabled ? "Tắt mic" : "Bật mic");
-            micButton.setBackground(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+            micButton.setBackground(enabled ? MainTheme.MEDIA_CONTROL : MainTheme.DANGER_SOLID);
             Tile tile = tiles.get(selfUserId);
             if (tile != null) {
                 tile.micOff = !enabled;
@@ -301,7 +302,7 @@ public class GroupCallFrame extends JFrame {
     public void setCameraEnabled(boolean enabled) {
         onEdt(() -> {
             cameraButton.setText(enabled ? "Tắt camera" : "Bật camera");
-            cameraButton.setBackground(enabled ? MainTheme.NAVY : MainTheme.DANGER);
+            cameraButton.setBackground(enabled ? MainTheme.MEDIA_CONTROL : MainTheme.DANGER_SOLID);
             Tile tile = tiles.get(selfUserId);
             if (tile != null) {
                 tile.cameraOff = !enabled;
@@ -409,7 +410,7 @@ public class GroupCallFrame extends JFrame {
                 int size = Math.max(40, Math.min(width, height) / 3);
                 g.setColor(MainTheme.TEAL);
                 g.fill(new Ellipse2D.Float((width - size) / 2f, (height - size) / 2f - 10, size, size));
-                g.setColor(Color.WHITE);
+                g.setColor(MainTheme.ON_PRIMARY);
                 g.setFont(MainTheme.font(Font.BOLD, size / 2));
                 String initials = initials(name);
                 FontMetrics metrics = g.getFontMetrics();
@@ -426,9 +427,9 @@ public class GroupCallFrame extends JFrame {
             g.setFont(MainTheme.font(Font.BOLD, 12));
             FontMetrics metrics = g.getFontMetrics();
             int labelWidth = Math.min(width - 16, metrics.stringWidth(label) + 16);
-            g.setColor(new Color(0, 0, 0, 140));
+            g.setColor(DesignTokens.alpha(MainTheme.MEDIA_BACKGROUND, 140));
             g.fillRoundRect(8, height - 30, labelWidth, 22, 10, 10);
-            g.setColor(micOff ? new Color(255, 160, 160) : Color.WHITE);
+            g.setColor(micOff ? MainTheme.MEDIA_ALERT : MainTheme.ON_MEDIA);
             g.drawString(label, 16, height - 14);
             if (speaking) {
                 g.setColor(SPEAKING);

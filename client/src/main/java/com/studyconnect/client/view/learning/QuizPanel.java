@@ -4,6 +4,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.LearningCommandDTO;
 import com.studyconnect.common.dto.QuizAttemptDTO;
 import com.studyconnect.common.dto.QuizDTO;
+import com.studyconnect.common.ui.StateView;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -28,7 +29,7 @@ public class QuizPanel extends JPanel {
     };
     private final CardLayout listCards = new CardLayout();
     private final JPanel listHost = new JPanel(listCards);
-    private final LearningUi.Message listMessage = new LearningUi.Message();
+    private final StateView listState = new StateView();
     private final JButton createButton = MainTheme.textButton("Tạo đề mới", true);
 
     private final CardLayout detailCards = new CardLayout();
@@ -63,7 +64,8 @@ public class QuizPanel extends JPanel {
         library.add(detailCard(), BorderLayout.CENTER);
         add(library, "library");
         add(player, "player");
-        showListMessage("Chưa tải danh sách đề.", false);
+        listState.showEmpty("Chưa tải danh sách đề.", null);
+        showListState();
         showDetailMessage("Chọn một đề để làm bài, hoặc bấm \"Tạo đề mới\".");
     }
 
@@ -90,7 +92,8 @@ public class QuizPanel extends JPanel {
         });
         listHost.setOpaque(false);
         listHost.add(MainTheme.scrollPane(list), "list");
-        listHost.add(listMessage, "message");
+        listState.setTextWidth(240);
+        listHost.add(listState, "state");
         card.add(listHost, BorderLayout.CENTER);
         return card;
     }
@@ -200,12 +203,24 @@ public class QuizPanel extends JPanel {
     }
 
     public void showLoading() {
-        if (model.isEmpty()) showListMessage("Đang tải đề trắc nghiệm...", false);
+        if (model.isEmpty()) {
+            listState.showLoading("Đang tải đề trắc nghiệm...");
+            showListState();
+        }
     }
 
     public void showError(String text) {
-        if (model.isEmpty()) showListMessage(text, true);
-        else page.showNotice(text, true);
+        if (model.isEmpty()) {
+            listState.showError(text, page.actions() == null ? null : this::reload);
+            showListState();
+        } else {
+            page.showNotice(text, true);
+        }
+    }
+
+    /** "Thử lại": tải lại danh sách như khi mở tab Trắc nghiệm. */
+    private void reload() {
+        if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_QUIZ);
     }
 
     public void setQuizzes(List<QuizDTO> quizzes) {
@@ -218,10 +233,16 @@ public class QuizPanel extends JPanel {
             suppressSelection = false;
         }
         if (model.isEmpty()) {
-            showListMessage("Chưa có đề nào. Tạo đề từ tài liệu, tệp trên máy, chủ đề hoặc cuộc trò chuyện Nexora.", false);
+            showEmptyList();
         } else {
             listCards.show(listHost, "list");
         }
+    }
+
+    private void showEmptyList() {
+        listState.showEmpty("Chưa có đề nào.",
+                "Tạo đề từ tài liệu, tệp trên máy, chủ đề hoặc cuộc trò chuyện Nexora.");
+        showListState();
     }
 
     private void select(long id) {
@@ -294,7 +315,7 @@ public class QuizPanel extends JPanel {
             showDetailMessage("Đã xóa đề.");
             showLibrary();
         }
-        if (model.isEmpty()) showListMessage("Chưa có đề nào.", false);
+        if (model.isEmpty()) showEmptyList();
     }
 
     /** Hiển thị lần làm bài (bắt đầu, sau mỗi câu trả lời, sau khi nộp, hoặc khi mở lại từ lịch sử). */
@@ -340,9 +361,8 @@ public class QuizPanel extends JPanel {
                 + (quiz.getBestPercent() == null ? "" : " — cao nhất " + quiz.getBestPercent() + "%");
     }
 
-    private void showListMessage(String text, boolean error) {
-        listMessage.show(text, error);
-        listCards.show(listHost, "message");
+    private void showListState() {
+        listCards.show(listHost, "state");
     }
 
     private void showDetailMessage(String text) {
@@ -414,7 +434,7 @@ public class QuizPanel extends JPanel {
                 badge.setText(LearningUi.statusText(quiz.getStatus(), quiz.getJobStatus()));
                 badge.setForeground(LearningUi.statusColor(quiz.getStatus()));
             }
-            setBackground(selected ? MainTheme.MINT : Color.WHITE);
+            setBackground(selected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             getAccessibleContext().setAccessibleName(describe(quiz));
             return this;

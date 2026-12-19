@@ -114,7 +114,7 @@ public final class DocumentEditDialog extends JDialog {
     private JComponent createContent() {
         JPanel content = new JPanel(new BorderLayout(0, 12));
         content.setBorder(new EmptyBorder(16, 18, 14, 18));
-        content.setBackground(Color.WHITE);
+        content.setBackground(MainTheme.SURFACE);
         JPanel form = new JPanel(new GridBagLayout());
         form.setOpaque(false);
         GridBagConstraints label = new GridBagConstraints();

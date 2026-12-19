@@ -1,5 +1,7 @@
 package com.studyconnect.server.util;
 
+import com.studyconnect.common.ui.DesignTokens;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -156,6 +158,10 @@ public final class ServerConfig {
         if (!vision.isEmpty() && !"true".equalsIgnoreCase(vision) && !"false".equalsIgnoreCase(vision)) {
             throw new IllegalArgumentException("ai.vision.enabled chỉ nhận true hoặc false");
         }
+        String theme = text("ui.theme");
+        if (!theme.equals("light") && !theme.equals("dark")) {
+            throw new IllegalArgumentException("ui.theme chỉ nhận light hoặc dark");
+        }
     }
 
     public String getBindHost() { return text("server.bind.host"); }
@@ -239,6 +245,15 @@ public final class ServerConfig {
 
     /** Cờ true/false; mọi giá trị khác "true" (không phân biệt hoa thường) là false. */
     public boolean flag(String key) { return "true".equalsIgnoreCase(text(key)); }
+
+    /** Giai đoạn 8 — chế độ giao diện GUI Server; giá trị lạ trong file cũ được coi là Sáng. */
+    public DesignTokens.Mode getUiTheme() {
+        try {
+            return DesignTokens.Mode.parse(text("ui.theme"));
+        } catch (IllegalArgumentException exception) {
+            return DesignTokens.Mode.LIGHT;
+        }
+    }
 
     // Giai đoạn 7 — TLS và giới hạn kết nối.
     public String getTlsMode() { return text("server.tls.mode"); }
@@ -394,6 +409,8 @@ public final class ServerConfig {
         properties.setProperty("server.tls.keystore", "");
         properties.setProperty("server.tcp.max.connections.per.ip", "32");
         properties.setProperty("server.tcp.connections.per.minute.per.ip", "120");
+        // Giai đoạn 8: giao diện Sáng (light) hoặc Tối (dark).
+        properties.setProperty("ui.theme", "light");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {
             if (input != null) {

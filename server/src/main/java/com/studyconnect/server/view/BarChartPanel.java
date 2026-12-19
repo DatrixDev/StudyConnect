@@ -68,7 +68,7 @@ public class BarChartPanel extends JComponent {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setColor(Color.WHITE);
+            g.setColor(ServerTheme.SURFACE);
             g.fillRect(0, 0, getWidth(), getHeight());
             g.setFont(getFont());
             FontMetrics metrics = g.getFontMetrics();

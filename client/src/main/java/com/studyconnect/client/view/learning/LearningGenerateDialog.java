@@ -74,7 +74,7 @@ final class LearningGenerateDialog extends JDialog {
         this.preset = preset;
         this.actions = actions;
         JPanel content = new JPanel(new BorderLayout(0, 12));
-        content.setBackground(Color.WHITE);
+        content.setBackground(MainTheme.SURFACE);
         content.setBorder(new EmptyBorder(18, 20, 16, 20));
         JPanel form = new JPanel();
         form.setOpaque(false);
