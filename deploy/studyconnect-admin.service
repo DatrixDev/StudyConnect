@@ -13,5 +13,3 @@ RestartSec=5
 TimeoutStopSec=35
 KillMode=control-group
 UMask=0077
-
-# Started by the XFCE autostart entry, not default.target without a desktop.

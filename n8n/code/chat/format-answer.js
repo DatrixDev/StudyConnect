@@ -1,4 +1,4 @@
-// Kết quả Ollama -> phản hồi cho Server. Lỗi model trả 503 để Server thử lại/ngắt mạch đúng cách.
+
 const request = $('Validate Request').first().json;
 const prepared = $('Build Messages').first().json;
 const response = $input.first().json;

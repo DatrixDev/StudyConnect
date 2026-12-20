@@ -175,7 +175,7 @@ public class InMemoryDocumentDAO extends DocumentDAO {
         return rows.values().stream().filter(row -> DocumentDTO.ACTIVE.equals(row.status)).count();
     }
 
-    /** Dùng chung đồng hồ với store thống kê trong test (thời điểm tải lên). */
+
     public synchronized void setClock(java.util.function.LongSupplier clock) {
         this.externalClock = clock;
     }

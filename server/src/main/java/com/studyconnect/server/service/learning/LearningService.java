@@ -31,10 +31,10 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Điểm vào của chức năng "Học tập với Nexora AI" (Giai đoạn 5): tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu và
- * thống kê học tập. Mọi nội dung là của riêng người tạo; Server kiểm tra chủ sở hữu ở từng thao tác.
- */
+
+
+
+
 public final class LearningService {
     static final int DEFAULT_PAGE_SIZE = 30;
     static final int STATS_DAYS = 7;
@@ -61,7 +61,7 @@ public final class LearningService {
         this.flashcards = new FlashcardService(store, generator, clock);
     }
 
-    /** Dựng đầy đủ: chia sẻ hàng đợi AI với hội thoại để giới hạn mỗi người dùng tính chung. */
+
     public static LearningService create(AiSettings ai, LearningSettings settings, LearningStore store, AiJobStore jobs,
                                          AiGateway gateway, AiAccess access, AiConversationStore conversations,
                                          AiRequestGrants grants, AiHealthMonitor health,
@@ -73,7 +73,7 @@ public final class LearningService {
         return new LearningService(store, generator, recommendations, jobs, ai, clock);
     }
 
-    /** Nguồn tài liệu cho gợi ý: đi qua DocumentService để dùng đúng quy tắc hiển thị của thư viện. */
+
     public static RecommendationService.DocumentSource documentSource(DocumentService documents) {
         return new RecommendationService.DocumentSource() {
             @Override
@@ -137,7 +137,7 @@ public final class LearningService {
         generator.recover();
     }
 
-    // ------------------------------------------------------------------ trạng thái, thống kê
+
 
     public LearningStatusDTO status(long userId) throws SQLException {
         LearningStatusDTO status = new LearningStatusDTO();
@@ -206,7 +206,7 @@ public final class LearningService {
         return stats;
     }
 
-    /** Số ngày học liên tiếp tính đến hôm nay (hôm nay chưa học thì tính đến hôm qua). */
+
     static int streak(Set<LocalDate> activeDays, LocalDate today) {
         LocalDate day = activeDays.contains(today) ? today : today.minusDays(1);
         int streak = 0;
@@ -223,7 +223,7 @@ public final class LearningService {
         return weekday + " " + String.format("%02d/%02d", day.getDayOfMonth(), day.getMonthValue());
     }
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     public List<AiSummaryDTO> summaries(long userId, LearningCommandDTO command) throws SQLException {
         int[] page = page(command);
@@ -270,9 +270,9 @@ public final class LearningService {
         return dto;
     }
 
-    // ------------------------------------------------------------------ tiện ích chung
 
-    /** [offset, limit] đã kiểm tra. */
+
+
     static int[] page(LearningCommandDTO command) {
         int offset = command == null ? 0 : command.getOffset();
         int limit = command == null || command.getLimit() == 0 ? DEFAULT_PAGE_SIZE : command.getLimit();

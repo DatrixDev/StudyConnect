@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Một tin nhắn trong cuộc hội thoại Nexora AI. */
+
 public class AiMessageDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -16,15 +16,15 @@ public class AiMessageDTO implements Serializable {
     public static final String FAILED = "FAILED";
     public static final String CANCELLED = "CANCELLED";
 
-    /** Trả lời thông thường, không dùng tài liệu. */
+
     public static final String ANALYSIS_CHAT = "CHAT";
-    /** Trả lời dựa trên đoạn tài liệu tìm được. */
+
     public static final String ANALYSIS_RAG = "RAG";
-    /** Ảnh được đọc chữ bằng OCR; model KHÔNG nhìn thấy hình. */
+
     public static final String ANALYSIS_OCR = "OCR";
-    /** Model có Vision đã nhận ảnh. */
+
     public static final String ANALYSIS_VISION = "VISION";
-    /** Đọc nội dung tệp đính kèm (không phải ảnh). */
+
     public static final String ANALYSIS_FILE = "FILE";
 
     private long id;

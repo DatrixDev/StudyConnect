@@ -32,19 +32,19 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Gợi ý tài liệu thư viện.
- *
- * <ul>
- *   <li>Phần thống kê (cùng môn, đúng chủ đề quan tâm, được tải nhiều, mới đăng) tính bằng dữ liệu SQL qua
- *       {@link DocumentSource}, đúng quy tắc hiển thị của thư viện; không dùng AI cho các phép đếm này.</li>
- *   <li>Phần ngữ nghĩa: hồ sơ quan tâm (chủ đề người dùng nhập; tên/môn tài liệu đã xem và chủ đề đã học chỉ khi người
- *       dùng bật "dùng lịch sử") được gửi tới workflow gợi ý để tìm trong Qdrant; tính ở nền, lưu trong bộ nhớ 30 phút,
- *       xong thì gửi LEARNING_UPDATED.</li>
- *   <li>Mọi tài liệu trả về đều được kiểm tra quyền xem lại tại Server; tài liệu của chính người dùng và tài liệu đã
- *       xem/tải bị loại.</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class RecommendationService {
     public static final int LIMIT = 20;
     static final long SEMANTIC_TTL_MILLIS = 30 * 60_000L;
@@ -55,7 +55,7 @@ public final class RecommendationService {
     static final int SEMANTIC_LIMIT = 40;
     static final long NEW_DOCUMENT_MILLIS = 14L * 86_400_000L;
 
-    /** Truy vấn thư viện theo đúng quyền xem của người dùng. */
+
     public interface DocumentSource {
         List<DocumentDTO> search(long userId, String subject, String query, int limit) throws SQLException;
 
@@ -273,7 +273,7 @@ public final class RecommendationService {
         }
     }
 
-    /** Trạng thái phần gợi ý ngữ nghĩa; gửi yêu cầu mới khi cần. Trả về kết quả đang có trong bộ nhớ (nếu hợp lệ). */
+
     private Semantic semanticState(long userId, Profile profile, Set<Long> excluded, RecommendationDTO result) {
         if (!settings.recommendConfigured()) {
             result.setSemanticState(RecommendationDTO.SEMANTIC_OFF);
@@ -392,7 +392,7 @@ public final class RecommendationService {
         }
     }
 
-    /** {"documents": [{"id": 12, "score": 0.81}, ...]} — chỉ giữ mã hợp lệ, điểm trong [0, 1]. */
+
     static Map<Long, Double> parse(JsonObject response) throws AiException {
         LearningContentValidator.requireSuccess(response);
         JsonElement element = response.get("documents");
@@ -408,7 +408,7 @@ public final class RecommendationService {
                 double score = object.get("score").getAsDouble();
                 if (id > 0 && Double.isFinite(score)) scores.merge(id, Math.max(0, Math.min(1, score)), Math::max);
             } catch (RuntimeException invalid) {
-                // Bỏ mục sai định dạng.
+
             }
         }
         return scores;

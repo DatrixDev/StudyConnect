@@ -1,19 +1,19 @@
--- V13 (Giai đoạn 4): Nexora AI — hội thoại lưu ở Server, hàng đợi yêu cầu AI, thống kê sử dụng, trạng thái lập chỉ mục.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database rồi chạy thủ công, sau V12.
--- Chạy lại file này an toàn (CREATE TABLE IF NOT EXISTS; dòng schema_migrations dùng ON DUPLICATE KEY).
---
--- Nguyên tắc:
---   * Chỉ thêm bảng mới. KHÔNG sửa bảng hoặc dữ liệu có sẵn; Server bản cũ không đọc các bảng này.
---   * ai_conversations / ai_messages: lịch sử hội thoại của từng người. Người dùng xóa cuộc hội thoại thì
---     tin nhắn bị xóa theo (ON DELETE CASCADE); ai_jobs và ai_usage chỉ giữ số liệu, không giữ nội dung.
---   * ai_jobs: mỗi yêu cầu gửi tới n8n (trả lời, lập chỉ mục, gỡ chỉ mục). Trạng thái
---     QUEUED -> RUNNING -> COMPLETED / FAILED / CANCELLED. Khi Server khởi động lại, yêu cầu còn dở được đánh
---     dấu FAILED vì luồng xử lý trong bộ nhớ đã mất.
---   * ai_usage: số yêu cầu theo người/ngày/loại để tính quota ngày và thống kê; ngày do Server tính theo múi giờ
---     của Server và truyền vào (không phụ thuộc múi giờ của MySQL).
---   * ai_document_index: trạng thái nạp từng tài liệu vào Qdrant. Chỉ phản ánh kết quả workflow trả về.
---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS ai_conversations (

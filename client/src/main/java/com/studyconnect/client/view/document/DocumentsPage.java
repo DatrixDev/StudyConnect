@@ -7,10 +7,10 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.util.function.IntConsumer;
 
-/**
- * Trang "Tài liệu học tập": Thư viện, Đóng góp của tôi, Bảng xếp hạng.
- * Khi Server chưa hỗ trợ thống kê, chỉ hiện Thư viện (không có tab dẫn tới màn hình không dùng được).
- */
+
+
+
+
 public class DocumentsPage extends JPanel {
     public static final int TAB_LIBRARY = 0;
     public static final int TAB_CONTRIBUTION = 1;
@@ -60,7 +60,7 @@ public class DocumentsPage extends JPanel {
         this.tabListener = listener;
     }
 
-    /** Server có FEATURE_DOCUMENT_STATS: hiện thêm hai tab thống kê. */
+
     public void setStatsAvailable(boolean available) {
         if (available == statsAvailable && body.getComponentCount() > 0) return;
         statsAvailable = available;

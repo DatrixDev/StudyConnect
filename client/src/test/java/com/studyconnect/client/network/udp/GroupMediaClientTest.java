@@ -70,7 +70,7 @@ class GroupMediaClientTest {
     }
 
     private static byte[] relayed(long senderId, byte[] clientPacket) {
-        GroupMediaPacket.writeId(clientPacket, 0, senderId); // Server thay mã bằng userId
+        GroupMediaPacket.writeId(clientPacket, 0, senderId);
         return clientPacket;
     }
 

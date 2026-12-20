@@ -26,13 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Kiểm tra SQL học tập (V14) trên MySQL thật, ghi rồi xóa dữ liệu thử (xóa người dùng thử thì các bảng V14 xóa theo).
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=LearningMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- */
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class LearningMySqlTest {
     private static final long DAY = 86_400_000L;

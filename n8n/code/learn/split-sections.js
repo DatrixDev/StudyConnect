@@ -1,6 +1,6 @@
-// Chia tài liệu thành các phần để tóm tắt từng phần (bước "map"). Tài liệu ngắn thì viết bản cuối ngay.
-// Không lấy vài đoạn rồi coi như đã tóm tắt cả tài liệu: mọi trang đều được đọc, trừ khi vượt giới hạn tài nguyên;
-// khi đó phạm vi đã đọc được báo thật qua coverage.
+
+
+
 const request = $('Validate Request').first().json;
 const read = $input.first().json;
 const SINGLE_PASS = charBudget(request, FINAL_TOKENS);
@@ -8,7 +8,7 @@ const MAX_SECTION = Math.min(16000, charBudget(request, NOTE_TOKENS));
 const MIN_SECTION = Math.min(6000, MAX_SECTION);
 const MAX_SECTIONS = 24;
 
-// Mỗi khối là một trang (trang quá dài thì tách), luôn kèm số trang để bản tóm tắt dẫn đúng trang.
+
 const blocks = [];
 for (const page of read.pages) {
   const header = `[Trang ${page.page}]\n`;
@@ -24,7 +24,7 @@ if (total <= SINGLE_PASS) {
     messages: summaryFinalMessages(request, blocks.map(block => block.text).join('\n\n'), true) } }];
 }
 
-// Ghép các trang liền nhau thành phần không quá `size` ký tự; dừng khi đủ MAX_SECTIONS phần.
+
 const pack = size => {
   const sections = [];
   let current = null;
@@ -45,8 +45,8 @@ const pack = size => {
   if (current) sections.push(current);
   return { sections, included };
 };
-// Phần càng lớn khi tài liệu càng dài: tăng dần kích thước tới khi đọc được hết (hoặc chạm MAX_SECTION),
-// để số lần gọi model có giới hạn mà không bỏ trang.
+
+
 let size = Math.min(MAX_SECTION, Math.max(MIN_SECTION, Math.ceil(total / MAX_SECTIONS)));
 let packed = pack(size);
 while (packed.included < blocks.length && size < MAX_SECTION) {
@@ -55,7 +55,7 @@ while (packed.included < blocks.length && size < MAX_SECTION) {
 }
 const { sections, included } = packed;
 
-// Trang có khối chưa được đưa vào phần nào (vượt giới hạn) là trang chưa đọc.
+
 const missingPages = [...new Set(blocks.slice(included).map(block => block.page))];
 const coverage = coverageOf(read, missingPages, sections.length);
 return sections.map((section, index) => {

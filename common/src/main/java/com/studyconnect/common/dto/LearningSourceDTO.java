@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Nguồn nội dung của một bản tóm tắt, đề trắc nghiệm hoặc bộ thẻ (tên lấy từ database của Server). */
+
 public class LearningSourceDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -19,7 +19,7 @@ public class LearningSourceDTO implements Serializable {
         this.name = name;
     }
 
-    /** Nhãn ngắn cho giao diện, ví dụ "Tài liệu thư viện". */
+
     public static String typeLabel(String type) {
         if (type == null) return "Chủ đề";
         return switch (type) {

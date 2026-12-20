@@ -15,7 +15,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
-/** RbacDAO trong bộ nhớ, cùng ràng buộc với bản MySQL (vai trò cuối cùng, SUPER_ADMIN cuối cùng). */
+
 public class InMemoryRbacDAO extends RbacDAO {
     private final InMemoryUserDAO users;
     private final Map<String, RoleRow> roles = new LinkedHashMap<>();
@@ -32,7 +32,7 @@ public class InMemoryRbacDAO extends RbacDAO {
         }
     }
 
-    /** Thêm vai trò tùy chỉnh trực tiếp (dữ liệu dựng sẵn cho test). */
+
     public synchronized void putRole(String code, int rank, Set<Permission> permissions) {
         roles.put(code, new RoleRow(nextRoleId++, code, code, null, rank, false, "ACTIVE",
                 permissions.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(permissions), 0));

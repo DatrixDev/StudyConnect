@@ -10,10 +10,10 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
-/**
- * Đăng nhập quản trị và kiểm tra quyền cho GUI Server. Dùng chung AuthService (giới hạn đăng nhập sai),
- * PermissionService và AuditService với Client, nên quyền và nhật ký giống hệt nhau ở hai phía.
- */
+
+
+
+
 public final class AdminConsoleService {
     public enum Status { OK, INVALID, LOCKED, RATE_LIMITED, NO_ACCESS }
 
@@ -23,7 +23,7 @@ public final class AdminConsoleService {
         }
     }
 
-    /** Tài khoản đã xác minh mật khẩu, chờ người vận hành xác nhận gán SUPER_ADMIN đầu tiên. */
+
     public record BootstrapCandidate(long userId, String username) {
     }
 
@@ -49,13 +49,13 @@ public final class AdminConsoleService {
         this.clock = Objects.requireNonNull(clock);
     }
 
-    /** Được mở GUI quản trị khi có ít nhất một quyền ngoài nhóm quyền người dùng thường. */
+
     public static boolean canUseConsole(UserAccess access) {
         return access != null && access.permissions().stream()
                 .anyMatch(permission -> permission.getCategory() != Permission.Category.USER);
     }
 
-    /** Xác minh tài khoản và mật khẩu; mảng mật khẩu bị xóa trắng sau khi dùng. */
+
     public LoginResult login(String account, char[] password) throws SQLException {
         AuthService.Authentication result;
         try {
@@ -89,12 +89,12 @@ public final class AdminConsoleService {
                 session.userId(), null);
     }
 
-    /**
-     * Kiểm tra lại phiên trước mỗi thao tác: chưa hết hạn, tài khoản còn hoạt động và còn quyền.
-     * Thiếu quyền được ghi nhật ký kiểm toán (DENIED).
-     *
-     * @param permission null khi chỉ cần một phiên hợp lệ
-     */
+
+
+
+
+
+
     public UserAccess require(AdminSession session, Permission permission) throws SQLException {
         if (session == null) throw new SecurityException("Cần đăng nhập quản trị.");
         if (session.expired()) throw new SecurityException("Phiên quản trị đã hết hạn. Vui lòng đăng nhập lại.");
@@ -120,7 +120,7 @@ public final class AdminConsoleService {
         return roles.hasActiveSuperAdmin();
     }
 
-    /** Bước 1 của thiết lập SUPER_ADMIN đầu tiên: xác minh mật khẩu của chính tài khoản sẽ được gán. */
+
     public BootstrapCandidate verifyBootstrapAccount(String account, char[] password) throws SQLException {
         if (!permissions.isRbacAvailable()) permissions.recheckRbac();
         if (roles.hasActiveSuperAdmin()) {
@@ -139,7 +139,7 @@ public final class AdminConsoleService {
         return new BootstrapCandidate(result.user().getId(), result.user().getUsername());
     }
 
-    /** Bước 2: sau khi người vận hành xác nhận. Đăng nhập luôn bằng tài khoản vừa được gán. */
+
     public LoginResult completeBootstrap(BootstrapCandidate candidate, String operatorName) throws SQLException {
         roles.bootstrapSuperAdmin(AuditService.Actor.operator(operatorName), candidate.userId());
         permissions.invalidate(candidate.userId());
@@ -149,12 +149,12 @@ public final class AdminConsoleService {
         return new LoginResult(Status.OK, session, null);
     }
 
-    /**
-     * Xác thực lại trước thao tác nhạy cảm (spec §30), ví dụ khôi phục dữ liệu: mật khẩu phải đúng của chính tài
-     * khoản đang đăng nhập GUI Server. Lần sai được tính vào bộ chống dò mật khẩu như đăng nhập thường.
-     *
-     * @throws SecurityException khi mật khẩu sai, tài khoản bị khóa hoặc đang bị chặn
-     */
+
+
+
+
+
+
     public void confirmPassword(AdminSession session, char[] password, String purpose) throws SQLException {
         if (session == null) throw new SecurityException("Cần đăng nhập quản trị");
         AuthService.Authentication result;

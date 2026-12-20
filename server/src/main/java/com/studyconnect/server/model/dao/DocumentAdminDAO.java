@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Truy vấn quản lý tài liệu cho GUI Server (Giai đoạn 3): lọc/sắp xếp/phân trang, trùng SHA-256, dung lượng. */
+
 public class DocumentAdminDAO {
     public static final int MAX_PAGE_SIZE = 200;
     private static final Pattern HEX = Pattern.compile("[0-9a-f]{8,64}");
@@ -207,7 +207,7 @@ public class DocumentAdminDAO {
         }
     }
 
-    /** Người dùng có tài liệu hoặc có quota riêng, dùng nhiều dung lượng nhất trước. */
+
     public List<UserUsage> userUsage(int limit) throws SQLException {
         boolean stats = SchemaFeatures.documentStats();
         boolean restrictions = SchemaFeatures.userRestrictions();
@@ -256,7 +256,7 @@ public class DocumentAdminDAO {
         return rows;
     }
 
-    /** Nhóm tài liệu chưa xóa có cùng SHA-256. Hash chỉ để phát hiện trùng, không thay cho kiểm quyền truy cập. */
+
     public List<DuplicateGroup> duplicates(int limit) throws SQLException {
         String sql = """
                 SELECT d.sha256, COUNT(*) AS copies, COUNT(DISTINCT d.uploader_id) AS uploaders,
@@ -284,7 +284,7 @@ public class DocumentAdminDAO {
         return rows;
     }
 
-    /** Lượt tải/xem chi tiết của một tài liệu (V12); trước V12 trả về số 0. */
+
     public AccessSummary accessSummary(long documentId) throws SQLException {
         if (!SchemaFeatures.documentStats()) return new AccessSummary(0, 0, 0, 0);
         try (Connection connection = DatabaseConnection.getConnection()) {

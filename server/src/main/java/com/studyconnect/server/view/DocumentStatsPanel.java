@@ -10,7 +10,7 @@ import java.awt.*;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Thống kê thư viện tài liệu toàn hệ thống: số liệu tổng, biểu đồ theo thời gian, xếp hạng nhanh. */
+
 public class DocumentStatsPanel extends JPanel {
     public enum Range {
         DAYS("14 ngày gần nhất"), WEEKS("12 tuần gần nhất"), MONTHS("12 tháng gần nhất");
@@ -88,7 +88,7 @@ public class DocumentStatsPanel extends JPanel {
         tops.add(tableCard("Tài liệu được tải nhiều nhất", documentsModel, 50, 220, 130, 70, 70));
         tops.setPreferredSize(new Dimension(600, 230));
 
-        // Màn hình thấp thì cuộn dọc thay vì ép biểu đồ còn vài pixel.
+
         ScrollContent content = new ScrollContent();
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
@@ -119,7 +119,7 @@ public class DocumentStatsPanel extends JPanel {
         add(statusLabel, BorderLayout.SOUTH);
     }
 
-    /** Nội dung cuộn dọc: luôn khớp bề rộng khung nhìn, chỉ cuộn khi cao hơn khung nhìn. */
+
     private static final class ScrollContent extends JPanel implements Scrollable {
         ScrollContent() {
             super(new GridBagLayout());

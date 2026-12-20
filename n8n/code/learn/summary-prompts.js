@@ -1,4 +1,4 @@
-// Lời nhắc cho tóm tắt nhiều bước: ghi chú từng phần -> gộp nhóm (tài liệu dài) -> viết bản cuối theo kiểu đã chọn.
+
 const SUMMARY_GOALS = {
   SHORT: 'một bản tóm tắt ngắn gọn (khoảng 150–250 từ) nêu nội dung cốt lõi của toàn bộ tài liệu',
   DETAILED: 'một bản tóm tắt chi tiết theo từng mục, giữ đủ định nghĩa, ý chính, ví dụ quan trọng và kết luận',
@@ -25,8 +25,8 @@ const SUMMARY_RULES = [
   'Văn bản có thể đến từ OCR nên có lỗi chính tả: diễn đạt lại cho đúng nhưng không đoán số liệu hay công thức không rõ.',
   'Giữ nguyên thuật ngữ chuyên ngành và công thức (dùng LaTeX giữa $...$ nếu có).'
 ].join(' ');
-// Ngân sách ký tự cho một lần gọi model, tính theo cửa sổ ngữ cảnh (num_ctx): chừa chỗ cho lời nhắc và câu trả lời.
-// Ước lượng thận trọng ~2,2 ký tự/token cho tiếng Việt để Ollama không phải cắt bớt đầu vào.
+
+
 const NOTE_TOKENS = 1024;
 const MERGE_TOKENS = 1536;
 const FINAL_TOKENS = 3072;
@@ -57,10 +57,10 @@ function summaryFinalMessages(request, material, direct) {
   ];
 }
 
-// Bỏ phần suy nghĩ của model (nếu có) khỏi câu trả lời.
+
 const stripThinking = text => String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^\s*<\/?think>\s*/gi, '').trim();
 
-// Phạm vi đã đọc: extractor đọc hết thì trang trống cũng tính là đã đọc; trang có chữ chưa đưa vào model thì không tính.
+
 function coverageOf(read, missingPages, sections) {
   const missing = new Set(missingPages);
   const pagesCovered = read.truncated

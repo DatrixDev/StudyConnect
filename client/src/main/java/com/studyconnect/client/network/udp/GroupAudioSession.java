@@ -46,7 +46,7 @@ public class GroupAudioSession implements AutoCloseable {
         this(serverHost, serverPort, mediaToken, selfUserId, maxSenders, null);
     }
 
-    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+
     public GroupAudioSession(String serverHost, int serverPort, long mediaToken, long selfUserId, int maxSenders,
                              String mediaKey) {
         if (serverHost == null || serverHost.isBlank()) throw new IllegalArgumentException("Địa chỉ Server không hợp lệ");
@@ -111,7 +111,7 @@ public class GroupAudioSession implements AutoCloseable {
             try {
                 long now = System.currentTimeMillis();
                 if (mic == null || !micEnabled) {
-                    if (mic != null) mic.read(frame, 0, FRAME_BYTES); // xả bộ đệm micro khi tắt mic
+                    if (mic != null) mic.read(frame, 0, FRAME_BYTES);
                     else Thread.sleep(20);
                     if (now - lastSentAt >= KEEP_ALIVE_MILLIS) {
                         send(GroupMediaPacket.keepAlive(mediaToken, seq++));

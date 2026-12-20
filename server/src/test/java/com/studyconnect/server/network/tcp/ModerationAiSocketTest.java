@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Nexora gợi ý kiểm duyệt qua giao thức TCP thật: quyền REPORT_HANDLE/REPORT_VIEW, sự kiện MODERATION_AI_UPDATED. */
+
 class ModerationAiSocketTest {
     private static final long AN = 431, MOD = 432;
 

@@ -13,18 +13,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Gán/thu hồi vai trò, tạo/sửa vai trò, kiểm tra thao tác lên tài khoản quản trị.
- *
- * <p>Chống leo thang quyền:</p>
- * <ul>
- *   <li>Không tự thay đổi vai trò hay khóa tài khoản của chính mình.</li>
- *   <li>Trừ SUPER_ADMIN, chỉ thao tác với vai trò và người dùng có rank thấp hơn rank cao nhất của mình,
- *       và chỉ cấp những quyền mình đang có.</li>
- *   <li>Vai trò từ rank ADMIN trở lên, hoặc người dùng đang giữ vai trò đó, cần ADMIN_ACCOUNT_MANAGE.</li>
- *   <li>Hệ thống luôn còn ít nhất một SUPER_ADMIN đang hoạt động.</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public class RoleManagementService {
     public static final Pattern ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,49}");
 
@@ -52,7 +52,7 @@ public class RoleManagementService {
         return rbacDAO.countActiveHolders(DefaultRoles.SUPER_ADMIN) > 0;
     }
 
-    /** @return false nếu người dùng đã có vai trò */
+
     public boolean assignRole(UserAccess actor, AuditService.Actor who, long targetUserId, String roleCode)
             throws SQLException {
         String code = normalizeCode(roleCode);
@@ -78,7 +78,7 @@ public class RoleManagementService {
         return changed;
     }
 
-    /** @return false nếu người dùng không có vai trò này */
+
     public boolean revokeRole(UserAccess actor, AuditService.Actor who, long targetUserId, String roleCode)
             throws SQLException {
         String code = normalizeCode(roleCode);
@@ -99,10 +99,10 @@ public class RoleManagementService {
         return changed;
     }
 
-    /**
-     * Gán SUPER_ADMIN đầu tiên. Chỉ hợp lệ khi hệ thống chưa có SUPER_ADMIN đang hoạt động; người gọi
-     * (GUI Server) phải đã xác minh mật khẩu của chính tài khoản được gán và xin xác nhận.
-     */
+
+
+
+
     public void bootstrapSuperAdmin(AuditService.Actor operator, long targetUserId) throws SQLException {
         if (!permissions.isRbacAvailable()) {
             throw new IllegalStateException("Database chưa có bảng phân quyền. Hãy chạy migration V10 trước.");
@@ -178,12 +178,12 @@ public class RoleManagementService {
         permissions.notifyChanged(rbacDAO.findUserIdsWithRole(code), "Quyền của vai trò " + role.name() + " đã thay đổi.");
     }
 
-    /**
-     * Kiểm tra trước khi khóa/mở khóa tài khoản từ giao diện quản trị.
-     *
-     * @throws SecurityException     khi thiếu quyền hoặc tài khoản đích ngang/cao hơn
-     * @throws IllegalStateException khi khóa SUPER_ADMIN đang hoạt động cuối cùng
-     */
+
+
+
+
+
+
     public void checkAccountStatusChange(UserAccess actor, long targetUserId, boolean locking) throws SQLException {
         requirePermission(actor, Permission.USER_LOCK);
         if (actor.userId() == targetUserId) throw new SecurityException("Không thể tự khóa tài khoản của chính mình.");

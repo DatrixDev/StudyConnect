@@ -10,7 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Trang "Tài khoản" dùng bảng chung: lọc theo vai trò hệ thống, thao tác cần chọn dòng, trạng thái lỗi có "Thử lại". */
+
 class UserManagementPanelTest {
 
     @Test

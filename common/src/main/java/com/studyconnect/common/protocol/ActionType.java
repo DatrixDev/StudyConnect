@@ -107,10 +107,10 @@ public enum ActionType {
     DOCUMENT_UPDATE,
     DOCUMENT_DELETE,
     DOCUMENT_REPORT,
-    // v3 + FEATURE_DOCUMENT_STATS (Giai đoạn 3): thống kê đóng góp của chính mình và bảng xếp hạng công khai.
+
     DOCUMENT_MY_STATS,
     DOCUMENT_LEADERBOARD,
-    // v3 + FEATURE_AI_CONVERSATIONS (Giai đoạn 4): Nexora AI có lịch sử lưu ở Server (dữ liệu: AiCommandDTO).
+
     AI_STATUS,
     AI_CONVERSATION_LIST,
     AI_CONVERSATION_GET,
@@ -119,10 +119,10 @@ public enum ActionType {
     AI_CHAT_SEND,
     AI_CHAT_CANCEL,
     AI_CHAT_RETRY,
-    /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
+
     GET_MY_PERMISSIONS,
 
-    // Protocol v3, Giai đoạn 2: báo cáo vi phạm và Moderator Center (dữ liệu: ModerationCommandDTO).
+
     CONTENT_REPORT,
     MODERATION_REPORTS,
     MODERATION_REPORT_UPDATE,
@@ -133,7 +133,7 @@ public enum ActionType {
     MODERATION_RESTRICTIONS,
     MODERATION_HISTORY,
 
-    // v3 + FEATURE_AI_LEARNING (Giai đoạn 5): tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu (dữ liệu: LearningCommandDTO).
+
     LEARNING_STATUS,
     LEARNING_CANCEL,
     LEARNING_STATS,
@@ -164,7 +164,7 @@ public enum ActionType {
     FLASHCARD_REVIEW,
     RECOMMENDATION_LIST,
 
-    // Giai đoạn 6: Nexora gợi ý cho kiểm duyệt viên (AI chỉ đề xuất, không tự xử lý)
+
     MODERATION_AI_ANALYZE,
     MODERATION_AI_REVIEWS
 }

@@ -11,7 +11,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Hộp thoại tạo hoặc sửa vai trò. Kiểm tra quyền thật sự nằm ở RoleManagementService. */
+
 public final class RoleEditorDialog {
     public record Result(String code, String name, String description, int rankLevel, boolean active,
                          Set<Permission> permissions) {
@@ -20,12 +20,12 @@ public final class RoleEditorDialog {
     private RoleEditorDialog() {
     }
 
-    /**
-     * @param existing  null khi tạo vai trò mới
-     * @param grantable các quyền người đang thao tác được phép cấp; quyền khác bị khóa chọn
-     * @param maxRank   cấp cao nhất được đặt cho vai trò (nhỏ hơn cấp của người thao tác)
-     * @return null khi hủy
-     */
+
+
+
+
+
+
     public static Result show(Component parent, RbacDAO.RoleRow existing, Set<Permission> grantable, int maxRank) {
         boolean creating = existing == null;
         boolean system = !creating && existing.system();

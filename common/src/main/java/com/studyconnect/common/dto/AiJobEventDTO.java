@@ -2,10 +2,10 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Kết quả AI_CHAT_SEND/AI_CHAT_RETRY (yêu cầu đã vào hàng đợi) và dữ liệu sự kiện AI_JOB_UPDATED
- * (yêu cầu bắt đầu chạy, hoàn tất, lỗi hoặc bị hủy).
- */
+
+
+
+
 public class AiJobEventDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -18,9 +18,9 @@ public class AiJobEventDTO implements Serializable {
     private long jobId;
     private String status;
     private AiConversationDTO conversation;
-    /** Câu hỏi vừa gửi; chỉ có trong kết quả AI_CHAT_SEND. */
+
     private AiMessageDTO userMessage;
-    /** Câu trả lời (đang chờ hoặc đã xong). */
+
     private AiMessageDTO message;
 
     public long getJobId() { return jobId; }

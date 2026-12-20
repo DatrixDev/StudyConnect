@@ -13,10 +13,10 @@ import java.sql.SQLException;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 
-/**
- * Tra cứu nội dung được báo cáo theo quyền xem của người báo cáo, và đổi trạng thái qua {@link StatusChanger}
- * (RequestRouter: phát sự kiện tới Client và báo tác giả; GUI khi Server dừng: ghi thẳng database).
- */
+
+
+
+
 public class ModerationContentGateway implements ModerationService.ContentGateway {
 
     @FunctionalInterface

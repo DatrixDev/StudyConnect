@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
-/** Moderator Center: tải hàng chờ, xử lý báo cáo, cảnh báo/hạn chế người dùng qua Server (protocol v3). */
+
 public class ModerationController implements ModeratorCenterPanel.Actions, AutoCloseable {
     private final Component owner;
     private final ModeratorCenterPanel view;
@@ -58,7 +58,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         view.setAiAvailable(service.aiAvailable());
     }
 
-    /** Người dùng có được thấy Moderator Center không (Server hỗ trợ và có quyền xem/kiểm duyệt). */
+
     public static boolean canOpen(ModerationClientService service) {
         return service != null && service.isAvailable()
                 && (CurrentUser.has(Permission.REPORT_VIEW) || CurrentUser.has(Permission.CONTENT_MODERATE));
@@ -74,7 +74,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         view.applyPermissions();
     }
 
-    /** Lấy số báo cáo đang mở cho huy hiệu menu khi đăng nhập. */
+
     public void loadQueueCount() {
         if (!CurrentUser.has(Permission.REPORT_VIEW)) {
             queueBadge.accept(0);
@@ -101,7 +101,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         return open <= 0 ? "Không có báo cáo nào đang chờ." : open + " báo cáo đang mở";
     }
 
-    // ===== Tải dữ liệu =====
+
 
     @Override
     public void loadReports(ModerationCommandDTO filter) {
@@ -137,7 +137,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         }, view::setHistoryError);
     }
 
-    // ===== Thao tác =====
+
 
     @Override
     public void updateReport(ReportDTO report, String operation, String contentStatus) {
@@ -206,7 +206,7 @@ public class ModerationController implements ModeratorCenterPanel.Actions, AutoC
         run(() -> service.liftRestriction(command));
     }
 
-    // ===== Nexora gợi ý =====
+
 
     @Override
     public void loadAiReviews(ReportDTO report) {

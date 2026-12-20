@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/**
- * Giới hạn kết nối theo địa chỉ IP (spec §31): số kết nối đang mở và số kết nối mới mỗi phút.
- * Dùng chung cho TCP Server và File Server; mỗi Server có một bộ đếm riêng.
- */
+
+
+
+
 public final class ConnectionGuard {
     public static final long WINDOW_MILLIS = 60_000L;
     private static final int MAX_TRACKED = 20_000;
@@ -32,12 +32,12 @@ public final class ConnectionGuard {
         long rejected;
     }
 
-    /** Kết quả xin mở kết nối; {@code reason} có giá trị khi bị từ chối. */
+
     public record Decision(boolean allowed, String reason) {
         static final Decision OK = new Decision(true, null);
     }
 
-    /** Một IP đang bị từ chối hoặc đang mở nhiều kết nối; dùng cho Trung tâm bảo mật. */
+
     public record Snapshot(String ip, int open, int lastMinute, long rejected, long lastRejectedAt) {
     }
 
@@ -52,7 +52,7 @@ public final class ConnectionGuard {
         this.clock = clock;
     }
 
-    /** Gọi khi vừa accept; nếu được phép thì phải gọi {@link #release(InetAddress)} khi đóng kết nối. */
+
     public synchronized Decision tryAcquire(InetAddress address) {
         String ip = key(address);
         long now = clock.getAsLong();
@@ -85,7 +85,7 @@ public final class ConnectionGuard {
         return rejected;
     }
 
-    /** IP đang mở kết nối hoặc đã bị từ chối trong 15 phút gần nhất, nhiều nhất trước. */
+
     public synchronized List<Snapshot> snapshot() {
         long now = clock.getAsLong();
         List<Snapshot> rows = new ArrayList<>();

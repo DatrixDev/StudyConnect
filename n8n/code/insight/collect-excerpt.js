@@ -1,5 +1,5 @@
-// Trích đoạn tài liệu bị báo cáo từ Qdrant (các đoạn đã lập chỉ mục, theo thứ tự trong tài liệu).
-// Không có điểm nào thì vẫn tiếp tục: model chỉ đánh giá theo thông tin mô tả và Server ghi phạm vi METADATA.
+
+
 const MAX_CHARS = 6000;
 const response = $input.first().json;
 const points = response.statusCode === 200 && Array.isArray(response.body?.result?.points) ? response.body.result.points : [];

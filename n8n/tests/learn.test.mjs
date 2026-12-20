@@ -15,7 +15,7 @@ const readResult = (pages, extra = {}) => ({ ok: true, pages, pageCount: pages.l
   ocrPages: pages.filter(page => page.ocr).length, characters: 0, truncated: false, analysis: 'FILE', ...extra });
 const chatReply = (content, statusCode = 200) => ({ statusCode, body: { model: 'qwen-test', message: { content } } });
 
-// ------------------------------------------------------------------ kiểm tra đầu vào
+
 
 test('summary/validate: chỉ nhận yêu cầu tóm tắt v3 có grant, nguồn và kiểu hợp lệ', async () => {
   const value = await first('learn/validate-summary.js', { input: summaryRequest() });
@@ -101,7 +101,7 @@ test('grant tài liệu học tập dùng chung bước đối chiếu với h�
   assert.equal((await plan({ authorized: true, userId: 9, purpose: 'QUERY', openScope: true })).error.code, 'SCOPE_MISMATCH');
 });
 
-// ------------------------------------------------------------------ đọc tài liệu
+
 
 test('read-pages: lỗi extractor tách 503/422, giữ trang OCR và báo cắt bớt', async () => {
   assert.equal((await first('learn/read-pages.js', { input: { statusCode: 502 } })).statusCode, 503);
@@ -119,7 +119,7 @@ test('read-pages: lỗi extractor tách 503/422, giữ trang OCR và báo cắt 
   assert.equal(huge.pages.length, 40);
 });
 
-// ------------------------------------------------------------------ tóm tắt nhiều bước
+
 
 const summaryValidated = async (overrides) => first('learn/validate-summary.js', { input: summaryRequest(overrides) });
 
@@ -221,7 +221,7 @@ test('summary/format: trả bản tóm tắt kèm phạm vi đã đọc và corr
   assert.equal(empty.statusCode, 503);
 });
 
-// ------------------------------------------------------------------ trắc nghiệm / thẻ ghi nhớ
+
 
 const quizValidated = async overrides => first('learn/validate-quiz.js', { input: generateRequest('quiz', overrides) });
 
@@ -306,7 +306,7 @@ test('generate/collect: thẻ ghi nhớ và các trường hợp lỗi', async (
   assert.equal((await first('learn/collect-items.js', { input: [item(chatReply('', 404))], nodes })).response.error.code, 'MODEL_NOT_FOUND');
 });
 
-// ------------------------------------------------------------------ gợi ý
+
 
 test('recommend/rank: lấy điểm cao nhất mỗi tài liệu, bỏ mục bị loại trừ và báo lỗi đúng mã', async () => {
   const request = await first('learn/validate-recommend.js', { input: { body: { version: 3, kind: 'recommend',

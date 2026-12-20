@@ -1,4 +1,4 @@
-// Chia nội dung theo trang thành đoạn có chồng lấn; mỗi item đầu ra là một lô để tạo embedding.
+
 const request = $('Validate Ingest').first().json;
 const response = $input.first().json;
 const CHUNK = 1200;
@@ -19,7 +19,7 @@ const split = text => {
   while (start < text.length) {
     let end = Math.min(text.length, start + CHUNK);
     if (end < text.length) {
-      // Cắt ở ranh giới đoạn/câu gần nhất để đoạn văn dễ đọc khi trích dẫn.
+
       const window = text.slice(start + Math.floor(CHUNK * 0.6), end);
       const cut = Math.max(window.lastIndexOf('\n\n'), window.lastIndexOf('. '), window.lastIndexOf('\n'));
       if (cut > 0) end = start + Math.floor(CHUNK * 0.6) + cut + 1;

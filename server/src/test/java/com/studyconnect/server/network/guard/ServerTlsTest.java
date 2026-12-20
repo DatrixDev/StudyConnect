@@ -32,7 +32,7 @@ class ServerTlsTest {
     static Path temp;
     static Path keystore;
 
-    /** Sinh keystore PKCS12 tự ký bằng keytool của JDK đang chạy test. */
+
     static Path generateKeystore(Path directory, String password) throws Exception {
         Path file = directory.resolve("server.p12");
         Path keytool = Path.of(System.getProperty("java.home"), "bin",
@@ -55,7 +55,7 @@ class ServerTlsTest {
         return ServerTls.create(mode, keystore.toString(), PASSWORD.toCharArray());
     }
 
-    /** Server giả: nhận một kết nối, đọc một chuỗi UTF rồi gửi lại kèm cờ TLS. */
+
     private record Echo(ServerSocket listener, CompletableFuture<Boolean> encrypted) implements AutoCloseable {
         static Echo start(ServerTls tls) throws IOException {
             ServerSocket listener = new ServerSocket(0, 4, InetAddress.getLoopbackAddress());

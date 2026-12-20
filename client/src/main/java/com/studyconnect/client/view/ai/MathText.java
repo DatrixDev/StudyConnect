@@ -3,15 +3,15 @@ package com.studyconnect.client.view.ai;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Chuyển phần LaTeX hay gặp trong câu trả lời AI ({@code \frac}, {@code \sqrt}, chỉ số trên/dưới, chữ Hy Lạp,
- * toán tử…) thành chữ Unicode để {@code JEditorPane} hiển thị được: Swing không dựng được LaTeX và dự án không thêm
- * thư viện chỉ cho việc này.
- *
- * <p>Kết quả là chữ thuần (người gọi tự escape HTML). Lệnh không biết được giữ nguyên tên (bỏ dấu {@code \}),
- * nên công thức lạ vẫn đọc được thay vì bị mất. Độ dài và độ sâu ngoặc có giới hạn để nội dung bất thường do model
- * sinh ra không làm treo giao diện.
- */
+
+
+
+
+
+
+
+
+
 final class MathText {
     static final int MAX_CHARS = 4_000;
     private static final int MAX_DEPTH = 24;
@@ -76,7 +76,7 @@ final class MathText {
         this.source = source;
     }
 
-    /** Công thức LaTeX (không gồm dấu $) → chữ Unicode; null hoặc rỗng → rỗng. */
+
     static String toUnicode(String latex) {
         if (latex == null || latex.isBlank()) return "";
         String input = latex.length() > MAX_CHARS ? latex.substring(0, MAX_CHARS) : latex;
@@ -105,8 +105,8 @@ final class MathText {
                         position++;
                         out.append(group());
                     }
-                    case '}' -> position++; // ngoặc thừa
-                    case '&', '~', '\n', '\r' -> { // xuống dòng trong nguồn chỉ là khoảng trắng; ngắt dòng dùng \\
+                    case '}' -> position++;
+                    case '&', '~', '\n', '\r' -> {
                         position++;
                         out.append(' ');
                     }
@@ -122,7 +122,7 @@ final class MathText {
         }
     }
 
-    /** Nội dung trong {...}; vị trí đang ở ngay sau dấu {. Quá sâu thì bỏ qua cả nhóm. */
+
     private String group() {
         if (depth < MAX_DEPTH) return parseUntil('}');
         int open = 1;
@@ -159,7 +159,7 @@ final class MathText {
     }
 
     private String command() {
-        position++; // bỏ dấu \
+        position++;
         if (position >= source.length()) return "";
         char first = source.charAt(position);
         if (!Character.isLetter(first)) {
@@ -169,7 +169,7 @@ final class MathText {
                 case ',', ';', ':', ' ' -> " ";
                 case '!' -> "";
                 case '|' -> "‖";
-                default -> String.valueOf(first); // \{ \} \% \$ \# \_ \&
+                default -> String.valueOf(first);
             };
         }
         int start = position;
@@ -227,14 +227,14 @@ final class MathText {
             case "begin", "end" -> {
                 String environment = argument();
                 if ("begin".equals(name) && ("array".equals(environment) || "tabular".equals(environment))) {
-                    argument(); // bỏ khai báo cột
+                    argument();
                 }
                 return "end".equals(name) ? " " : "";
             }
             default -> {
                 if (TEXT.contains(name)) return argument();
                 if (SIZING.contains(name)) {
-                    if (position < source.length() && source.charAt(position) == '.') position++; // \left. \right.
+                    if (position < source.length() && source.charAt(position) == '.') position++;
                     return "";
                 }
                 if (FUNCTIONS.contains(name)) return name;
@@ -244,10 +244,10 @@ final class MathText {
         }
     }
 
-    /**
-     * Thêm ngoặc khi cần để "a/2b" không bị đọc thành (a/2)·b. Tử số chỉ cần ngoặc khi có phép toán hoặc khoảng
-     * trắng ở ngoài ngoặc ("n(n+1)/2" giữ nguyên); mẫu số và căn (strict) chỉ bỏ ngoặc khi là số hoặc một ký tự.
-     */
+
+
+
+
     private static String wrap(String value, boolean strict) {
         String trimmed = value.strip();
         if (trimmed.length() <= 1 || trimmed.matches("[\\p{N}.,]+")) return trimmed;
@@ -267,7 +267,7 @@ final class MathText {
         return false;
     }
 
-    /** "(a)(b)" không được coi là đã có ngoặc bao ngoài. */
+
     private static boolean balancedInside(String value) {
         int open = 0;
         for (int i = 0; i < value.length(); i++) {

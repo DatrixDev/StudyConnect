@@ -10,16 +10,16 @@ import com.studyconnect.common.ui.ThemeHtml;
 import javax.swing.*;
 import java.awt.*;
 
-/**
- * Chế độ Sáng/Tối của GUI Server (spec §36), dùng chung design token với Client. Lựa chọn lưu trong
- * {@code server.properties} ({@code ui.theme}) và đổi được ngay ở trang "Cài đặt Server".
- */
+
+
+
+
 public final class ServerThemeManager {
 
     private ServerThemeManager() {
     }
 
-    /** Cài FlatLaf theo chế độ, trước khi tạo cửa sổ. */
+
     public static void install(Mode mode) {
         Mode target = mode == null ? Mode.LIGHT : mode;
         DesignTokens.setMode(target);
@@ -30,7 +30,7 @@ public final class ServerThemeManager {
         DesignTokens.componentDefaults().forEach(UIManager::put);
     }
 
-    /** Đổi chế độ khi đang chạy; gọi trên luồng giao diện. Không làm gì nếu chế độ không đổi. */
+
     public static void apply(Mode mode) {
         if (mode == DesignTokens.mode() && UIManager.getLookAndFeel() instanceof FlatLaf) return;
         Mode previous = DesignTokens.mode();

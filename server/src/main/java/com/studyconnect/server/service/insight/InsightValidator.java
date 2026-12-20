@@ -10,11 +10,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Kiểm tra phản hồi của workflow kiểm duyệt/bảo mật trước khi lưu. Model có thể trả nhãn lạ, độ tin cậy ngoài khoảng hoặc
- * đề xuất mâu thuẫn ("không vi phạm" nhưng đề nghị xóa): giá trị lạ bị từ chối, mâu thuẫn được đưa về an toàn
- * (không vi phạm thì không đề xuất xử lý).
- */
+
+
+
+
+
 public final class InsightValidator {
     static final int MAX_SUMMARY = 1_000;
     static final int MAX_EXPLANATION = 4_000;
@@ -25,7 +25,7 @@ public final class InsightValidator {
                                    String explanation, String suggestedAction, String coverage, String model) {
     }
 
-    /** Nội dung báo cáo AI. Mức rủi ro không lấy từ AI mà tính bằng luật ở Server (SecuritySignals). */
+
     public record SecurityResult(String content, String model) {
     }
 
@@ -52,7 +52,7 @@ public final class InsightValidator {
         if (summary == null || summary.isBlank()) throw bad("Workflow không trả về tóm tắt nhận định");
         String explanation = text(response, "explanation", MAX_EXPLANATION);
         String coverage = upper(text(response, "coverage", 10));
-        // Set.of(...).contains(null) ném NullPointerException: model có thể bỏ trống trường này.
+
         if (coverage != null && !Set.of(AiReviewDTO.COVERAGE_FULL, AiReviewDTO.COVERAGE_EXCERPT,
                 AiReviewDTO.COVERAGE_METADATA).contains(coverage)) {
             coverage = null;
@@ -103,7 +103,7 @@ public final class InsightValidator {
         try {
             double value = element.getAsDouble();
             if (Double.isNaN(value) || Double.isInfinite(value)) return null;
-            // Model đôi khi trả 0–1 thay cho 0–100.
+
             if (value > 0 && value <= 1 && element.getAsString().contains(".")) value *= 100;
             return (int) Math.round(value);
         } catch (NumberFormatException | UnsupportedOperationException exception) {

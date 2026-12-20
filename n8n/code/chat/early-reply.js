@@ -1,4 +1,4 @@
-// Phản hồi không cần gọi model: lỗi ở bước trước hoặc câu trả lời có sẵn (không có tài liệu phù hợp).
+
 const step = $input.first().json;
 let request = {};
 try { request = $('Validate Request').first().json; } catch (error) { request = {}; }

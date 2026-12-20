@@ -55,7 +55,7 @@ public class UserDAO {
         return users;
     }
 
-    /** Số tài khoản theo trạng thái (ACTIVE, LOCKED...), dùng cho Trung tâm bảo mật. */
+
     public long countByStatus(String status) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM users WHERE status = ?")) {
@@ -406,7 +406,7 @@ public class UserDAO {
         }
     }
 
-    /** Cột cũ users.role (USER/ADMIN); rỗng khi không có người dùng. */
+
     public Optional<String> findLegacyRole(long userId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT role FROM users WHERE id = ?")) {
@@ -417,7 +417,7 @@ public class UserDAO {
         }
     }
 
-    /** @deprecated Chỉ còn cho mã cũ; kiểm tra quyền dùng PermissionService. */
+
     @Deprecated
     public boolean isAdmin(long userId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();

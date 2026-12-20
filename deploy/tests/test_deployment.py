@@ -143,7 +143,7 @@ class DeploymentTests(unittest.TestCase):
             def __exit__(self, *args): pass
             def sendall(self, data): self.sent = data
             def recv(self, count):
-                # Deliberately fragment the TCP response into one-byte reads.
+
                 data = bytes(self.data[:1]); del self.data[:1]; return data
         return Peer()
 

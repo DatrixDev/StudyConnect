@@ -4,13 +4,13 @@ import com.studyconnect.server.util.ServerConfig;
 
 import java.time.Duration;
 
-/**
- * Cấu hình Nexora AI của Server. Địa chỉ và secret đọc từ biến môi trường trước, sau đó tới server.properties;
- * không có giá trị mặc định trỏ tới máy cụ thể. URL để trống nghĩa là chức năng tương ứng chưa được cấu hình.
- *
- * @param authHeader tên header xác thực webhook n8n (NEXORA_RAG_AUTH_HEADER)
- * @param authValue  giá trị header (NEXORA_RAG_AUTH_VALUE hoặc STUDYCONNECT_AI_INTERNAL_SECRET); không bao giờ ghi log
- */
+
+
+
+
+
+
+
 public record AiSettings(String chatUrl, String ingestUrl, String n8nHealthUrl, String ollamaUrl, String qdrantUrl,
                          String qdrantApiKey, String extractorUrl, String chatModel, boolean visionEnabled,
                          Duration chatTimeout, Duration ingestTimeout, int maxRetries, int circuitFailures,
@@ -63,7 +63,7 @@ public record AiSettings(String chatUrl, String ingestUrl, String n8nHealthUrl, 
                 auth);
     }
 
-    /** Cấu hình cho test: chỉ đặt URL workflow, các giới hạn lấy giá trị mặc định của Server. */
+
     public static AiSettings forTests(String chatUrl, String ingestUrl) {
         return new AiSettings(chatUrl, ingestUrl, "", "", "", "", "", "", true, Duration.ofSeconds(5),
                 Duration.ofSeconds(10), 1, 5, Duration.ofSeconds(30), 2, 8, 2, 200, 10, 8000,
@@ -78,7 +78,7 @@ public record AiSettings(String chatUrl, String ingestUrl, String n8nHealthUrl, 
         return !ingestUrl.isEmpty();
     }
 
-    /** Thời gian tối đa một yêu cầu có thể chạy, gồm các lần thử lại; dùng cho hạn của grant. */
+
     public Duration chatBudget() {
         return chatTimeout.multipliedBy(maxRetries + 1L).plusSeconds(30);
     }
@@ -102,7 +102,7 @@ public record AiSettings(String chatUrl, String ingestUrl, String n8nHealthUrl, 
         return result;
     }
 
-    /** Không in secret khi record bị ghi log. */
+
     @Override
     public String toString() {
         return "AiSettings[chatConfigured=" + chatConfigured() + ", ingestConfigured=" + ingestConfigured()

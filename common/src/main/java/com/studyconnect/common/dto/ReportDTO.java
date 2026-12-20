@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Một báo cáo vi phạm (protocol v3). Nội dung xem trước đã được Server cắt ngắn. */
+
 public class ReportDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

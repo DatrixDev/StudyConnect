@@ -16,16 +16,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Xuất database MySQL ra tệp .sql bằng JDBC (không cần mysqldump hay quyền Docker trên VPS).
- *
- * <p>Toàn bộ dữ liệu được đọc trong <b>một giao dịch REPEATABLE READ với consistent snapshot</b> nên các bảng nhất
- * quán với nhau dù Server vẫn đang phục vụ. Tệp kết quả khôi phục được bằng {@link MySqlRestorer} hoặc trình khách
- * {@code mysql} thông thường. Cột sinh tự động (GENERATED) không được ghi vì MySQL tự tính lại. Mốc thời gian được
- * xuất và nạp ở múi giờ +00:00 để không lệch theo cấu hình máy chủ.</p>
- */
+
+
+
+
+
+
+
+
 public class MySqlDumper {
-    /** Kích thước tối đa một câu INSERT (byte xấp xỉ); nhỏ hơn nhiều so với max_allowed_packet mặc định 64 MB. */
+
     static final int MAX_STATEMENT_CHARS = 512 * 1024;
     private static final Pattern DEFINER = Pattern.compile("DEFINER\\s*=\\s*(`[^`]*`|'[^']*'|\\S+)@(`[^`]*`|'[^']*'|\\S+)\\s*");
     private static final Set<String> NUMERIC = Set.of("tinyint", "smallint", "mediumint", "int", "integer", "bigint",
@@ -45,7 +45,7 @@ public class MySqlDumper {
         }
     }
 
-    /** Một nhóm tham chiếu tệp: database ghi tên tệp ở đâu để kiểm tra kho tệp có đủ không. */
+
     public record FileReferenceQuery(String component, String sql, String stripPrefix) {
     }
 
@@ -62,9 +62,9 @@ public class MySqlDumper {
         this.referenceQueries = List.copyOf(referenceQueries);
     }
 
-    /**
-     * Ghi toàn bộ database hiện tại của kết nối vào {@code out}. Kết nối được đặt về trạng thái ban đầu khi xong.
-     */
+
+
+
     public Result dump(Connection connection, Writer out) throws SQLException, IOException {
         boolean autoCommit = connection.getAutoCommit();
         int isolation = connection.getTransactionIsolation();
@@ -82,7 +82,7 @@ public class MySqlDumper {
             try {
                 connection.rollback();
             } catch (SQLException ignored) {
-                // Kết nối có thể đã đứt; lỗi gốc quan trọng hơn.
+
             }
             throw exception;
         } finally {
@@ -90,12 +90,12 @@ public class MySqlDumper {
                 connection.setAutoCommit(autoCommit);
                 connection.setTransactionIsolation(isolation);
             } catch (SQLException ignored) {
-                // Kết nối được đóng ngay sau đó.
+
             }
         }
     }
 
-    /** Dung lượng dữ liệu + chỉ mục của database (byte), để ước tính chỗ trống cần cho bản sao lưu. */
+
     public long estimateBytes(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
                 SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) FROM information_schema.TABLES
@@ -196,7 +196,7 @@ public class MySqlDumper {
         StringBuilder batch = new StringBuilder();
         try (Statement statement = connection.createStatement(ResultSet.TYPE_FORWARD_ONLY,
                 ResultSet.CONCUR_READ_ONLY)) {
-            statement.setFetchSize(Integer.MIN_VALUE); // Connector/J: đọc từng dòng, không nạp cả bảng vào RAM.
+            statement.setFetchSize(Integer.MIN_VALUE);
             try (ResultSet result = statement.executeQuery(select.toString())) {
                 while (result.next()) {
                     StringBuilder row = new StringBuilder("(");
@@ -300,7 +300,7 @@ public class MySqlDumper {
         }
     }
 
-    /** Bỏ DEFINER để đối tượng được tạo bởi tài khoản đang khôi phục (không cần quyền SUPER/SET_USER_ID). */
+
     static String stripDefiner(String sql) {
         return DEFINER.matcher(sql).replaceFirst("");
     }
@@ -322,7 +322,7 @@ public class MySqlDumper {
                     names.add(slash >= 0 ? value.substring(slash + 1) : value);
                 }
             } catch (SQLException exception) {
-                // Bảng chưa có ở schema cũ: không kiểm tra được nhóm này, không làm hỏng bản sao lưu.
+
                 result.remove(query.component());
             }
         }
@@ -336,7 +336,7 @@ public class MySqlDumper {
             int version = result.getInt(1);
             return result.wasNull() ? null : version;
         } catch (SQLException exception) {
-            return null; // database cũ chưa có sổ migration (trước V10)
+            return null;
         }
     }
 

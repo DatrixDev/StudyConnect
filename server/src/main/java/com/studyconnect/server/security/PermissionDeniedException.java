@@ -2,7 +2,7 @@ package com.studyconnect.server.security;
 
 import com.studyconnect.common.protocol.Permission;
 
-/** Người dùng đã đăng nhập nhưng thiếu quyền; RequestRouter luôn trả FORBIDDEN. */
+
 public class PermissionDeniedException extends SecurityException {
     private static final long serialVersionUID = 1L;
 
@@ -21,7 +21,7 @@ public class PermissionDeniedException extends SecurityException {
         this.restriction = false;
     }
 
-    /** Người dùng có quyền theo vai trò nhưng đang bị hạn chế (message nêu lý do và thời gian còn lại). */
+
     public PermissionDeniedException(Permission permission, String restrictionMessage) {
         super(restrictionMessage);
         this.permission = permission;

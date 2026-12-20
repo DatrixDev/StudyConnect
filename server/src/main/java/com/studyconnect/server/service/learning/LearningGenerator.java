@@ -33,17 +33,17 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Tạo nội dung học tập bằng Nexora AI: tóm tắt tài liệu, đề trắc nghiệm, bộ thẻ ghi nhớ.
- *
- * <p>Mỗi yêu cầu: kiểm tra quyền với nguồn (qua {@link AiAccess}, hoặc quyền sở hữu cuộc hội thoại), quota ngày và
- * số yêu cầu đang chờ; tạo bản ghi PENDING; đưa vào làn {@link AiGateway.Lane#LEARNING}. Workflow n8n đọc tệp bằng một
- * grant ngắn hạn chỉ dùng được cho đúng nguồn đó. Kết quả được {@link LearningContentValidator} kiểm tra trước khi lưu
- * và đẩy về Client bằng sự kiện LEARNING_UPDATED.
- *
- * <p>Không gửi mật khẩu, token phiên hay dữ liệu của người khác tới n8n: chỉ chủ đề người dùng nhập, nội dung hội thoại
- * của chính họ và grant.
- */
+
+
+
+
+
+
+
+
+
+
+
 public final class LearningGenerator {
     static final int MAX_TRANSCRIPT_CHARS = 12_000;
     static final int TRANSCRIPT_MESSAGES = 40;
@@ -55,7 +55,7 @@ public final class LearningGenerator {
     public static final String TARGET_QUIZ = "quiz";
     public static final String TARGET_DECK = "flashcard_deck";
 
-    /** Nhận sự kiện để gửi tới mọi kết nối của người dùng. */
+
     @FunctionalInterface
     public interface EventSink {
         void publish(long userId, LearningEventDTO event);
@@ -79,7 +79,7 @@ public final class LearningGenerator {
         }
     }
 
-    /** Nguồn nội dung đã kiểm tra quyền: tệp (có grant) hoặc văn bản hội thoại của chính người dùng. */
+
     record ResolvedSource(String type, Long id, String name, String mimeType, String text) {
         boolean file() {
             return LearningCommandDTO.isFileSource(type);
@@ -128,7 +128,7 @@ public final class LearningGenerator {
         return gateway;
     }
 
-    /** Một lần sau khi khởi động: bản ghi PENDING của lần chạy trước không còn luồng xử lý. */
+
     public void recover() throws SQLException {
         if (!recovered.compareAndSet(false, true)) return;
         try {
@@ -140,9 +140,9 @@ public final class LearningGenerator {
         }
     }
 
-    // ------------------------------------------------------------------ khả dụng
 
-    /** null nếu dùng được; nếu không, lý do cho người dùng. */
+
+
     public String unavailableReason(String kind) {
         String url = urlFor(kind);
         if (url.isEmpty()) return "Chức năng này chưa được cấu hình trên Server.";
@@ -177,7 +177,7 @@ public final class LearningGenerator {
         }
     }
 
-    // ------------------------------------------------------------------ tạo yêu cầu
+
 
     public LearningEventDTO summarize(long userId, LearningCommandDTO command) throws SQLException {
         recover();
@@ -289,7 +289,7 @@ public final class LearningGenerator {
         return new ResolvedSource(type, id, source.name(), source.mimeType(), null);
     }
 
-    /** Chặn sớm tệp mà máy chủ AI chắc chắn không đọc được (theo khả năng đo được, không đoán). */
+
     private void requireReadable(AiAccess.Source source) {
         if (!AiCommandDTO.SOURCE_AI_ATTACHMENT.equals(source.type())) return;
         Optional<AiFormats.Format> format = AiFormats.forFileName(source.name());
@@ -304,7 +304,7 @@ public final class LearningGenerator {
         }
     }
 
-    /** Các tin đã hoàn tất của cuộc hội thoại, giữ phần mới nhất nếu quá dài. */
+
     static String transcript(List<AiConversationStore.Message> messages) {
         StringBuilder text = new StringBuilder();
         for (int index = messages.size() - 1; index >= 0; index--) {
@@ -394,7 +394,7 @@ public final class LearningGenerator {
         return new LearningEventDTO(kind.eventKind, recordId, jobId, AiJobEventDTO.QUEUED, null);
     }
 
-    /** Một yêu cầu tạo nội dung đang nằm trong AiGateway. */
+
     private final class GenerationJob implements AiGateway.Job {
         private final long userId;
         private final Kind kind;
@@ -504,9 +504,9 @@ public final class LearningGenerator {
     private record Generated<T>(List<T> items, String model) {
     }
 
-    // ------------------------------------------------------------------ hủy
 
-    /** Hủy yêu cầu còn đang chờ/đang chạy của bản ghi (nếu có). Gọi trước khi xóa bản ghi. */
+
+
     public void cancelJob(Long jobId) throws SQLException {
         if (jobId == null) return;
         Optional<AiJobStore.Job> job = jobs.find(jobId);
@@ -547,7 +547,7 @@ public final class LearningGenerator {
         Optional<AiJobStore.Job> job = jobId == null ? Optional.empty() : jobs.find(jobId);
         boolean inMemory = job.isPresent() && !job.get().finished() && gateway.cancel(job.get().correlationId());
         if (!inMemory) {
-            // Không còn trong bộ nhớ (ví dụ Server vừa khởi động lại): đóng bản ghi trực tiếp.
+
             if (job.isPresent() && !job.get().finished()) {
                 jobs.finish(jobId, AiJobEventDTO.CANCELLED, job.get().attempts(), AiException.Code.CANCELLED.name(),
                         "Đã hủy", null);
@@ -561,7 +561,7 @@ public final class LearningGenerator {
         return new LearningEventDTO(normalized, id, jobId, AiJobEventDTO.CANCELLED, "Đã hủy");
     }
 
-    // ------------------------------------------------------------------ tiện ích
+
 
     private void publish(long userId, LearningEventDTO event) {
         try {

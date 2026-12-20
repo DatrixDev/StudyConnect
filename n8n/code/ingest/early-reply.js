@@ -1,4 +1,4 @@
-// Phản hồi lỗi từ bất kỳ bước nào trước khi ghi vào Qdrant.
+
 const step = $input.first().json;
 let correlationId = '';
 try { correlationId = $('Validate Ingest').first().json.correlationId ?? ''; } catch (error) { correlationId = ''; }

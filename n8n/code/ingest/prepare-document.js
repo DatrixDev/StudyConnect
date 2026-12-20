@@ -1,4 +1,4 @@
-// Đặt lại tên gốc cho tệp tải về: extractor nhận dạng định dạng theo phần mở rộng.
+
 const request = $('Validate Ingest').first().json;
 const item = $input.first();
 if (item.json?.error || !item.binary?.data) {

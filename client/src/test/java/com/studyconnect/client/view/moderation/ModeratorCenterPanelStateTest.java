@@ -10,7 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Hàng chờ của Moderator Center dùng khung trạng thái chung: đang tải, trống, lỗi có "Thử lại". */
+
 class ModeratorCenterPanelStateTest {
 
     @Test
@@ -35,7 +35,7 @@ class ModeratorCenterPanelStateTest {
             JButton retry = state.actionButton();
             assertTrue(retry.isVisible(), "Lỗi tải có nút Thử lại");
 
-            // Chưa gắn controller nên tải lại báo "cần quyền" và không cho thử lại nữa.
+
             retry.doClick(0);
             assertEquals(StateView.Kind.ERROR, state.kind());
             assertTrue(state.detailText().contains("Cần quyền xem báo cáo"));

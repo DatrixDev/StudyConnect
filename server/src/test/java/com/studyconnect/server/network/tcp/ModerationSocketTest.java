@@ -35,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Báo cáo vi phạm, Moderator Center và hạn chế quyền qua socket thật (protocol v3). */
+
 class ModerationSocketTest {
     private static final long AN = 301, BINH = 302, MOD = 303;
 

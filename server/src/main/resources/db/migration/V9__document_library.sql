@@ -1,8 +1,8 @@
--- V9 (G4): Thư viện tài liệu.
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án xác nhận rồi chạy thủ công trên database đang dùng (cần V6 và V8 trước).
--- Chỉ tạo bảng mới; không sửa, xóa hay truncate bảng/dữ liệu có sẵn.
--- Tệp nằm trong storage.library.dir với tên UUID; bảng chỉ lưu tên lưu trữ, không lưu đường dẫn tuyệt đối.
--- Sao lưu database trước khi áp dụng. Không chạm bảng AI.
+
+
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS documents (

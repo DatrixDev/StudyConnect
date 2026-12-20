@@ -1,7 +1,7 @@
-// Tạo workflow n8n v3 (JSON để import) từ mã nguồn các Code node trong n8n/code.
-//   node n8n/tools/build-workflows.mjs          -> ghi n8n/workflows/studyconnect-v3-*.json
-//   node n8n/tools/build-workflows.mjs --check  -> báo lỗi nếu JSON đã lưu khác với mã nguồn
-// Không chứa credential: sau khi import, chọn credential Header Auth cho các node ghi trong README.
+
+
+
+
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const code = path => readFileSync(join(ROOT, 'code', path), 'utf8').replace(/\r\n/g, '\n').trim();
 
-/** Mã dùng chung được ghép vào trước script (mỗi Code node của n8n chạy độc lập, không import được). */
+
 const INCLUDES = {
   'learn/validate-summary.js': ['learn/request.js'],
   'learn/validate-quiz.js': ['learn/request.js', 'learn/generate-request.js'],
@@ -27,7 +27,7 @@ const INCLUDES = {
   'insight/format-moderation.js': ['insight/common.js']
 };
 
-/** Mã Code node: thêm cấu hình chung cho node kiểm tra đầu vào, mã dùng chung, và hàm fail() khi script dùng tới. */
+
 export function script(path) {
   const body = code(path);
   const included = (INCLUDES[path] ?? []).map(code);
@@ -85,7 +85,7 @@ function http(name, method, url, { body, auth = false, timeout = 30000, headers,
     });
   }
   parameters.options = file ? { response: { response: { responseFormat: 'file' } }, timeout } : FULL(timeout);
-  // Mỗi item một lần gọi, lần lượt từng cái: máy AI chỉ chạy một model, gọi song song chỉ làm chậm thêm.
+
   if (oneAtATime) parameters.options.batching = { batch: { batchSize: 1, batchInterval: 0 } };
   const node = { name, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.5, parameters };
   if (file) node.onError = 'continueRegularOutput';
@@ -109,7 +109,7 @@ function respond() {
   };
 }
 
-/** Ghép node + nối dây. links: [from, to, outputIndex] (IF: 0 = đúng, 1 = sai). */
+
 function workflow(name, layout, links, tag, timeoutSeconds) {
   const nodes = layout.map(([node, x, y]) => ({ id: uuid(`${name}:${node.name}`), position: [x, y], ...node }));
   const names = new Set(nodes.map(node => node.name));
@@ -254,14 +254,14 @@ export function ingestWorkflow() {
   return workflow('StudyConnect - 01 - Document Ingestion & OCR (v3)', nodes, links, 'studyconnect-v3');
 }
 
-// ------------------------------------------------------------------ học tập (Giai đoạn 5)
+
 
 const V = 'Validate Request';
 const ollamaChat = (temperature, extra = '') => `{ model: $json.model, messages: $json.messages, stream: false, ` +
   `keep_alive: '30m', think: ${cfg(V, 'think')}, ${extra}` +
   `options: { temperature: ${temperature}, num_ctx: ${cfg(V, 'numCtx')}, num_predict: $json.numPredict } }`;
 
-/** Đọc tệp qua grant (giống workflow hỏi đáp): xác minh grant -> tải tệp -> extractor (OCR khi cần) -> danh sách trang. */
+
 function readFileNodes(x, y) {
   return [
     [http('Authorize Grant', 'POST', `{{ ${cfg(V, 'serverUrl')} }}/internal/ai/rag/authorize`,
@@ -383,7 +383,7 @@ export function recommendWorkflow() {
   return workflow('StudyConnect - 06 - Recommend Document (v3)', nodes, links, 'studyconnect-v3', 55);
 }
 
-// ------------------------------------------------------------------ hỗ trợ quản trị (Giai đoạn 6)
+
 
 export function moderationWorkflow() {
   const nodes = [

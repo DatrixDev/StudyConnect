@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Chức năng học tập nào dùng được lúc này (theo cấu hình Server và tình trạng máy AI đo được). */
+
 public class LearningStatusDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -10,7 +10,7 @@ public class LearningStatusDTO implements Serializable {
     private boolean quizAvailable;
     private boolean flashcardAvailable;
     private boolean semanticRecommendations;
-    /** Lý do khi chức năng tạo bằng AI không dùng được (chưa cấu hình, máy AI tạm ngưng...). */
+
     private String message;
     private int dailyLimit;
     private int usedToday;

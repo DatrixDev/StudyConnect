@@ -1,4 +1,4 @@
-// Kiểm tra yêu cầu Server gửi (AiChatService, phiên bản 3) và chọn nhánh xử lý.
+
 const body = $input.first().json.body ?? {};
 const SOURCE_TYPES = ['ai_attachment', 'post_attachment', 'document'];
 const MODES = ['AUTO', 'CHAT', 'DOCUMENTS'];
@@ -20,7 +20,7 @@ for (const turn of Array.isArray(body.history) ? body.history.slice(-20) : []) {
   if (!turn || !['user', 'assistant'].includes(turn.role) || typeof turn.content !== 'string') continue;
   const content = turn.content.slice(0, 4000);
   historyChars += content.length;
-  if (historyChars > 6000) break; // giữ prompt vừa cửa sổ ngữ cảnh (numCtx)
+  if (historyChars > 6000) break;
   history.push({ role: turn.role, content });
 }
 

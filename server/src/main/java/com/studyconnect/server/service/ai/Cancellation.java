@@ -3,7 +3,7 @@ package com.studyconnect.server.service.ai;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Cờ hủy của một yêu cầu AI; các bước đang chờ đăng ký hành động để dừng ngay khi bị hủy. */
+
 public final class Cancellation {
     private final List<Runnable> actions = new ArrayList<>();
     private boolean cancelled;
@@ -21,7 +21,7 @@ public final class Cancellation {
             try {
                 action.run();
             } catch (RuntimeException ignored) {
-                // Hủy là best effort; yêu cầu vẫn được đánh dấu đã hủy.
+
             }
         }
     }
@@ -30,7 +30,7 @@ public final class Cancellation {
         return cancelled;
     }
 
-    /** Chạy ngay nếu đã bị hủy. */
+
     public void onCancel(Runnable action) {
         synchronized (this) {
             if (!cancelled) {
@@ -45,7 +45,7 @@ public final class Cancellation {
         actions.remove(action);
     }
 
-    /** Ngủ tối đa millis, thức dậy sớm nếu bị hủy. */
+
     public synchronized void sleep(long millis) throws AiException {
         long deadline = System.currentTimeMillis() + millis;
         while (!cancelled) {

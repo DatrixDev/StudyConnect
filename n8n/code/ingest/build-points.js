@@ -1,9 +1,9 @@
-// Ghép embedding với đoạn văn thành điểm Qdrant. Payload giữ dạng {content, metadata} như workflow v2.
+
 const request = $('Validate Ingest').first().json;
 const batches = $('Chunk Pages').all();
 const embedded = $input.all();
 const failure = (statusCode, code, message) => [{ json: { ok: false, statusCode, error: { code, message } } }];
-// Mã điểm cố định theo (tài liệu, số đoạn): nạp lại cùng tài liệu ghi đè đúng điểm cũ.
+
 const uuid = key => {
   const hex = [0x811c9dc5, 0x01000193, 0x27d4eb2f, 0x165667b1].map(seed => {
     let hash = seed >>> 0;

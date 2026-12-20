@@ -2,10 +2,10 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Dữ liệu sự kiện LEARNING_UPDATED và kết quả các lệnh tạo nội dung học tập: Server đã nhận yêu cầu (QUEUED), đang
- * xử lý (RUNNING) hoặc đã xong (COMPLETED/FAILED/CANCELLED). Client tải lại bản ghi theo {@link #kind} và {@link #id}.
- */
+
+
+
+
 public class LearningEventDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

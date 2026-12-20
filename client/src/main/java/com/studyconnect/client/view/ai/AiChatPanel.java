@@ -37,7 +37,7 @@ public class AiChatPanel extends JPanel {
             new JPanel(new BorderLayout());
     private final JPanel composerPanel;
     private final Runnable onSend;
-    /** Định dạng được chọn; mặc định là PDF (luồng cũ), Server mới gửi danh sách đầy đủ qua AI_STATUS. */
+
     private List<String> allowedExtensions = List.of("pdf");
     private boolean singleFile;
 
@@ -101,7 +101,7 @@ public class AiChatPanel extends JPanel {
         return messagesScroll.getVerticalScrollBar().getValue();
     }
 
-    /** Định dạng tệp người dùng được chọn (theo khả năng thật của máy AI do Server báo). */
+
     public void setAllowedExtensions(List<String> extensions) {
         allowedExtensions = extensions == null || extensions.isEmpty() ? List.of("pdf") : List.copyOf(extensions);
     }
@@ -110,7 +110,7 @@ public class AiChatPanel extends JPanel {
         return allowedExtensions;
     }
 
-    /** Mỗi câu hỏi chỉ kèm một tệp (lịch sử lưu ở Server). */
+
     public void setSingleFile(boolean singleFile) {
         this.singleFile = singleFile;
     }
@@ -422,7 +422,7 @@ public class AiChatPanel extends JPanel {
         return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
-    /** Hội thoại lưu ở Server: câu trả lời hiển thị Markdown an toàn, nguồn, trạng thái và các nút thao tác. */
+
     public void renderServerMessages(List<AiMessageDTO> messages, AiMessageView.Actions actions,
                                      boolean scrollBottom, int oldScrollValue) {
         showConversation();

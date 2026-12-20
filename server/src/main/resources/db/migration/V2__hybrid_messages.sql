@@ -30,5 +30,3 @@ ALTER TABLE messages
     ADD CONSTRAINT uk_messages_client_message_id UNIQUE (client_message_id),
     ADD INDEX idx_messages_hybrid_conversation (sender_id, receiver_id, created_at),
     ADD INDEX idx_messages_receiver_status (receiver_id, status);
-
--- Các cột cũ được giữ lại để migration không làm mất dữ liệu và để rollback an toàn.

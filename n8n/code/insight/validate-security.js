@@ -1,5 +1,5 @@
-// Kiểm tra yêu cầu phân tích bảo mật (InsightService.requestSecurityReport, phiên bản 3). Dữ liệu chỉ gồm số liệu
-// đã gom từ security_events và phát hiện theo luật của Server (đã che bí mật), không có mật khẩu, token hay khóa.
+
+
 const body = $input.first().json.body ?? {};
 if (body.version !== 3 || body.kind !== 'security') return reject('Yêu cầu không đúng loại hoặc phiên bản');
 const correlationId = readCorrelation(body);

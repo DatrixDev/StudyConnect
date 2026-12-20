@@ -78,7 +78,7 @@ class DocumentTransferClientTest {
             String token = input.readUTF();
             DocumentCommandDTO meta = JsonUtils.fromJson(input.readUTF(), DocumentCommandDTO.class);
             String name = input.readUTF();
-            input.readUTF(); // MIME (Server bỏ qua)
+            input.readUTF();
             long length = input.readLong();
             byte[] received = new byte[(int) length];
             input.readFully(received);

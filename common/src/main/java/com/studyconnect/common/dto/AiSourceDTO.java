@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Nguồn trích dẫn của một câu trả lời. Tên tài liệu do Server cung cấp, không lấy từ nội dung model sinh ra. */
+
 public class AiSourceDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -23,7 +23,7 @@ public class AiSourceDTO implements Serializable {
         this.score = score;
     }
 
-    /** "Tên tài liệu – trang 3" */
+
     public String label() {
         String name = title == null || title.isBlank() ? "Tài liệu #" + id : title;
         return page == null || page <= 0 ? name : name + " – trang " + page;

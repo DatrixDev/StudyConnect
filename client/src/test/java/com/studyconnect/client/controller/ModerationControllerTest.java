@@ -32,7 +32,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Moderator Center gọi Nexora qua Server và nhận kết quả bằng sự kiện MODERATION_AI_UPDATED. */
+
 class ModerationControllerTest {
     static final class FakeServer extends TCPClient {
         final List<ActionType> actions = new CopyOnWriteArrayList<>();

@@ -24,7 +24,7 @@ public class AuthService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
 
-    /** Bộ đếm dùng chung cho mọi AuthService mặc định (TCP, GUI quản trị). */
+
     private static final LoginRateLimiter SHARED_LIMITER = new LoginRateLimiter();
 
     private final UserDAO userDAO;
@@ -32,7 +32,7 @@ public class AuthService {
     private final LoginRateLimiter rateLimiter;
     private final AuditService audit;
 
-    /** Kết quả xác minh tài khoản + mật khẩu. {@code user} chỉ có khi {@code status == OK}. */
+
     public record Authentication(Status status, User user, long retryAfterMinutes) {
         public enum Status { OK, INVALID, LOCKED, RATE_LIMITED }
     }
@@ -41,12 +41,12 @@ public class AuthService {
         this(new UserDAO(), SessionManager.getInstance(), SHARED_LIMITER, AuditService.getDefault());
     }
 
-    /** Bộ đếm chống dò mật khẩu của Server đang chạy (Trung tâm bảo mật xem và gỡ chặn). */
+
     public static LoginRateLimiter sharedRateLimiter() {
         return SHARED_LIMITER;
     }
 
-    /** Dùng trong test: bộ đếm riêng, không ghi database. */
+
     public AuthService(UserDAO userDAO, SessionManager sessionManager) {
         this(userDAO, sessionManager, new LoginRateLimiter(), AuditService.logOnly());
     }
@@ -66,7 +66,7 @@ public class AuthService {
         return register(requestId, registerDTO, null);
     }
 
-    /** @param clientIp địa chỉ IP của Client, dùng để giới hạn số lần đăng ký (null = không giới hạn) */
+
     public Response<String> register(String requestId, RegisterDTO registerDTO, String clientIp) {
         String validationError = validateRegister(registerDTO);
 
@@ -117,7 +117,7 @@ public class AuthService {
         return login(requestId, loginDTO, null);
     }
 
-    /** @param clientIp địa chỉ IP của Client, dùng cho giới hạn đăng nhập sai và nhật ký bảo mật */
+
     public Response<String> login(String requestId, LoginDTO loginDTO, String clientIp) {
         if (loginDTO == null || isBlank(loginDTO.getUsername()) || isBlank(loginDTO.getPassword())) {
             return Response.error(requestId, StatusCode.BAD_REQUEST, "Vui lòng nhập tài khoản và mật khẩu");
@@ -156,11 +156,11 @@ public class AuthService {
         }
     }
 
-    /**
-     * Xác minh tài khoản và mật khẩu, có giới hạn đăng nhập sai. Dùng cho đăng nhập Client và đăng nhập
-     * quản trị trên GUI Server. Luôn kiểm tra mật khẩu trước khi cho biết tài khoản bị khóa, và luôn chạy
-     * PBKDF2 kể cả khi tài khoản không tồn tại, để không lộ tài khoản nào có thật.
-     */
+
+
+
+
+
     public Authentication authenticate(String accountInput, String password, String clientIp) throws SQLException {
         String account = accountInput == null ? "" : accountInput.trim();
         if (account.isEmpty() || password == null || password.isEmpty()
@@ -177,7 +177,7 @@ public class AuthService {
         boolean passwordMatches = PasswordUtils.verify(password, storedHash);
         if (optionalUser.isEmpty() || !passwordMatches) {
             Long userId = optionalUser.map(User::getId).orElse(null);
-            // Chỉ lưu tên đăng nhập khi tài khoản có thật: chuỗi gõ sai có thể là mật khẩu gõ nhầm ô.
+
             String loginName = optionalUser.map(User::getUsername).orElse(null);
             boolean nowLocked = rateLimiter.recordFailure(clientIp, account);
             audit.securityEvent("LOGIN_FAILED", AuditService.SEVERITY_LOW, userId, loginName, clientIp,
@@ -196,7 +196,7 @@ public class AuthService {
             return new Authentication(Authentication.Status.LOCKED, null, 0);
         }
         rateLimiter.recordSuccess(clientIp, account);
-        // Mức INFO, không kèm mật khẩu hay token: để phát hiện đăng nhập thành công sau nhiều lần sai hoặc từ IP lạ.
+
         audit.securityEvent("LOGIN_SUCCEEDED", AuditService.SEVERITY_INFO, user.getId(), user.getUsername(), clientIp,
                 null);
         return new Authentication(Authentication.Status.OK, user, 0);
@@ -206,7 +206,7 @@ public class AuthService {
         return "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau " + authentication.retryAfterMinutes() + " phút.";
     }
 
-    /** Hash giả để thời gian xử lý tài khoản không tồn tại giống tài khoản có thật. */
+
     private static final class DummyHash {
         private static final String VALUE = PasswordUtils.hash("studyconnect-timing-equalizer");
 

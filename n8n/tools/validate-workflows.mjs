@@ -1,9 +1,9 @@
-// Kiểm tra các workflow trong n8n/workflows trước khi import:
-//   - JSON hợp lệ, tên node không trùng, mọi dây nối trỏ tới node có thật;
-//   - mã Code node biên dịch được và mọi $('Tên node') đều tồn tại;
-//   - không chứa credential id, token, mật khẩu hay khóa API;
-//   - đường dẫn webhook không trùng nhau;
-//   - workflow v3 khớp với mã nguồn trong n8n/code (build-workflows.mjs).
+
+
+
+
+
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -8,11 +8,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Phát hiện dấu hiệu bất thường trong security_events bằng luật cố định (Giai đoạn 6). Kết quả là số liệu đo được và
- * chính là dữ liệu duy nhất gửi cho Nexora khi tạo báo cáo; AI chỉ diễn giải, không quyết định chặn hay cho phép.
- * Ngưỡng được ghi trong docs/AI_ADMIN_GUIDE.md.
- */
+
+
+
+
+
 public final class SecuritySignals {
     public static final int MIN_WINDOW_HOURS = 1;
     public static final int MAX_WINDOW_HOURS = 168;
@@ -33,7 +33,7 @@ public final class SecuritySignals {
 
     private static final List<String> SEVERITY_ORDER = List.of("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL");
 
-    /** Một phát hiện; subjects là IP/tài khoản liên quan (tối đa 10), evidence là số liệu đã đếm. */
+
     public record Finding(String code, String severity, String title, String detail, int count,
                           List<String> subjects, long firstAt, long lastAt) {
     }
@@ -75,7 +75,7 @@ public final class SecuritySignals {
         long since = until - hours * 3_600_000L;
         List<Finding> findings = new ArrayList<>();
 
-        // Một IP chỉ cho một phát hiện: thử nhiều tài khoản (spray) được ưu tiên hơn dò một tài khoản (brute force).
+
         for (InsightStore.SourceCount ip : store.eventsByIp(List.of("LOGIN_FAILED"), since,
                 Math.min(BRUTE_FORCE_IP, SPRAY_ACCOUNTS))) {
             if (ip.distinctOther() >= SPRAY_ACCOUNTS) {
@@ -172,7 +172,7 @@ public final class SecuritySignals {
         return new Finding(code, severity, title, detail, source.count(), subjects, source.firstAt(), source.lastAt());
     }
 
-    /** Nhãn tiếng Việt cho mã sự kiện trong security_events. */
+
     public static String eventLabel(String type) {
         return EVENT_LABELS.getOrDefault(type, type);
     }

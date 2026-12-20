@@ -112,7 +112,7 @@ public class SettingsPanel extends JPanel {
         return row;
     }
 
-    /** Chế độ giao diện đang chọn trên trang (chưa lưu). */
+
     public DesignTokens.Mode selectedTheme() {
         Object selected = themeBox.getSelectedItem();
         return selected instanceof DesignTokens.Mode mode ? mode : DesignTokens.Mode.LIGHT;

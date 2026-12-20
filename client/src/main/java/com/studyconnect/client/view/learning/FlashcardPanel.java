@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Tab "Thẻ ghi nhớ": bộ thẻ, quản lý thẻ và phiên ôn tập. */
+
 public class FlashcardPanel extends JPanel {
     private static final long DAY = 24L * 60 * 60 * 1000;
 
@@ -222,7 +222,7 @@ public class FlashcardPanel extends JPanel {
         }
     }
 
-    /** "Thử lại": tải lại danh sách như khi mở tab Thẻ ghi nhớ. */
+
     private void reload() {
         if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_FLASHCARD);
     }
@@ -251,7 +251,7 @@ public class FlashcardPanel extends JPanel {
         showListState();
     }
 
-    /** Bộ thẻ đầy đủ (có danh sách thẻ và tiến độ ôn của người dùng). */
+
     public void showDeck(FlashcardDeckDTO deck) {
         if (deck == null) return;
         boolean same = current != null && current.getId() == deck.getId();
@@ -324,7 +324,7 @@ public class FlashcardPanel extends JPanel {
         screens.show(this, "study");
     }
 
-    /** Server đã ghi kết quả ôn một thẻ. */
+
     public void cardReviewed(FlashcardDTO card) {
         study.reviewed(card);
     }
@@ -500,7 +500,7 @@ public class FlashcardPanel extends JPanel {
         return single.length() <= max ? single : single.substring(0, max - 1) + "…";
     }
 
-    /** Lịch ôn của một thẻ cho người đọc: "Thẻ mới", "Đến hạn", "Ôn lại sau 3 ngày"... */
+
     static String schedule(FlashcardDTO card, long now) {
         if (card.getReviewCount() == 0 || card.getDueAt() == null) return "Thẻ mới";
         long wait = card.getDueAt() - now;
@@ -519,7 +519,7 @@ public class FlashcardPanel extends JPanel {
         detailCards.show(detailHost, "message");
     }
 
-    // Kiểm thử
+
     FlashcardStudy study() {
         return study;
     }

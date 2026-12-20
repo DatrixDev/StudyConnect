@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Biểu mẫu hạn chế quyền: chọn quyền nhóm Người dùng, thời hạn và lý do (bắt buộc). */
+
 public final class RestrictionForm {
     public record Result(String permission, long minutes, String reason) {
     }
@@ -18,7 +18,7 @@ public final class RestrictionForm {
     private RestrictionForm() {
     }
 
-    /** null khi người dùng hủy. Hạn chế vô thời hạn chỉ hiện khi có quyền USER_LOCK. */
+
     public static Result ask(Component parent, String userLabel, boolean canRestrictIndefinitely) {
         List<Permission> permissions = RestrictionDTO.restrictablePermissions();
         JComboBox<String> permission = new JComboBox<>();

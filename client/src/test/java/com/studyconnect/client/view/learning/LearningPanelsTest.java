@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class LearningPanelsTest {
-    /** Ghi lại các thao tác panel gửi cho controller. */
+
     static final class Recorder implements LearningPage.Actions {
         final List<String> calls = new ArrayList<>();
         List<DocumentDTO> documents = List.of();
@@ -82,7 +82,7 @@ class LearningPanelsTest {
         return page;
     }
 
-    // ------------------------------------------------------------------ trang & tóm tắt
+
 
     @Test
     void pageShowsQuotaAndDisablesUnconfiguredGenerators() {
@@ -194,7 +194,7 @@ class LearningPanelsTest {
         assertTrue(page.noticeText().contains("Lỗi tạm thời"));
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     private static QuizQuestionDTO question(long id, String text, Integer correct) {
         QuizQuestionDTO question = new QuizQuestionDTO();
@@ -317,7 +317,7 @@ class LearningPanelsTest {
         assertFalse(panel.startVisible());
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     private static FlashcardDTO card(long id, String front, Long dueAt, String last, int reviews) {
         FlashcardDTO card = new FlashcardDTO();
@@ -405,7 +405,7 @@ class LearningPanelsTest {
         assertEquals("Ôn lại hôm nay", FlashcardPanel.schedule(due, 0));
     }
 
-    // ------------------------------------------------------------------ gợi ý & thống kê
+
 
     @Test
     void recommendationsExplainReasonsAndPrivacyChoice() {
@@ -480,7 +480,7 @@ class LearningPanelsTest {
         assertTrue(panel.chart().series().isEmpty(), "Không có hoạt động thì biểu đồ trống");
     }
 
-    // ------------------------------------------------------------------ hộp thoại tạo nội dung
+
 
     @Test
     void generatorBuildsCommandsForEachSource() {

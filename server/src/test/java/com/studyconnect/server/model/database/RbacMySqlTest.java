@@ -30,16 +30,16 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Kiểm tra SQL của RbacDAO/AuditLogDAO/SecurityEventDAO trên MySQL thật đã chạy V10.
- * GHI DỮ LIỆU (tạo rồi xóa tài khoản thử) nên chỉ chạy khi chỉ định rõ một database localhost:
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=RbacMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- * Tùy chọn: -Dstudyconnect.test.mysql.rbac.user (mặc định root), mật khẩu qua biến môi trường
- * STUDYCONNECT_DB_PASSWORD. Không bao giờ trỏ vào database production.
- */
+
+
+
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class RbacMySqlTest {
     private static final List<Long> created = new ArrayList<>();
@@ -89,7 +89,7 @@ class RbacMySqlTest {
         assertTrue(status.upToDate());
     }
 
-    /** Spec §35: nhật ký kiểm toán chỉ ghi thêm; database chặn mọi lệnh sửa/xóa kể cả khi đi vòng qua ứng dụng. */
+
     @Test
     void auditLogRejectsUpdateAndDeleteAtTheDatabase() throws Exception {
         String marker = PREFIX + "-append-only";

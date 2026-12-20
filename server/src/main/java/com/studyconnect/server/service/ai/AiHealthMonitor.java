@@ -23,15 +23,15 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/**
- * Kiểm tra định kỳ n8n, Ollama, Qdrant và Document Extractor bằng các URL trong cấu hình (qua Tailscale/LAN).
- * Đồng thời đo khả năng thật của hệ thống:
- * <ul>
- *   <li>Vision: đọc {@code capabilities} của model trả lời qua {@code POST /api/show} của Ollama.</li>
- *   <li>OCR và LibreOffice: đọc {@code GET /capabilities} của Document Extractor.</li>
- * </ul>
- * Dịch vụ chưa cấu hình URL được báo "chưa cấu hình", không bị coi là lỗi và không được đoán trạng thái.
- */
+
+
+
+
+
+
+
+
+
 public final class AiHealthMonitor {
     static final Duration PROBE_TIMEOUT = Duration.ofSeconds(4);
     static final int MAX_BODY_BYTES = 256 * 1024;
@@ -50,12 +50,12 @@ public final class AiHealthMonitor {
         }
     }
 
-    /** @param up null khi chưa cấu hình hoặc chưa kiểm tra lần nào */
+
     public record Status(Service service, boolean configured, Boolean up, long latencyMs, long checkedAt,
                          String detail) {
     }
 
-    /** Khả năng đo được; null nghĩa là chưa biết (dịch vụ chưa cấu hình hoặc không trả lời). */
+
     public record Capabilities(String model, Boolean modelInstalled, Boolean vision, Boolean ocr,
                                List<String> ocrLanguages, Boolean legacyOffice) {
         public static Capabilities unknown(String model) {
@@ -66,7 +66,7 @@ public final class AiHealthMonitor {
     public record ProbeResponse(int status, String body) {
     }
 
-    /** Gửi yêu cầu kiểm tra; tách ra để test. */
+
     public interface Probe {
         ProbeResponse get(String url, Map<String, String> headers, Duration timeout) throws IOException;
 
@@ -119,7 +119,7 @@ public final class AiHealthMonitor {
         }
     }
 
-    /** Kiểm tra tất cả dịch vụ đã cấu hình (gọi ở luồng nền, mỗi dịch vụ tối đa vài giây). */
+
     public void checkNow() {
         Boolean vision = null;
         Boolean installed = null;
@@ -153,7 +153,7 @@ public final class AiHealthMonitor {
                         ollama = withDetail(ollama, "Không tìm thấy model " + settings.chatModel());
                     }
                 } catch (IOException exception) {
-                    // Giữ trạng thái Ollama; khả năng Vision chưa xác định.
+
                 }
             }
             record(Service.OLLAMA, ollama);
@@ -178,7 +178,7 @@ public final class AiHealthMonitor {
                         if (office != null) legacyOffice = bool(office, "available");
                     }
                 } catch (IOException | RuntimeException exception) {
-                    // Extractor bản cũ chưa có /capabilities: khả năng OCR chưa xác định.
+
                 }
             }
             record(Service.EXTRACTOR, extractor);
@@ -234,7 +234,7 @@ public final class AiHealthMonitor {
         return capabilities;
     }
 
-    /** n8n đã cấu hình kiểm tra và đang không trả lời. */
+
     public synchronized boolean n8nDown() {
         Status status = statuses.get(Service.N8N);
         return status.configured() && Boolean.FALSE.equals(status.up());
@@ -244,7 +244,7 @@ public final class AiHealthMonitor {
         try {
             JsonObject json = JsonParser.parseString(body).getAsJsonObject();
             JsonElement list = json.get("capabilities");
-            if (list == null || !list.isJsonArray()) return null; // Ollama cũ không báo capabilities
+            if (list == null || !list.isJsonArray()) return null;
             for (JsonElement element : list.getAsJsonArray()) {
                 if (element.isJsonPrimitive() && capability.equalsIgnoreCase(element.getAsString())) return true;
             }

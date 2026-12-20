@@ -46,7 +46,7 @@ class BackupServiceTest {
     private MutableClock clock;
     private final List<String> failures = new ArrayList<>();
 
-    /** Thay MySQL: ghi một đoạn SQL cố định và báo số dòng giả lập. */
+
     static final class FakeDumper extends MySqlDumper {
         String sql = "SET time_zone = '+00:00';\nINSERT INTO `t` (`a`) VALUES (1);\n";
         Map<String, List<String>> references = Map.of();
@@ -341,7 +341,7 @@ class BackupServiceTest {
             try {
                 service.create(BackupService.Kind.MANUAL, "admin");
             } catch (BackupException ignored) {
-                // không xảy ra
+
             }
         });
         worker.start();
@@ -373,7 +373,7 @@ class BackupServiceTest {
         BackupService service = service(settings, null, MaintenanceMode.inMemory());
         BackupScheduler scheduler = new BackupScheduler(service, clock, message -> { }, null);
         assertFalse(scheduler.tick(), "chưa tới giờ");
-        clock.now = Instant.parse("2026-12-20T09:30:00Z"); // Server tắt lúc 02:00, bật lại 09:30
+        clock.now = Instant.parse("2026-12-20T09:30:00Z");
         assertTrue(scheduler.tick(), "chạy bù");
         assertFalse(scheduler.tick(), "mỗi ngày một lần");
         BackupScheduler afterRestart = new BackupScheduler(service, clock, message -> { }, null);

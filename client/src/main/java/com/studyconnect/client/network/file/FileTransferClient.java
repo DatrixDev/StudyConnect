@@ -552,7 +552,7 @@ public class FileTransferClient {
         }
     }
 
-    /** Đường cũ (Server chưa có lịch sử Nexora AI): chỉ gửi PDF. */
+
     public long uploadAiPdf(File file, String authToken) throws IOException {
         if (file == null || !file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
             throw new IllegalArgumentException("Vui lòng chọn file PDF hợp lệ");
@@ -560,10 +560,10 @@ public class FileTransferClient {
         return uploadAiAttachment(file, authToken, 25L * 1024 * 1024);
     }
 
-    /**
-     * Gửi một tệp cho Nexora AI (PDF, Office, ảnh, văn bản, mã nguồn theo {@link com.studyconnect.common.util.AiFormats}).
-     * Server tự kiểm tra lại định dạng, nội dung và dung lượng; giới hạn ở đây chỉ để báo lỗi sớm.
-     */
+
+
+
+
     public long uploadAiAttachment(File file, String authToken, long maxBytes) throws IOException {
         if (file == null || !file.isFile()) throw new IllegalArgumentException("Hãy chọn một tệp");
         com.studyconnect.common.util.AiFormats.Format format = com.studyconnect.common.util.AiFormats

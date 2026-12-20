@@ -15,14 +15,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Thống kê tài liệu trên MySQL. Thời điểm của lượt tải/xem do MySQL ghi (DEFAULT CURRENT_TIMESTAMP) và mọi cửa sổ
- * thời gian so sánh bằng NOW() - INTERVAL ? SECOND, nên kết quả không phụ thuộc serverTimezone của JDBC.
- * Nhóm theo ngày dùng UNIX_TIMESTAMP (thời điểm tuyệt đối) cộng độ lệch múi giờ của Server Java.
- */
+
+
+
+
+
 public class DocumentStatsDAO implements DocumentStatsStore {
     static final String NAME = "COALESCE(NULLIF(TRIM(u.full_name), ''), u.username)";
-    /** Điều kiện tài liệu được tính vào bảng xếp hạng công khai. */
+
     static final String LEADERBOARD_FILTER = "d.status = 'ACTIVE' AND d.visibility = 'PUBLIC' AND u.status = 'ACTIVE'";
 
     private final DocumentDAO documents;
@@ -124,7 +124,7 @@ public class DocumentStatsDAO implements DocumentStatsStore {
             throws SQLException {
         boolean eligible = userId > 0 && userId != uploaderId;
         if (!detailedStats()) {
-            // Trước V12: giữ cách đếm cũ cho lượt tải (trừ người tải lên), không có lượt xem.
+
             if (kind == Kind.DOWNLOAD && eligible) documents.incrementDownloads(documentId);
             return kind == Kind.DOWNLOAD && eligible;
         }
@@ -147,7 +147,7 @@ public class DocumentStatsDAO implements DocumentStatsStore {
                         + " AND counted = 1 AND created_at >= NOW() - INTERVAL 1 DAY", documentId, userId) == 0
                         && count(connection, "SELECT COUNT(*) FROM " + table + " WHERE user_id = ? AND counted = 1"
                         + " AND created_at >= NOW() - INTERVAL 1 DAY", userId) < dailyCap;
-                // Lượt xem không được tính thì không lưu (tránh bảng phình ra vì người dùng bấm xem lại nhiều lần).
+
                 if (counted || kind == Kind.DOWNLOAD) {
                     try (PreparedStatement insert = connection.prepareStatement(
                             "INSERT INTO " + table + " (document_id, user_id, counted) VALUES (?, ?, ?)")) {

@@ -197,18 +197,18 @@ public final class ServerConfig {
     public int getLogFileCount() { return number("log.file.count"); }
 
 
-    /** Địa chỉ bind của AI HTTP nội bộ (n8n gọi vào). Production nên dùng IP Tailscale/LAN, không mở Internet. */
+
     public String getAiHttpBindHost() { return text("ai.http.bind.host"); }
     public int getAiHttpPort() { return number("ai.http.port"); }
     public String getAiUploadDirectory() { return text("ai.upload.dir"); }
 
-    /** Tệp server.properties mà Server đọc khi khởi động (được sao lưu sau khi che bí mật). */
+
     public static Path configFile() { return DEFAULT_FILE; }
     public int getAiMaxPdfMb() { return number("ai.max.pdf.mb"); }
     public int getAiRagTimeoutSeconds() { return number("ai.rag.timeout.seconds"); }
     public int getAiMaxConcurrentRequests() { return number("ai.max.concurrent.requests"); }
 
-    /** URL webhook Nexora RAG: biến môi trường NEXORA_RAG_URL được ưu tiên, sau đó ai.rag.url, cuối cùng mặc định. */
+
     public String getAiRagUrl() {
         String fromEnvironment = System.getenv("NEXORA_RAG_URL");
         if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment.trim();
@@ -216,7 +216,7 @@ public final class ServerConfig {
         return configured.isEmpty() ? DEFAULT_AI_RAG_URL : configured;
     }
 
-    /** Biến môi trường (nếu có) rồi đến server.properties; chuỗi rỗng = chưa cấu hình. */
+
     public String aiSetting(String key, String environmentName) {
         String fromEnvironment = environmentName == null ? null : System.getenv(environmentName);
         if (fromEnvironment != null && !fromEnvironment.isBlank()) return fromEnvironment.trim();
@@ -240,13 +240,13 @@ public final class ServerConfig {
     public int getAiLearningQueueCapacity() { return number("ai.learning.queue.capacity"); }
     public int getAiInsightTimeoutSeconds() { return number("ai.insight.timeout.seconds"); }
 
-    /** Số nguyên cấu hình (đã kiểm tra khoảng trong {@link #validate()}). */
+
     public int intSetting(String key) { return number(key); }
 
-    /** Cờ true/false; mọi giá trị khác "true" (không phân biệt hoa thường) là false. */
+
     public boolean flag(String key) { return "true".equalsIgnoreCase(text(key)); }
 
-    /** Giai đoạn 8 — chế độ giao diện GUI Server; giá trị lạ trong file cũ được coi là Sáng. */
+
     public DesignTokens.Mode getUiTheme() {
         try {
             return DesignTokens.Mode.parse(text("ui.theme"));
@@ -255,7 +255,7 @@ public final class ServerConfig {
         }
     }
 
-    // Giai đoạn 7 — TLS và giới hạn kết nối.
+
     public String getTlsMode() { return text("server.tls.mode"); }
     public int getMaxConnectionsPerIp() { return number("server.tcp.max.connections.per.ip"); }
     public int getConnectionsPerMinutePerIp() { return number("server.tcp.connections.per.minute.per.ip"); }
@@ -352,7 +352,7 @@ public final class ServerConfig {
         properties.setProperty("log.file.dir", Paths.get("server-data", "logs").toString());
         properties.setProperty("log.file.max.kb", "1024");
         properties.setProperty("log.file.count", "5");
-        // Giữ nguyên hành vi cũ (0.0.0.0:8081) để không làm gián đoạn n8n đang chạy; đổi bằng server.properties.
+
         properties.setProperty("ai.http.bind.host", "0.0.0.0");
         properties.setProperty("ai.http.port", "8081");
         properties.setProperty("ai.upload.dir", Paths.get("server-data", "uploads", "ai").toString());
@@ -360,7 +360,7 @@ public final class ServerConfig {
         properties.setProperty("ai.rag.url", "");
         properties.setProperty("ai.rag.timeout.seconds", "60");
         properties.setProperty("ai.max.concurrent.requests", "4");
-        // Giai đoạn 4 — Nexora AI có lịch sử. URL để trống = chưa cấu hình; biến môi trường được ưu tiên.
+
         properties.setProperty("ai.chat.url", "");
         properties.setProperty("ai.ingest.url", "");
         properties.setProperty("ai.health.n8n.url", "");
@@ -379,7 +379,7 @@ public final class ServerConfig {
         properties.setProperty("ai.history.messages", "10");
         properties.setProperty("ai.history.chars", "8000");
         properties.setProperty("ai.health.interval.seconds", "30");
-        // Giai đoạn 5 — học tập với Nexora AI. URL để trống = chức năng tạo bằng AI tương ứng chưa bật.
+
         properties.setProperty("ai.summary.url", "");
         properties.setProperty("ai.quiz.url", "");
         properties.setProperty("ai.flashcard.url", "");
@@ -391,7 +391,7 @@ public final class ServerConfig {
         properties.setProperty("ai.moderation.url", "");
         properties.setProperty("ai.security.url", "");
         properties.setProperty("ai.insight.timeout.seconds", "300");
-        // Giai đoạn 7 — sao lưu: mặc định mỗi ngày 02:00, giữ 30 ngày (spec §27). Bí mật chỉ đọc từ biến môi trường.
+
         properties.setProperty("backup.dir", Paths.get("server-data", "backups").toString());
         properties.setProperty("backup.schedule.enabled", "true");
         properties.setProperty("backup.schedule.time", "02:00");
@@ -404,12 +404,12 @@ public final class ServerConfig {
         properties.setProperty("backup.remote.timeout.seconds", "600");
         properties.setProperty("backup.verify.db.url", "");
         properties.setProperty("backup.verify.db.username", "");
-        // TLS: off = như cũ; optional = nhận cả Client cũ (không mã hóa) và Client TLS; required = chỉ TLS.
+
         properties.setProperty("server.tls.mode", "off");
         properties.setProperty("server.tls.keystore", "");
         properties.setProperty("server.tcp.max.connections.per.ip", "32");
         properties.setProperty("server.tcp.connections.per.minute.per.ip", "120");
-        // Giai đoạn 8: giao diện Sáng (light) hoặc Tối (dark).
+
         properties.setProperty("ui.theme", "light");
 
         try (InputStream input = ServerConfig.class.getClassLoader().getResourceAsStream("database.properties")) {

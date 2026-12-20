@@ -86,9 +86,9 @@ public class MainFrame extends JFrame {
     private SidebarMenuButton moderationMenuButton;
     private Runnable moderationPageListener;
     private Runnable nexoraPageListener;
-    /** Trang Học tập (Giai đoạn 5): chỉ hiện khi Server có tính năng AI_LEARNING. */
+
     private final JPanel learningHost = new JPanel(new BorderLayout());
-    /** Mục "Nexora AI" gom Trò chuyện và Học tập (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý, thống kê) — spec §37. */
+
     private SidebarMenuButton nexoraMenuButton;
     private final CardLayout nexoraLayout = new CardLayout();
     private final JPanel nexoraDeck = new JPanel(nexoraLayout);
@@ -164,7 +164,7 @@ public class MainFrame extends JFrame {
             );
         }
     }
-    /** Mở Nexora AI với một tài liệu thư viện (chỉ khi Server có Nexora AI v3). */
+
     public void openNexoraWithLibraryDocument(com.studyconnect.common.dto.DocumentDTO document) {
         if (document == null || nexoraPanel == null) return;
         if (!nexoraPanel.openLibraryDocumentChat(document.getId(), document.getTitle())) return;
@@ -274,7 +274,7 @@ public class MainFrame extends JFrame {
         moderationMenuButton = addMenu(upper, "Kiểm duyệt", MainTheme.IconType.FLAG, null, "moderation", false);
         moderationMenuButton.setVisible(false);
         sidebar.add(upper, BorderLayout.NORTH);
-        // Ảnh trang trí chỉ chiếm phần còn trống dưới menu để không đè lên mục menu khi cửa sổ thấp.
+
         sidebar.add(new SidebarDecoration(), BorderLayout.CENTER);
         return sidebar;
     }
@@ -647,7 +647,7 @@ public class MainFrame extends JFrame {
         nexoraChatTab.setSelected(true);
         nexoraTabs.setOpaque(false);
         nexoraTabs.setBorder(new EmptyBorder(6, 18, 0, 18));
-        // Chỉ có một mục thì không cần thanh chọn; mục Học tập hiện khi Server bật tính năng.
+
         nexoraLearningTab.setVisible(false);
         nexoraTabs.setVisible(false);
         nexoraDeck.setOpaque(false);
@@ -665,7 +665,7 @@ public class MainFrame extends JFrame {
         ("learning".equals(target) ? nexoraLearningTab : nexoraChatTab).setSelected(true);
     }
 
-    /** Người dùng mở một mục của Nexora AI: hiện trang và tải lại dữ liệu của mục đó. */
+
     private void openNexoraSection(String section) {
         showCard(section);
         if ("learning".equals(nexoraSection)) {
@@ -707,7 +707,7 @@ public class MainFrame extends JFrame {
         return top;
     }
 
-    /** Nút đổi chế độ Sáng/Tối (spec §36); lựa chọn được lưu cho lần mở sau. */
+
     private JButton createThemeButton() {
         JButton button = MainTheme.iconButton(MainTheme.IconType.MOON, 20, MainTheme.NAVY, null);
         updateThemeButton(button);
@@ -1426,7 +1426,7 @@ public class MainFrame extends JFrame {
         this.documentsPageListener = listener;
     }
 
-    /** Gọi mỗi khi mở trang Nexora AI (tải lại lịch sử hội thoại từ Server). */
+
     public void setNexoraPageListener(Runnable listener) {
         this.nexoraPageListener = listener;
     }
@@ -1460,7 +1460,7 @@ public class MainFrame extends JFrame {
         this.learningPageListener = listener;
     }
 
-    /** Mục "Học tập" trong Nexora AI chỉ hiện khi Server hỗ trợ; Server tắt tính năng khi đang mở thì về Trò chuyện. */
+
     public void setLearningMenuVisible(boolean visible) {
         runOnEdt(() -> {
             nexoraLearningTab.setVisible(visible);
@@ -1474,7 +1474,7 @@ public class MainFrame extends JFrame {
         return nexoraLearningTab.isVisible();
     }
 
-    /** Mở trang Học tập và hộp thoại tạo nội dung với nguồn chọn sẵn (tài liệu thư viện, cuộc trò chuyện Nexora). */
+
     public void openLearning(String kind, com.studyconnect.common.dto.LearningSourceDTO source) {
         runOnEdt(() -> {
             if (learningPage == null || !isLearningMenuVisible()) return;
@@ -1488,7 +1488,7 @@ public class MainFrame extends JFrame {
         this.moderationPageListener = listener;
     }
 
-    /** Menu "Kiểm duyệt" chỉ hiện với người có quyền; mất quyền khi đang mở thì quay về Bảng tin. */
+
     public void setModerationMenuVisible(boolean visible) {
         runOnEdt(() -> {
             if (moderationMenuButton == null) return;
@@ -1526,7 +1526,7 @@ public class MainFrame extends JFrame {
         return restrictionBanner;
     }
 
-    /** Hiện các hạn chế quyền đang hiệu lực (kèm lý do, thời gian còn lại); tự ẩn khi hết hạn. */
+
     public void refreshRestrictionBanner() {
         runOnEdt(() -> {
             long now = System.currentTimeMillis();
@@ -2335,7 +2335,7 @@ public class MainFrame extends JFrame {
                         drawHeight,
                         this
                 );
-                // Mép trên ảnh (nền trời sáng) hòa dần vào nền sidebar; ở chế độ Tối ảnh được làm dịu để không chói.
+
                 int fade = drawHeight * 2 / 5;
                 g2.setPaint(new GradientPaint(0, y, MainTheme.SURFACE, 0, y + fade,
                         DesignTokens.alpha(MainTheme.SURFACE, 0)));

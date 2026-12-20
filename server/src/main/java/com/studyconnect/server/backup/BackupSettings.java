@@ -7,12 +7,12 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.LocalTime;
 
-/**
- * Cấu hình sao lưu (Giai đoạn 7, spec §27–28). Giá trị thường đọc từ biến môi trường trước rồi server.properties;
- * mật khẩu và khóa API chỉ đọc từ biến môi trường, không bao giờ ghi vào tệp cấu hình hay bản sao lưu.
- *
- * @param verifyDbUrl JDBC URL của database <b>riêng</b> dùng để khôi phục thử; trống = không tự kiểm thử khôi phục
- */
+
+
+
+
+
+
 public record BackupSettings(Path directory, boolean scheduleEnabled, LocalTime scheduleTime, int retentionDays,
                              int minKeep, long minFreeBytes, Path offsiteDirectory, String qdrantUrl,
                              String qdrantApiKey, String qdrantCollection, String n8nApiUrl, String n8nApiKey,
@@ -62,8 +62,8 @@ public record BackupSettings(Path directory, boolean scheduleEnabled, LocalTime 
                 env(VERIFY_DB_PASSWORD_ENV));
     }
 
-    /** Cấu hình tối thiểu cho test: không lịch, không Qdrant/n8n, không khôi phục thử. */
-    /** Chỉ đọc một thư mục sao lưu, không lịch, không thành phần từ xa (công cụ dòng lệnh, test). */
+
+
     public static BackupSettings offline(Path directory) {
         return forTests(directory);
     }
@@ -124,7 +124,7 @@ public record BackupSettings(Path directory, boolean scheduleEnabled, LocalTime 
         return text;
     }
 
-    /** Không in mật khẩu hay khóa API. */
+
     @Override
     public String toString() {
         return "BackupSettings{dir=" + directory + ", schedule=" + (scheduleEnabled ? scheduleTime : "off")

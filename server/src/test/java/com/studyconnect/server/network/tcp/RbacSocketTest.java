@@ -35,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Kiểm tra phân quyền qua socket thật: protocol v3, FORBIDDEN, PERMISSIONS_CHANGED, tương thích v2. */
+
 class RbacSocketTest {
     private static final long AN = 201, BINH = 202, CHI = 203;
 

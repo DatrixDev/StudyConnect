@@ -149,7 +149,7 @@ class GroupMediaRouterTest {
                 GroupMediaPacket.videoChunk(222L, 1, 7, 0, 2, frame, 0, 1200), hostB, 4002));
         assertEquals(2L, GroupMediaPacket.readVideoChunk(sent.get(0).data(), 0, sent.get(0).data().length).senderId());
         byte[] badCount = GroupMediaPacket.videoChunk(222L, 2, 8, 0, 1, frame, 0, 10);
-        badCount[GroupMediaPacket.HEADER_LENGTH + 6] = 0x7F; // chunkCount quá lớn
+        badCount[GroupMediaPacket.HEADER_LENGTH + 6] = 0x7F;
         assertEquals(-1, route(GroupMediaRouter.CHANNEL_VIDEO, badCount, hostB, 4002));
         assertEquals(0, route(GroupMediaRouter.CHANNEL_AUDIO, GroupMediaPacket.keepAlive(222L, 3), hostB, 4002),
                 "Kênh thoại cần gắn địa chỉ riêng");

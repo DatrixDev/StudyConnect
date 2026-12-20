@@ -4,9 +4,9 @@ CREATE DATABASE IF NOT EXISTS studyconnect
 
 USE studyconnect;
 
--- ==============================
--- BẢNG NGƯỜI DÙNGG
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -31,9 +31,9 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE = InnoDB;
 
 
--- ==============================
--- BẢNG BÀI ĐĂNG
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS posts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -64,9 +64,9 @@ CREATE TABLE IF NOT EXISTS posts (
 ) ENGINE = InnoDB;
 
 
--- ==============================
--- BẢNG LƯỢT THÍCH BÀI VIẾT
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS post_likes (
     post_id BIGINT UNSIGNED NOT NULL,
@@ -91,9 +91,9 @@ CREATE TABLE IF NOT EXISTS post_likes (
   COLLATE utf8mb4_unicode_ci;
 
 
--- ==============================
--- BẢNG BÌNH LUẬN
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS comments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -101,10 +101,10 @@ CREATE TABLE IF NOT EXISTS comments (
     post_id BIGINT UNSIGNED NOT NULL,
     author_id BIGINT UNSIGNED NOT NULL,
 
-    /*
-     * NULL: bình luận trực tiếp vào bài viết.
-     * Có giá trị: trả lời một bình luận khác.
-     */
+
+
+
+
     parent_comment_id BIGINT UNSIGNED NULL,
 
     content TEXT NOT NULL,
@@ -139,9 +139,9 @@ CREATE TABLE IF NOT EXISTS comments (
 ) ENGINE = InnoDB;
 
 
--- ==============================
--- BẢNG TIN NHẮN
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS messages (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -177,9 +177,9 @@ CREATE TABLE IF NOT EXISTS messages (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ==============================
--- BẢNG ATTACHMENT CHO BÀI ĐĂNG
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS post_attachments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -224,9 +224,9 @@ CREATE TABLE IF NOT EXISTS post_attachments (
 ) ENGINE = InnoDB;
 
 
--- ==============================
--- THEO DÕI, THÔNG BÁO, LỊCH SỬ CUỘC GỌI (giống V5)
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS user_follows (
     follower_id BIGINT UNSIGNED NOT NULL,
@@ -309,16 +309,16 @@ CREATE TABLE IF NOT EXISTS call_history (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== V6 (G1): Hội thoại nhóm — giống db/migration/V6__group_conversations.sql =====
--- Một hội thoại nhóm. Nhóm học tập (G3) liên kết 1–1 tới bảng này và dùng chung danh sách
--- thành viên chat_group_members, nên không có hai danh sách thành viên độc lập.
+
+
+
 CREATE TABLE IF NOT EXISTS chat_groups (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
     name VARCHAR(100) NOT NULL,
     owner_id BIGINT UNSIGNED NOT NULL,
     created_by BIGINT UNSIGNED NOT NULL,
-    -- UUID do Client sinh khi tạo nhóm; gửi lại cùng mã không tạo nhóm thứ hai.
+
     create_request_id VARCHAR(36) NULL,
     status ENUM('ACTIVE', 'DISBANDED') NOT NULL DEFAULT 'ACTIVE',
 
@@ -327,7 +327,7 @@ CREATE TABLE IF NOT EXISTS chat_groups (
         DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
 
-    -- RESTRICT: không xóa người dùng đang sở hữu/tạo nhóm làm mất dữ liệu của thành viên khác.
+
     CONSTRAINT fk_chat_groups_owner
         FOREIGN KEY (owner_id)
         REFERENCES users(id)
@@ -345,9 +345,9 @@ CREATE TABLE IF NOT EXISTS chat_groups (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Nguồn quyền thành viên duy nhất cho chat nhóm (và nhóm học tập liên kết).
--- Chỉ status = 'ACTIVE' có quyền đọc/gửi/nhận sự kiện. Rời/bị xóa giữ dòng để lưu lịch sử,
--- mất quyền truy cập ngay. visible_from_message_id: thành viên chỉ đọc tin có id lớn hơn mốc này.
+
+
+
 CREATE TABLE IF NOT EXISTS chat_group_members (
     group_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -380,16 +380,16 @@ CREATE TABLE IF NOT EXISTS chat_group_members (
         REFERENCES users(id)
         ON DELETE SET NULL,
 
-    -- Danh sách nhóm của một người dùng và kiểm tra quyền theo user.
+
     INDEX idx_chat_group_members_user (user_id, status),
-    -- Danh sách thành viên đang hoạt động của một nhóm.
+
     INDEX idx_chat_group_members_group_status (group_id, status)
 ) ENGINE = InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Tin nhắn nhóm. Khóa chống trùng là (sender_id, client_message_id): mã do Client sinh chỉ có
--- ý nghĩa cùng danh tính người gửi; Server còn kiểm tra group_id khi gửi lại.
+
+
 CREATE TABLE IF NOT EXISTS chat_group_messages (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -411,19 +411,19 @@ CREATE TABLE IF NOT EXISTS chat_group_messages (
         ON DELETE CASCADE,
 
     CONSTRAINT uk_chat_group_messages_sender_client UNIQUE (sender_id, client_message_id),
-    -- Lịch sử phân trang theo nhóm (id giảm dần) và đếm chưa đọc (id > mốc đọc).
+
     INDEX idx_chat_group_messages_group (group_id, id)
 ) ENGINE = InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== V7 (G2): Cuộc gọi nhóm — giống db/migration/V7__group_calls.sql =====
+
 CREATE TABLE IF NOT EXISTS group_calls (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
     call_id VARCHAR(36) NOT NULL,
     group_id BIGINT UNSIGNED NOT NULL,
-    -- SET NULL: giữ lịch sử nhóm khi tài khoản người bắt đầu bị xóa.
+
     started_by BIGINT UNSIGNED NULL,
     call_type VARCHAR(10) NOT NULL,
     status ENUM('ACTIVE', 'ENDED') NOT NULL DEFAULT 'ACTIVE',
@@ -445,14 +445,14 @@ CREATE TABLE IF NOT EXISTS group_calls (
         REFERENCES users(id)
         ON DELETE SET NULL,
 
-    -- Lịch sử theo nhóm (mới nhất trước) và danh sách đang diễn ra cho quản trị.
+
     INDEX idx_group_calls_group (group_id, started_at),
     INDEX idx_group_calls_status (status, started_at)
 ) ENGINE = InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Một dòng cho mỗi thành viên được mời; cập nhật khi tham gia/rời/từ chối/bỏ lỡ.
+
 CREATE TABLE IF NOT EXISTS group_call_participants (
     call_id VARCHAR(36) NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -475,16 +475,16 @@ CREATE TABLE IF NOT EXISTS group_call_participants (
         REFERENCES users(id)
         ON DELETE CASCADE,
 
-    -- "Lịch sử cuộc gọi nhóm của tôi" chỉ gồm các cuộc mình được mời.
+
     INDEX idx_group_call_participants_user (user_id, call_id)
 ) ENGINE = InnoDB
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== V8 (G3): Nhóm học tập — giống db/migration/V8__study_groups.sql =====
--- Thông tin nhóm học tập. Tên, chủ nhóm, trạng thái và DANH SÁCH THÀNH VIÊN lấy từ nhóm chat
--- liên kết (chat_groups / chat_group_members) — nguồn quyền duy nhất, không có bảng thành viên riêng.
--- Mỗi nhóm chat liên kết tối đa một nhóm học tập; nhóm chat thường không bắt buộc có dòng ở đây.
+
+
+
+
 CREATE TABLE IF NOT EXISTS study_groups (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -492,8 +492,8 @@ CREATE TABLE IF NOT EXISTS study_groups (
     description VARCHAR(1000) NULL,
     subject VARCHAR(100) NOT NULL,
     group_type ENUM('SUBJECT', 'CLASS', 'TOPIC') NOT NULL DEFAULT 'SUBJECT',
-    -- PUBLIC: ai cũng tìm thấy, tham gia tự do hoặc chờ duyệt. PRIVATE: chỉ qua lời mời,
-    -- không xuất hiện trong tìm kiếm với người ngoài.
+
+
     visibility ENUM('PUBLIC', 'PRIVATE') NOT NULL DEFAULT 'PUBLIC',
     join_policy ENUM('OPEN', 'APPROVAL', 'INVITE_ONLY') NOT NULL DEFAULT 'APPROVAL',
     created_by BIGINT UNSIGNED NOT NULL,
@@ -522,9 +522,9 @@ CREATE TABLE IF NOT EXISTS study_groups (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Yêu cầu tham gia (REQUEST, người dùng gửi) và lời mời (INVITE, chủ nhóm/quản trị viên gửi).
--- Mỗi người chỉ có tối đa một yêu cầu/lời mời PENDING cho một nhóm (pending_flag NULL khi đã xử lý,
--- nên nhiều dòng lịch sử đã xử lý không vi phạm khóa duy nhất).
+
+
+
 CREATE TABLE IF NOT EXISTS study_group_requests (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -570,9 +570,9 @@ CREATE TABLE IF NOT EXISTS study_group_requests (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Bài thảo luận của nhóm học tập. Bảng riêng, không dùng bảng posts của Bảng tin, nên nội dung
--- nhóm (kể cả nhóm riêng tư) không thể lọt vào Bảng tin hay tìm kiếm bài viết công khai.
--- parent_id: trả lời một bài (một cấp). (author_id, client_request_id) chống đăng trùng khi gửi lại.
+
+
+
 CREATE TABLE IF NOT EXISTS study_group_posts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -617,7 +617,7 @@ CREATE TABLE IF NOT EXISTS study_group_posts (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== V9 (G4): Thư viện tài liệu — giống db/migration/V9__document_library.sql =====
+
 
 CREATE TABLE IF NOT EXISTS documents (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -674,9 +674,9 @@ CREATE TABLE IF NOT EXISTS document_reports (
     CONSTRAINT fk_document_reports_reporter FOREIGN KEY (reporter_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
--- ==============================
--- NEXORA AI: TỆP ĐÍNH KÈM (giống V4__ai_chat_attachments.sql)
--- ==============================
+
+
+
 CREATE TABLE IF NOT EXISTS ai_attachments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -705,9 +705,9 @@ CREATE TABLE IF NOT EXISTS ai_attachments (
     INDEX idx_ai_attachments_status (status)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
--- ==============================
--- PHÂN QUYỀN RBAC, AUDIT, BẢO MẬT (giống V10__rbac_audit_security.sql)
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INT UNSIGNED NOT NULL,
@@ -718,8 +718,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Vai trò. rank_level dùng để chống leo thang quyền: người thao tác chỉ gán được vai trò
--- có rank_level không vượt quá vai trò cao nhất của chính mình.
+
+
 CREATE TABLE IF NOT EXISTS roles (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(50) NOT NULL,
@@ -742,7 +742,7 @@ CREATE TABLE IF NOT EXISTS roles (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Danh mục quyền. Mã quyền khớp enum com.studyconnect.common.protocol.Permission.
+
 CREATE TABLE IF NOT EXISTS permissions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(60) NOT NULL,
@@ -777,8 +777,8 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Một người dùng có thể có nhiều vai trò; quyền hiệu lực là hợp các quyền của vai trò ACTIVE.
--- RESTRICT: không xóa được vai trò khi còn người dùng đang giữ.
+
+
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id BIGINT UNSIGNED NOT NULL,
     role_id BIGINT UNSIGNED NOT NULL,
@@ -802,8 +802,8 @@ CREATE TABLE IF NOT EXISTS user_roles (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Nhật ký kiểm toán: chỉ ghi thêm. Không lưu mật khẩu, token, secret.
--- actor_name lưu tên tại thời điểm thao tác để vẫn đọc được khi tài khoản đổi tên/bị xóa.
+
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,
@@ -828,8 +828,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Chặn sửa/xóa audit_logs ở tầng database (kể cả từ ứng dụng). Hành động ON DELETE SET NULL
--- của khóa ngoại không kích hoạt trigger nên xóa người dùng vẫn hoạt động.
+
+
 CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
     BEFORE UPDATE ON audit_logs
     FOR EACH ROW
@@ -840,8 +840,8 @@ CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
     FOR EACH ROW
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs chi cho phep ghi them';
 
--- Sự kiện bảo mật (đăng nhập sai, bị chặn do rate limit, bị từ chối quyền, đổi vai trò...).
--- login_name chỉ lưu tên đăng nhập người dùng gõ (cắt ngắn), không bao giờ lưu mật khẩu.
+
+
 CREATE TABLE IF NOT EXISTS security_events (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(40) NOT NULL,
@@ -863,7 +863,7 @@ CREATE TABLE IF NOT EXISTS security_events (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== Dữ liệu khởi tạo =====
+
 
 INSERT INTO roles (code, name, description, rank_level, is_system) VALUES
     ('USER', 'Người dùng', 'Sử dụng các chức năng học tập và giao tiếp', 10, TRUE),
@@ -918,7 +918,7 @@ INSERT INTO permissions (code, category, description) VALUES
     ('AUDIT_LOG_VIEW', 'SYSTEM', 'Xem nhật ký kiểm toán')
 ON DUPLICATE KEY UPDATE code = permissions.code;
 
--- Quyền mặc định theo nhóm quyền: USER ⊂ MODERATOR ⊂ ADMIN ⊂ SUPER_ADMIN.
+
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.code = 'USER' AND p.category IN ('USER')
@@ -939,7 +939,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.code = 'SUPER_ADMIN' AND p.category IN ('USER', 'MODERATION', 'ADMIN', 'SYSTEM')
 ON DUPLICATE KEY UPDATE granted_at = role_permissions.granted_at;
 
--- Chuyển vai trò hiện có: users.role USER/ADMIN -> user_roles. Không ai được nâng lên SUPER_ADMIN.
+
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role
 ON DUPLICATE KEY UPDATE assigned_at = user_roles.assigned_at;
@@ -948,23 +948,23 @@ INSERT INTO schema_migrations (version, description)
 VALUES (10, 'RBAC, audit_logs, security_events')
 ON DUPLICATE KEY UPDATE version = schema_migrations.version;
 
--- ==============================
--- BÁO CÁO VI PHẠM, KIỂM DUYỆT, HẠN CHẾ QUYỀN (giống V11__moderation.sql)
--- ==============================
 
--- Báo cáo vi phạm cho bài viết, bình luận, tài liệu và tài khoản.
+
+
+
+
 CREATE TABLE IF NOT EXISTS content_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     target_type ENUM('POST', 'COMMENT', 'DOCUMENT', 'USER') NOT NULL,
     target_id BIGINT UNSIGNED NOT NULL,
-    -- Chủ nội dung tại thời điểm báo cáo (tác giả bài/bình luận, người tải tài liệu, tài khoản bị báo cáo).
+
     target_owner_id BIGINT UNSIGNED NULL,
     reporter_id BIGINT UNSIGNED NOT NULL,
     reason ENUM('SPAM', 'INAPPROPRIATE', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'MALWARE', 'MISINFORMATION', 'OTHER')
         NOT NULL,
     detail VARCHAR(1000) NULL,
     status ENUM('PENDING', 'IN_REVIEW', 'RESOLVED', 'DISMISSED') NOT NULL DEFAULT 'PENDING',
-    -- 1 khi còn mở; NULL khi đã đóng. Cho phép mỗi người chỉ có một báo cáo mở cho cùng nội dung.
+
     open_flag TINYINT GENERATED ALWAYS AS (IF(status IN ('PENDING', 'IN_REVIEW'), 1, NULL)) STORED,
     assigned_to BIGINT UNSIGNED NULL,
     resolution_note VARCHAR(500) NULL,
@@ -991,7 +991,7 @@ CREATE TABLE IF NOT EXISTS content_reports (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Lịch sử kiểm duyệt (ai làm gì với nội dung/người dùng nào, theo báo cáo nào). Chỉ ghi thêm.
+
 CREATE TABLE IF NOT EXISTS moderation_actions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,
@@ -1018,7 +1018,7 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Hạn chế một quyền của một người dùng trong một khoảng thời gian (expires_at NULL = vô thời hạn).
+
 CREATE TABLE IF NOT EXISTS user_restrictions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -1048,7 +1048,7 @@ CREATE TABLE IF NOT EXISTS user_restrictions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Chép báo cáo tài liệu cũ (V9). OPEN -> PENDING, WRONG_INFO -> MISINFORMATION.
+
 INSERT INTO content_reports (target_type, target_id, target_owner_id, reporter_id, reason, detail, status,
                              resolution_note, legacy_document_report_id, created_at, resolved_at)
 SELECT 'DOCUMENT', r.document_id, d.uploader_id, r.reporter_id,
@@ -1064,9 +1064,9 @@ INSERT INTO schema_migrations (version, description)
 VALUES (11, 'content_reports, moderation_actions, user_restrictions')
 ON DUPLICATE KEY UPDATE version = schema_migrations.version;
 
--- ==============================
--- THỐNG KÊ TÀI LIỆU, QUOTA TẢI LÊN, PHÁT HIỆN TRÙNG (giống V12__document_stats.sql)
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS document_downloads (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -1120,7 +1120,7 @@ CREATE TABLE IF NOT EXISTS document_quotas (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- documents.view_count: MySQL không có ADD COLUMN IF NOT EXISTS, nên kiểm tra information_schema trước.
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND COLUMN_NAME = 'view_count') = 0,
@@ -1130,7 +1130,7 @@ PREPARE studyconnect_v12_statement FROM @studyconnect_v12_sql;
 EXECUTE studyconnect_v12_statement;
 DEALLOCATE PREPARE studyconnect_v12_statement;
 
--- Tìm tài liệu trùng theo SHA-256.
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND INDEX_NAME = 'idx_documents_sha256') = 0,
@@ -1140,7 +1140,7 @@ PREPARE studyconnect_v12_statement FROM @studyconnect_v12_sql;
 EXECUTE studyconnect_v12_statement;
 DEALLOCATE PREPARE studyconnect_v12_statement;
 
--- Thống kê theo người tải lên (quota, bảng xếp hạng).
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND INDEX_NAME = 'idx_documents_uploader_stats') = 0,
@@ -1155,9 +1155,9 @@ INSERT INTO schema_migrations (version, description)
 VALUES (12, 'document_downloads, document_views, document_quotas, documents.view_count')
 ON DUPLICATE KEY UPDATE version = schema_migrations.version;
 
--- ==============================
--- NEXORA AI: HỘI THOẠI, HÀNG ĐỢI, THỐNG KÊ, LẬP CHỈ MỤC (giống V13__nexora_ai.sql)
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS ai_conversations (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -1267,9 +1267,9 @@ INSERT INTO schema_migrations (version, description)
 VALUES (13, 'ai_conversations, ai_messages, ai_jobs, ai_usage, ai_document_index')
 ON DUPLICATE KEY UPDATE version = schema_migrations.version;
 
--- ==============================
--- HỌC TẬP VỚI NEXORA AI: TÓM TẮT, TRẮC NGHIỆM, THẺ GHI NHỚ, GỢI Ý (giống V14__ai_learning.sql)
--- ==============================
+
+
+
 
 CREATE TABLE IF NOT EXISTS ai_summaries (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -1461,7 +1461,7 @@ INSERT INTO schema_migrations (version, description)
 VALUES (14, 'ai_summaries, quiz_sets, quiz_questions, quiz_attempts, quiz_attempt_answers, flashcard_decks, flashcards, flashcard_progress, flashcard_reviews, learning_preferences')
 ON DUPLICATE KEY UPDATE version = schema_migrations.version;
 
--- V15 (Giai đoạn 6): đề xuất kiểm duyệt của Nexora và báo cáo phân tích bảo mật.
+
 
 CREATE TABLE IF NOT EXISTS ai_moderation_reviews (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

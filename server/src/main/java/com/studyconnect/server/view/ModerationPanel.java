@@ -10,7 +10,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Map;
 
-/** Trang "Kiểm duyệt": hàng chờ báo cáo vi phạm, hạn chế quyền và lịch sử kiểm duyệt. */
+
 public class ModerationPanel extends JPanel {
     private final DataTablePanel<ReportDTO> reports = new DataTablePanel<>(
             new String[]{"ID", "Loại", "Nội dung bị báo cáo", "Chủ sở hữu", "Người báo cáo", "Lý do", "Trạng thái",
@@ -130,7 +130,7 @@ public class ModerationPanel extends JPanel {
         return aiSummary.getText();
     }
 
-    /** Tỉ lệ quyết định trùng đề xuất, chỉ tính các đề xuất đã có quyết định (số liệu đo được). */
+
     public static String agreementText(java.util.List<AiReviewDTO> rows) {
         int decided = 0;
         int agreed = 0;
@@ -250,12 +250,12 @@ public class ModerationPanel extends JPanel {
                 + "\n\nChi tiết:\n" + value(row.getDetail());
     }
 
-    /** Biểu mẫu hạn chế quyền: trả về [quyền, số phút, lý do] hoặc null nếu hủy. */
+
     public static Object[] askRestriction(Component parent, String userLabel, boolean canRestrictIndefinitely) {
         return askRestriction(parent, userLabel, canRestrictIndefinitely, null);
     }
 
-    /** Như trên, chọn sẵn một quyền (ví dụ DOCUMENT_UPLOAD từ trang Quản lý tệp). */
+
     public static Object[] askRestriction(Component parent, String userLabel, boolean canRestrictIndefinitely,
                                           Permission preselected) {
         JComboBox<Permission> permission = new JComboBox<>(RestrictionDTO.restrictablePermissions()

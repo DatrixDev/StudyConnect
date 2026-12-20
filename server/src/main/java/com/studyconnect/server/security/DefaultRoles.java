@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Bốn vai trò hệ thống, khớp dữ liệu khởi tạo của migration V10. Dùng khi database chưa có
- * bảng RBAC (chế độ tương thích đọc {@code users.role}) và khi người dùng chưa có dòng
- * {@code user_roles} (ví dụ tài khoản do Server bản cũ tạo sau khi chạy V10).
- */
+
+
+
+
+
 public final class DefaultRoles {
     public static final String USER = "USER";
     public static final String MODERATOR = "MODERATOR";
@@ -55,12 +55,12 @@ public final class DefaultRoles {
         };
     }
 
-    /** Vai trò tương ứng với cột cũ {@code users.role} (chỉ có USER/ADMIN). */
+
     public static String fromLegacyRole(String legacyRole) {
         return "ADMIN".equalsIgnoreCase(legacyRole) ? ADMIN : USER;
     }
 
-    /** Giá trị đồng bộ ngược vào {@code users.role} để Server/Client bản cũ vẫn hiểu. */
+
     public static String legacyRoleFor(Iterable<String> roleCodes) {
         for (String code : roleCodes) {
             if (ADMIN.equalsIgnoreCase(code) || SUPER_ADMIN.equalsIgnoreCase(code)) return "ADMIN";

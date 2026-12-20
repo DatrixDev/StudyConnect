@@ -8,7 +8,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Báo cáo tài liệu theo bảng cũ document_reports (V9), dùng khi database chưa áp dụng V11. */
+
 public final class LegacyDocumentReports implements ModerationService.LegacyDocumentReports {
     private final DocumentService documentService;
     private final DocumentDAO documentDAO;

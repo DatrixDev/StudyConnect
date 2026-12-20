@@ -8,37 +8,37 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
-/**
- * Mã ủy quyền ngắn hạn cho một yêu cầu Nexora AI. Server gửi mã này cho n8n thay vì session token
- * đăng nhập của người dùng: n8n chỉ dùng được mã trong lúc yêu cầu đang xử lý, chỉ cho đúng người dùng
- * và đúng tài liệu đã được Server kiểm tra quyền, và không thể dùng để gọi các chức năng khác.
- */
+
+
+
+
+
 public final class AiRequestGrants {
     public static final String PREFIX = "aig_";
     private static final int MAX_ACTIVE = 10_000;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final AiRequestGrants SHARED = new AiRequestGrants(System::currentTimeMillis);
 
-    /** Grant cho một câu hỏi của người dùng. */
+
     public static final String PURPOSE_QUERY = "QUERY";
-    /** Grant cho workflow nạp một tài liệu thư viện vào Qdrant; chỉ đọc được đúng tài liệu đó. */
+
     public static final String PURPOSE_INDEX = "INDEX";
 
-    /**
-     * @param attachmentId   tệp đính kèm bài viết (công khai cho người đăng nhập) hoặc null
-     * @param aiAttachmentId tệp người dùng tải lên riêng cho AI (chỉ chủ sở hữu) hoặc null
-     * @param documentId     tài liệu thư viện mà grant được phép đọc nội dung, hoặc null
-     * @param purpose        {@link #PURPOSE_QUERY} hoặc {@link #PURPOSE_INDEX}
-     */
+
+
+
+
+
+
     public record Grant(String token, long userId, Long attachmentId, Long aiAttachmentId, Long documentId,
                         String purpose, long expiresAt) {
-        /** Grant không gắn với một tệp cụ thể: được tra cứu mọi tài liệu người dùng có quyền xem. */
+
         public boolean openScope() {
             return attachmentId == null && aiAttachmentId == null && documentId == null;
         }
     }
 
-    /** Phạm vi của grant: nhiều nhất một nguồn cụ thể. */
+
     public record Scope(Long attachmentId, Long aiAttachmentId, Long documentId, String purpose) {
         public static Scope open() {
             return new Scope(null, null, null, PURPOSE_QUERY);

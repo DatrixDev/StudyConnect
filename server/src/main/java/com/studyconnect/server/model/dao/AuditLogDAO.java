@@ -11,7 +11,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bảng audit_logs (V10): chỉ ghi thêm, database chặn UPDATE/DELETE bằng trigger. */
+
 public class AuditLogDAO {
 
     public record Entry(Long actorUserId, String actorType, String actorName, String action, String targetType,
@@ -45,10 +45,10 @@ public class AuditLogDAO {
         }
     }
 
-    /**
-     * Số bản ghi kiểm toán từ {@code sinceMillis}. {@code actionPrefixes} rỗng: mọi hành động; ngược lại chỉ các
-     * hành động bắt đầu bằng một trong các tiền tố (ví dụ ROLE_ cho thay đổi quyền).
-     */
+
+
+
+
     public long countSince(long sinceMillis, String... actionPrefixes) throws SQLException {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM audit_logs WHERE created_at >= ?");
         if (actionPrefixes.length > 0) {

@@ -1,4 +1,4 @@
-// Collection đã có thì kiểm tra kích thước vector; chưa có thì tạo mới (không bao giờ xóa collection).
+
 const prepared = $('Build Points').first().json;
 const response = $input.first().json;
 if (response.statusCode === 404) return [{ json: { ok: true, create: true, size: prepared.size } }];

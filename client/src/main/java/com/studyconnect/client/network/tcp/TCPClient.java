@@ -164,7 +164,7 @@ public class TCPClient implements AutoCloseable {
         return sendRequest(request, REQUEST_TIMEOUT_SECONDS);
     }
 
-    /** Gửi request với thời gian chờ riêng (ví dụ câu hỏi Nexora AI cần lâu hơn 15 giây). */
+
     public Response<String> sendRequest(
             Request<String> request,
             long timeoutSeconds

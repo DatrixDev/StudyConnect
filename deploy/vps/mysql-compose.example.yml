@@ -1,12 +1,12 @@
-# MẪU cấu hình MySQL an toàn hơn cho VPS. KHÔNG thay docker-compose.yml đang chạy bằng tệp này khi chưa có kế hoạch:
-# đổi mật khẩu root cần cập nhật STUDYCONNECT_DB_PASSWORD và kiểm tra Server đăng nhập được (xem docs/SECURITY_AUDIT.md).
-#
-# Khác với docker-compose.yml gốc:
-#   - chỉ bind 127.0.0.1 (Java Server cùng máy), không mở 3308 ra Internet;
-#   - có mật khẩu root lấy từ biến môi trường, tài khoản ứng dụng riêng;
-#   - dùng lại volume dữ liệu hiện có (external), không tạo mới, không xóa.
-# Lưu ý: MYSQL_ROOT_PASSWORD chỉ có tác dụng khi khởi tạo volume trống. Với volume đang có dữ liệu, đổi mật khẩu bằng
-# ALTER USER trước (docs/SECURITY_AUDIT.md, mục MySQL), rồi mới dùng tệp này. Kiểm tên volume bằng: docker volume ls.
+
+
+
+
+
+
+
+
+
 name: ltm_study_mysql
 
 services:

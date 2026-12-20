@@ -2,14 +2,14 @@ package com.studyconnect.server.backup;
 
 import java.util.List;
 
-/**
- * Trạng thái một bản sao lưu, lưu ở tệp {@code <tên>.zip.json} cạnh tệp zip (không lưu trong database, để danh
- * sách bản sao lưu vẫn còn sau khi khôi phục database về thời điểm cũ).
- *
- * <p>{@code status}: COMPLETED (đủ mọi thành phần), PARTIAL (database và tệp đủ, thành phần phụ như Qdrant/n8n
- * lỗi), FAILED, MISSING (tệp zip đã mất). {@code verifyStatus}: UNVERIFIED, CHECKSUM_OK, VERIFIED (đã khôi phục thử
- * thành công), FAILED. Theo spec §28, bản sao lưu chỉ được coi là hoàn thành khi đã khôi phục thử.</p>
- */
+
+
+
+
+
+
+
+
 public record BackupRecord(String name, String kind, String status, String createdAt, String finishedAt,
                            long bytes, String sha256, String requestedBy, Integer schemaVersion, int tables,
                            long rows, int files, long fileBytes, int missingFiles,

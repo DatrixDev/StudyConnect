@@ -3,7 +3,7 @@ package com.studyconnect.common.dto;
 import java.io.Serializable;
 
 public class RegisterDTO implements Serializable {
-    private static final long serialVersionUID = 1L; // Đảm bảo tính tương thích khi serial hóa và deserial hóa đối tượng
+    private static final long serialVersionUID = 1L;
 
     private String username;
     private String password;

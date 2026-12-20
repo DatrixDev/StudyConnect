@@ -12,13 +12,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/**
- * Sao lưu tự động mỗi ngày vào giờ cấu hình (mặc định 02:00 theo múi giờ máy chủ). Mỗi ngày chạy tối đa một lần,
- * kể cả khi Server khởi động lại: nếu Server tắt lúc 02:00 thì lần kiểm tra đầu tiên sau đó sẽ chạy bù. Sau khi sao
- * lưu thành công: dọn bản cũ theo retention, chép ra ngoài máy chủ và khôi phục thử nếu đã cấu hình.
- */
+
+
+
+
+
 public final class BackupScheduler implements AutoCloseable {
-    /** Kết quả các bước sau sao lưu tự động, để ghi audit với người thực hiện là "hệ thống". */
+
     public interface Events {
         default void restoreTested(String name, BackupService.CheckResult result) {
         }
@@ -56,17 +56,17 @@ public final class BackupScheduler implements AutoCloseable {
 
     public synchronized void start() {
         if (task != null || !service.settings().scheduleEnabled()) return;
-        // Chờ 2 phút sau khi khởi động để Server ổn định, sau đó kiểm tra mỗi phút.
+
         task = executor.scheduleWithFixedDelay(this::safeTick, 120, 60, TimeUnit.SECONDS);
     }
 
-    /** Thời điểm chạy theo lịch của hôm nay. */
+
     public Instant scheduledToday() {
         ZonedDateTime now = ZonedDateTime.now(clock);
         return now.with(service.settings().scheduleTime()).withSecond(0).withNano(0).toInstant();
     }
 
-    /** Lần chạy kế tiếp, để hiển thị. */
+
     public Instant nextRun() {
         Instant today = scheduledToday();
         boolean doneToday;
@@ -88,7 +88,7 @@ public final class BackupScheduler implements AutoCloseable {
         }
     }
 
-    /** Một lần kiểm tra; trả về true nếu đã chạy sao lưu. Tách riêng để test. */
+
     boolean tick() {
         if (!service.settings().scheduleEnabled()) return false;
         Instant now = clock.instant();
@@ -115,7 +115,7 @@ public final class BackupScheduler implements AutoCloseable {
         try {
             record = service.create(BackupService.Kind.SCHEDULED, "Lịch tự động");
         } catch (BackupException exception) {
-            log.accept(exception.getMessage()); // Listener của BackupService đã ghi sự kiện bảo mật.
+            log.accept(exception.getMessage());
             return;
         }
         log.accept("Đã sao lưu tự động " + record.name() + " (" + BackupService.humanBytes(record.bytes()) + ")");

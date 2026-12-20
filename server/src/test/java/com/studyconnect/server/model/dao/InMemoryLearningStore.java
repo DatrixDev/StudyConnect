@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-/** Kho học tập trong bộ nhớ cho test: cùng hành vi với LearningDAO (chủ sở hữu, điều kiện trạng thái, xóa dây chuyền). */
+
 public class InMemoryLearningStore implements LearningStore {
     private final LongSupplier clock;
     private long nextId = 1;
@@ -21,7 +21,7 @@ public class InMemoryLearningStore implements LearningStore {
     private final Map<Long, Map<Long, Answer>> answers = new HashMap<>();
     private final Map<Long, Deck> decks = new LinkedHashMap<>();
     private final Map<Long, NewCardRow> cards = new LinkedHashMap<>();
-    /** "cardId|userId" */
+
     private final Map<String, Progress> progress = new HashMap<>();
     private final List<long[]> reviews = new ArrayList<>();
     private final List<String> reviewResults = new ArrayList<>();
@@ -39,12 +39,12 @@ public class InMemoryLearningStore implements LearningStore {
         this(System::currentTimeMillis);
     }
 
-    /** Test đặt lịch sử xem/tải tài liệu (bảng của V12). */
+
     public synchronized void setRecentDocuments(long userId, List<Long> documentIds) {
         recentDocuments.put(userId, new ArrayList<>(documentIds));
     }
 
-    /** Test giả lập bản ghi tạo ở lần chạy trước. */
+
     public synchronized void backdate(long createdAt) {
         summaries.replaceAll((id, s) -> new Summary(s.id(), s.userId(), s.sourceType(), s.sourceId(), s.sourceName(),
                 s.mode(), s.language(), s.status(), s.content(), s.pagesTotal(), s.pagesCovered(), s.sections(),
@@ -55,7 +55,7 @@ public class InMemoryLearningStore implements LearningStore {
         decks.replaceAll((id, d) -> withDeck(d, d.status(), d.model(), d.errorMessage(), d.jobId(), d.title(), createdAt));
     }
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     @Override
     public synchronized Summary createSummary(long userId, String sourceType, long sourceId, String sourceName,
@@ -108,7 +108,7 @@ public class InMemoryLearningStore implements LearningStore {
         return true;
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     @Override
     public synchronized Quiz createQuiz(NewQuiz q) {
@@ -277,7 +277,7 @@ public class InMemoryLearningStore implements LearningStore {
         return page(list, offset, limit);
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     @Override
     public synchronized Deck createDeck(NewDeck d) {
@@ -432,7 +432,7 @@ public class InMemoryLearningStore implements LearningStore {
         reviewResults.add(result);
     }
 
-    // ------------------------------------------------------------------ tùy chọn, thống kê
+
 
     @Override
     public synchronized Preferences preferences(long userId) {

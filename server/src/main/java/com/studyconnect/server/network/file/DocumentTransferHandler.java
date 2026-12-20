@@ -62,7 +62,7 @@ public final class DocumentTransferHandler {
     }
 
 
-    /** Kiểm tra quyền RBAC; ném SecurityException khi thiếu quyền. */
+
     @FunctionalInterface
     public interface PermissionChecker {
         void require(long userId, com.studyconnect.common.protocol.Permission permission) throws SQLException;
@@ -161,7 +161,7 @@ public final class DocumentTransferHandler {
             throw new IllegalArgumentException("Thông tin tài liệu không hợp lệ");
         }
         String fileName = input.readUTF();
-        input.readUTF(); // MIME của Client: không dùng để quyết định định dạng.
+        input.readUTF();
         long length = input.readLong();
         transfer.describe(fileName, length);
         DocumentService service = context.service();
@@ -229,12 +229,12 @@ public final class DocumentTransferHandler {
                 || "csv".equals(format.extension()));
     }
 
-    /**
-     * Kiểm nội dung thật của tệp theo phần mở rộng (spec §32): chữ ký tệp, gói Office hợp lệ, không macro/ActiveX,
-     * không zip bomb, không đường dẫn lạ trong gói. Dùng cho thư viện tài liệu và tệp đính kèm bài viết.
-     *
-     * @throws IllegalArgumentException kèm lý do để báo cho người dùng và ghi sự kiện UPLOAD_REJECTED
-     */
+
+
+
+
+
+
     static void verifyContent(Path file, String extension, boolean textKind) throws IOException {
         byte[] head = new byte[8192];
         int length;
@@ -264,15 +264,15 @@ public final class DocumentTransferHandler {
         }
     }
 
-    /** Tổng dung lượng giải nén khai báo tối đa của một gói Office và tỉ lệ nén tối đa của một mục. */
+
     static final long MAX_OFFICE_UNCOMPRESSED_BYTES = 512L * 1024 * 1024;
     static final long MAX_OFFICE_RATIO = 200;
     private static final byte[] VBA_STREAM = "_VBA_PROJECT".getBytes(StandardCharsets.UTF_16LE);
 
-    /**
-     * Tệp Office cũ (OLE2) chứa dự án VBA có stream tên "_VBA_PROJECT" (Word: Macros/VBA, Excel: _VBA_PROJECT_CUR).
-     * Tên stream nằm trong thư mục OLE dạng UTF-16LE nên tìm trực tiếp trong tệp (đã giới hạn dung lượng khi nhận).
-     */
+
+
+
+
     private static boolean rejectLegacyMacros(Path file) throws IOException {
         byte[] window = new byte[1 << 16];
         int keep = VBA_STREAM.length - 1;

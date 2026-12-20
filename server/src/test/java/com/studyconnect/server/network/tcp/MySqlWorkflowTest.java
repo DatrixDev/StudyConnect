@@ -50,7 +50,7 @@ class MySqlWorkflowTest {
 
                 alice.ok(ActionType.UPDATE_PROFILE, new UpdateProfileDTO("StudyConnect QA A", "qa_a_" + suffix + "@example.invalid"));
                 alice.ok(ActionType.FOLLOW_USER, bid);
-                alice.ok(ActionType.FOLLOW_USER, bid); // idempotent retry
+                alice.ok(ActionType.FOLLOW_USER, bid);
                 bob.ok(ActionType.GET_FOLLOWERS, bid);
                 bob.ok(ActionType.GET_NOTIFICATIONS, null);
                 UserProfileDTO profile = JsonUtils.fromJson(alice.ok(ActionType.GET_PROFILE, bid), UserProfileDTO.class);
@@ -100,7 +100,7 @@ class MySqlWorkflowTest {
                 alice.ok(ActionType.GET_CALL_HISTORY, null);
                 bob.ok(ActionType.GET_CALL_HISTORY, null);
                 bob.ok(ActionType.DELETE_COMMENT, comment.getId());
-                alice.ok(ActionType.DELETE_POST, post.getId()); // soft deletion of this test's own post
+                alice.ok(ActionType.DELETE_POST, post.getId());
                 assertEquals(StatusCode.NOT_FOUND, bob.request(ActionType.GET_POST_DETAIL, post.getId()).status());
                 alice.ok(ActionType.UNFOLLOW_USER, bid);
                 bob.ok(ActionType.MARK_NOTIFICATIONS_READ, new MarkNotificationsReadDTO());

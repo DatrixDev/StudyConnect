@@ -15,7 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** Báo cáo vi phạm và Moderator Center (protocol v3, tính năng MODERATION). Server kiểm tra mọi quyền. */
+
 public class ModerationClientService {
     private final TCPClient tcpClient;
     private final Supplier<String> token;
@@ -31,7 +31,7 @@ public class ModerationClientService {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_MODERATION);
     }
 
-    /** Server bật Nexora gợi ý kiểm duyệt (đã có V15 và workflow). */
+
     public boolean aiAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_AI_MODERATION);
     }

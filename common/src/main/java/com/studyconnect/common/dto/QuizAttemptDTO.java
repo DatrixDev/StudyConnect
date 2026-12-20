@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Một lần làm bài. Điểm do Server chấm; câu hỏi kèm đáp án chỉ khi đã được phép xem (xem {@link QuizQuestionDTO}). */
+
 public class QuizAttemptDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -24,7 +24,7 @@ public class QuizAttemptDTO implements Serializable {
     private List<QuizQuestionDTO> questions = new ArrayList<>();
     private List<Answer> answers = new ArrayList<>();
 
-    /** Câu trả lời đã lưu; {@link #correct} chỉ có khi được phép xem đáp án của câu đó. */
+
     public static class Answer implements Serializable {
         private static final long serialVersionUID = 1L;
 

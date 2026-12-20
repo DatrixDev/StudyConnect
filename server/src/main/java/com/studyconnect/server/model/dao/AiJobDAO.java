@@ -16,10 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Hàng đợi yêu cầu AI, thống kê sử dụng và trạng thái lập chỉ mục trong MySQL (V13).
- * Dùng cú pháp {@code INSERT ... AS incoming ON DUPLICATE KEY UPDATE} (MySQL >= 8.0.19) như V12.
- */
+
+
+
+
 public class AiJobDAO implements AiJobStore {
     private static final String JOB_COLUMNS = "SELECT j.id, j.correlation_id, j.user_id, u.username, j.kind, j.status,"
             + " j.conversation_id, j.message_id, j.target_type, j.target_id, j.attempts, j.error_code, j.error_message,"
@@ -144,7 +144,7 @@ public class AiJobDAO implements AiJobStore {
             case OUTCOME_CANCELLED -> "cancelled";
             default -> "failed";
         };
-        // Tên cột lấy từ danh sách cố định ở trên, không từ dữ liệu người dùng.
+
         String sql = "INSERT INTO ai_usage (user_id, usage_date, kind, " + column + ", total_latency_ms)"
                 + " VALUES (?, ?, ?, 1, ?) AS incoming ON DUPLICATE KEY UPDATE "
                 + column + " = ai_usage." + column + " + 1,"
@@ -172,7 +172,7 @@ public class AiJobDAO implements AiJobStore {
                 + " FROM ai_jobs WHERE created_at >= " + DatabaseTime.MOMENT + " GROUP BY kind ORDER BY kind";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            // Mốc theo đồng hồ MySQL: không lệch khi múi giờ trong db.url khác múi giờ phiên MySQL.
+
             statement.setLong(1, DatabaseTime.agoMicros(sinceMillis));
             List<JobSummary> result = new ArrayList<>();
             try (ResultSet rows = statement.executeQuery()) {

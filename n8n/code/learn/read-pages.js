@@ -1,4 +1,4 @@
-// Kết quả extractor -> danh sách trang đầy đủ cho tóm tắt/tạo đề. OCR được đếm riêng để báo cho người dùng.
+
 const response = $input.first().json;
 const MAX_TOTAL = 400000;
 if (!Number.isInteger(response.statusCode) || response.statusCode >= 500 && !response.body?.error) {

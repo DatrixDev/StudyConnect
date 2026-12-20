@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Workflow n8n giả: trả lần lượt các kết quả đã xếp, ghi lại payload, có thể giữ yêu cầu lại tới khi bị hủy. */
+
 public class FakeAiTransport implements AiTransport {
     public interface Reply {
         JsonObject answer(JsonObject body) throws AiException;
@@ -40,7 +40,7 @@ public class FakeAiTransport implements AiTransport {
         return this;
     }
 
-    /** Các yêu cầu sau phải chờ {@link #release()} (hoặc bị hủy) mới trả lời. */
+
     public void hold() {
         gate = new CountDownLatch(1);
     }

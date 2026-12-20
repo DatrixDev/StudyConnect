@@ -11,7 +11,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bảng security_events (V10). */
+
 public class SecurityEventDAO {
 
     public record Entry(String eventType, String severity, Long userId, String loginName, String sourceIp,
@@ -40,10 +40,10 @@ public class SecurityEventDAO {
         }
     }
 
-    /**
-     * Tìm phía Server cho Trung tâm bảo mật: chữ cần tìm (loại, tài khoản, IP, chi tiết), từ thời điểm
-     * {@code sinceMillis} (0 = mọi lúc), mức độ (null = mọi mức). Dùng LIKE có tham số, không ghép chuỗi SQL.
-     */
+
+
+
+
     public List<Row> search(String text, long sinceMillis, String severity, int limit) throws SQLException {
         StringBuilder sql = new StringBuilder(
                 "SELECT id, event_type, severity, user_id, login_name, source_ip, detail, created_at "
@@ -73,7 +73,7 @@ public class SecurityEventDAO {
         }
     }
 
-    /** Thoát ký tự đại diện của LIKE (MySQL dùng dấu gạch ngược làm ký tự thoát mặc định). */
+
     static String escapeLike(String text) {
         StringBuilder escaped = new StringBuilder(text.length() + 8);
         for (char c : text.toCharArray()) {
@@ -83,12 +83,12 @@ public class SecurityEventDAO {
         return escaped.toString();
     }
 
-    /** Số sự kiện theo loại kể từ {@code sinceMillis}; key là event_type. */
+
     public java.util.Map<String, Long> countByType(long sinceMillis) throws SQLException {
         return count("event_type", sinceMillis);
     }
 
-    /** Số sự kiện theo mức độ kể từ {@code sinceMillis}; key là severity. */
+
     public java.util.Map<String, Long> countBySeverity(long sinceMillis) throws SQLException {
         return count("severity", sinceMillis);
     }

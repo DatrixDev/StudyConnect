@@ -80,7 +80,7 @@ class Ocr:
     def installed_languages(self):
         try:
             return sorted(lang for lang in self._tesseract().get_languages(config="") if lang != "osd")
-        except Exception:  # thiếu pytesseract hoặc binary tesseract
+        except Exception:
             return []
 
     @property
@@ -197,7 +197,7 @@ def _cap(result, text, limits):
 
 
 def _pdf(data, result, limits, ocr):
-    import fitz  # PyMuPDF
+    import fitz
     try:
         document = fitz.open(stream=data, filetype="pdf")
     except Exception as error:
@@ -234,7 +234,7 @@ def _pdf(data, result, limits, ocr):
             result.warnings.append("%d trang quét chưa được OCR do vượt giới hạn" % ocr_skipped)
             result.truncated = True
         if ocr_missing and result.pages:
-            # PDF lẫn trang chữ và trang quét: báo rõ thay vì trả trang gần như rỗng mà không nói gì.
+
             result.warnings.append("%d trang quét không đọc được vì máy chưa cài OCR" % ocr_missing)
             result.truncated = True
         if result.ocr_pages:
@@ -249,7 +249,7 @@ def _pixmap_image(page, dpi):
 
 def _docx(data, result, limits):
     try:
-        import docx  # python-docx
+        import docx
     except ImportError as error:
         raise ExtractionError("Máy AI chưa cài python-docx", status=503, code="MISSING_LIBRARY") from error
     try:

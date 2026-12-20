@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.LongSupplier;
 
-/** Bản trong bộ nhớ của DocumentStatsStore, cùng luật với DocumentStatsDAO, dùng đồng hồ giả lập. */
+
 public class InMemoryDocumentStatsStore implements DocumentStatsStore {
     private static final long DAY = 24L * 3600 * 1000;
 
@@ -36,7 +36,7 @@ public class InMemoryDocumentStatsStore implements DocumentStatsStore {
         this.clock = clock;
     }
 
-    /** Giả lập database chưa có V12. */
+
     public synchronized void simulateMissingV12() {
         detailed = false;
     }

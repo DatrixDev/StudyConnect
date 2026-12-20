@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Thư viện tài liệu cho quản trị: lọc, sắp xếp và phân trang ở database (không tải toàn bộ bảng). */
+
 public class DocumentAdminPanel extends JPanel {
     public static final int[] PAGE_SIZES = {50, 100, 200};
     private static final String[] COLUMNS = {"ID", "Tiêu đề", "Tên tệp", "Loại", "Dung lượng", "Người tải lên",
@@ -174,7 +174,7 @@ public class DocumentAdminPanel extends JPanel {
         return button;
     }
 
-    /** Lọc theo một người tải lên (mở từ tab Dung lượng & quota). */
+
     public void setUploaderFilter(long userId, String label) {
         uploaderId = Math.max(0, userId);
         uploaderChip.setText(uploaderId > 0 ? "Người tải lên: " + label : "");
@@ -183,7 +183,7 @@ public class DocumentAdminPanel extends JPanel {
         requery(0);
     }
 
-    /** Tìm theo SHA-256 (mở từ tab Tài liệu trùng lặp). */
+
     public void showHash(String sha256) {
         statusBox.setSelectedIndex(0);
         duplicatesOnly.setSelected(false);
@@ -245,7 +245,7 @@ public class DocumentAdminPanel extends JPanel {
         updateButtons();
     }
 
-    /** Trạng thái đang hiện ở giữa (null khi đang hiện bảng). Dùng cho test. */
+
     StateView.Kind centerState() {
         return center.getComponent(0).isVisible() ? null : stateView.kind();
     }
@@ -351,7 +351,7 @@ public class DocumentAdminPanel extends JPanel {
         return total;
     }
 
-    /** Test: chọn dòng theo thứ tự. */
+
     public void selectRow(int index) {
         table.getSelectionModel().setSelectionInterval(index, index);
     }

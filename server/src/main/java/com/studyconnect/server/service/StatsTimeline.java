@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
-/** Chia số liệu theo ngày/tuần (thứ Hai)/tháng theo múi giờ của Server. */
+
 public final class StatsTimeline {
     public enum Granularity { DAY, WEEK, MONTH }
 
@@ -23,7 +23,7 @@ public final class StatsTimeline {
     private StatsTimeline() {
     }
 
-    /** count cột liên tiếp, cột cuối chứa thời điểm now. */
+
     public static List<StatsPointDTO> buckets(Granularity granularity, int count, ZoneId zone, long nowMillis) {
         if (count < 1) throw new IllegalArgumentException("Số cột phải lớn hơn 0");
         LocalDate today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate();
@@ -41,7 +41,7 @@ public final class StatsTimeline {
         return points;
     }
 
-    /** Số giây từ đầu cột đầu tiên tới now (cửa sổ truy vấn). */
+
     public static long windowSeconds(List<StatsPointDTO> points, long nowMillis) {
         if (points.isEmpty()) return 0L;
         return Math.max(1L, (nowMillis - points.get(0).getStartMillis()) / 1000L + 1L);
@@ -51,7 +51,7 @@ public final class StatsTimeline {
         return zone.getRules().getOffset(Instant.ofEpochMilli(nowMillis)).getTotalSeconds();
     }
 
-    /** Cộng số liệu theo ngày (dayIndex theo giờ Server) vào cột tương ứng; ngày ngoài khoảng bị bỏ qua. */
+
     public static void add(List<StatsPointDTO> points, Granularity granularity, ZoneId zone,
                            List<DocumentStatsStore.DayCount> days,
                            BiConsumer<StatsPointDTO, DocumentStatsStore.DayCount> adder) {

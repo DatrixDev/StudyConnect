@@ -1,8 +1,8 @@
-// Đối chiếu grant Server trả về với nguồn được yêu cầu: n8n không tự mở rộng phạm vi truy cập.
+
 const request = $('Validate Request').first().json;
 const auth = $input.first().json;
 const grant = auth.body ?? {};
-// Mã 401/403 dành cho lỗi xác thực webhook giữa Server và n8n; lỗi grant trả 422 để Server báo đúng nguyên nhân.
+
 if (auth.statusCode === 401) {
   return [{ json: fail(422, 'GRANT_EXPIRED', 'Phiên hỏi đã hết hạn, vui lòng gửi lại câu hỏi') }];
 }
@@ -22,7 +22,7 @@ else allowed = grant.openScope === true;
 if (!allowed) {
   return [{ json: fail(422, 'SCOPE_MISMATCH', 'Nguồn tài liệu không khớp quyền được cấp') }];
 }
-// Tài liệu thư viện: tìm theo đoạn trong Qdrant; nếu chưa có chỉ mục thì đọc thẳng tệp qua cùng grant.
+
 const fileUrl = source?.type === 'ai_attachment'
   ? `${request.config.serverUrl}/internal/ai/ai-attachments/${source.id}/content`
   : source?.type === 'post_attachment'
@@ -30,7 +30,7 @@ const fileUrl = source?.type === 'ai_attachment'
     : source?.type === 'document'
       ? `${request.config.serverUrl}/internal/ai/documents/${source.id}/content`
       : null;
-// Bộ lọc Qdrant chỉ thu hẹp kết quả; quyền xem thật sự do Server kiểm tra ở bước Filter Sources.
+
 const qdrantFilter = request.route === 'document'
   ? { must: [{ key: 'metadata.source_type', match: { value: 'document' } },
              { key: 'metadata.source_id', match: { value: source.id } }] }

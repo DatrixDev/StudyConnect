@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Only executed by the deployment step; never print key or server env values.
+
 : "${VPS_HOST:?}" "${VPS_PORT:?}" "${VPS_USER:?}" "${VPS_SSH_KEY:?}" "${VPS_KNOWN_HOSTS:?}"
 : "${BUNDLE:?}" "${RELEASE_ID:?}"
 [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
@@ -31,7 +31,7 @@ Host studyconnect-vps
     ServerAliveCountMax 3
 EOF
 
-# This check neither stops the application nor changes its release.
+
 ssh -F "$ssh_dir/config" studyconnect-vps \
   'test -d /opt/studyconnect/incoming && python3 /opt/studyconnect/current/deploy/runtime.py preflight'
 scp -F "$ssh_dir/config" "$BUNDLE" "studyconnect-vps:/opt/studyconnect/incoming/$RELEASE_ID.tar.gz"

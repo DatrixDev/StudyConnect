@@ -56,7 +56,7 @@ class ClientTlsTest {
         return store;
     }
 
-    /** Server TLS của JDK: đọc một chuỗi UTF rồi gửi lại. */
+
     private static SSLServerSocket echoServer() throws Exception {
         KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(load(), PASSWORD.toCharArray());
@@ -73,7 +73,7 @@ class ClientTlsTest {
                     out.writeUTF("echo:" + text);
                     out.flush();
                 } catch (IOException ignored) {
-                    // handshake bị Client từ chối: chờ kết nối tiếp
+
                 }
             }
         });

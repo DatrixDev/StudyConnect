@@ -10,7 +10,7 @@ import java.awt.*;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
-/** Thành phần giao diện dùng chung của trang Học tập (cùng màu và kiểu với MainTheme / trang Tài liệu). */
+
 final class LearningUi {
     static final String PENDING = "PENDING";
     static final String READY = "READY";
@@ -18,7 +18,7 @@ final class LearningUi {
     static final String CANCELLED = "CANCELLED";
     static final Color WARNING = MainTheme.WARNING;
     static final Color SELECTED_ROW = MainTheme.SELECTED;
-    /** Màu chữ của nút viên thuốc khi không được chọn (mặc định MainTheme.TEXT). */
+
     static final String PILL_COLOR = "learning.pillColor";
 
     private LearningUi() {
@@ -51,7 +51,7 @@ final class LearningUi {
         return row;
     }
 
-    /** Nút dạng viên thuốc như bộ chọn kỳ của Bảng xếp hạng: đang chọn tô TEAL, còn lại viền nhạt. */
+
     static JToggleButton pill(String text) {
         JToggleButton button = new JToggleButton(text) {
             @Override
@@ -83,7 +83,7 @@ final class LearningUi {
         return button;
     }
 
-    /** Nhãn trạng thái của bản ghi (PENDING/READY/FAILED/CANCELLED), kèm trạng thái hàng đợi khi đang tạo. */
+
     static String statusText(String status, String jobStatus) {
         if (PENDING.equals(status)) {
             if (AiJobEventDTO.RUNNING.equals(jobStatus)) return "Đang tạo...";
@@ -101,7 +101,7 @@ final class LearningUi {
         return MainTheme.SUCCESS;
     }
 
-    /** Nguồn nội dung; rỗng khi người dùng tự tạo (không có tài liệu hay chủ đề). */
+
     static String sourceText(LearningSourceDTO source, String topic) {
         if (source != null && source.getName() != null && !source.getName().isBlank()) {
             return LearningSourceDTO.typeLabel(source.getType()) + ": " + source.getName();
@@ -110,7 +110,7 @@ final class LearningUi {
         return "";
     }
 
-    /** Nối các phần mô tả bằng " • ", bỏ phần rỗng để không thừa dấu chấm. */
+
     static String meta(String... parts) {
         StringBuilder text = new StringBuilder();
         for (String part : parts) {
@@ -130,7 +130,7 @@ final class LearningUi {
                 .replace("\"", "&quot;");
     }
 
-    /** HTML xuống dòng theo bề rộng cho JLabel. */
+
     static String wrap(String text, int width) {
         return "<html><div style='width:" + width + "px'>" + escape(text).replace("\n", "<br>") + "</div></html>";
     }
@@ -140,7 +140,7 @@ final class LearningUi {
                 JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION;
     }
 
-    /** Hỏi tên mới; trả về null nếu bỏ qua hoặc không đổi. */
+
     static String askTitle(Component parent, String label, String current, int max) {
         Object value = JOptionPane.showInputDialog(parent, label, "Đổi tên", JOptionPane.PLAIN_MESSAGE, null, null,
                 current);
@@ -155,7 +155,7 @@ final class LearningUi {
         return title;
     }
 
-    /** Khung thông báo căn giữa (trạng thái trống, đang tải, lỗi). */
+
     static final class Message extends JPanel {
         private final JLabel label = new JLabel("", SwingConstants.CENTER);
 
@@ -176,7 +176,7 @@ final class LearningUi {
         }
     }
 
-    /** Ô thống kê nhỏ: số lớn + nhãn. */
+
     static final class Tile extends MainTheme.RoundedPanel {
         private final JLabel value = new JLabel("--");
         private final JLabel caption = new JLabel();

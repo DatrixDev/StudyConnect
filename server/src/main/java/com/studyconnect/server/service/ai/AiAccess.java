@@ -10,16 +10,16 @@ import java.sql.SQLException;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
-/**
- * Kiểm tra một người dùng có được đưa một nguồn tài liệu cho Nexora AI hay không. Đây là nơi duy nhất quyết định
- * phạm vi tài liệu của AI: khi gửi câu hỏi, khi n8n lọc kết quả tìm kiếm Qdrant ({@code /internal/ai/rag/filter})
- * và khi Server kiểm lại nguồn trích dẫn trong câu trả lời. Tên nguồn trả về lấy từ database, không từ model.
- */
+
+
+
+
+
 public interface AiAccess {
     record Source(String type, long id, String name, String mimeType) {
     }
 
-    /** Rỗng nếu không tồn tại, đã ẩn/xóa hoặc người dùng không có quyền (không phân biệt để tránh dò mã). */
+
     Optional<Source> find(long userId, String sourceType, long id) throws SQLException;
 
     static AiAccess create(PostAttachmentDAO posts, AiAttachmentDAO aiAttachments, DocumentService documents) {

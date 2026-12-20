@@ -4,10 +4,10 @@ import com.studyconnect.server.util.ServerConfig;
 
 import java.time.Duration;
 
-/**
- * Cấu hình workflow Nexora hỗ trợ quản trị (Giai đoạn 6). URL đọc từ biến môi trường trước, sau đó server.properties;
- * để trống nghĩa là chức năng đó tắt. Các luật phát hiện bảo mật vẫn chạy khi không có AI.
- */
+
+
+
+
 public record InsightSettings(String moderationUrl, String securityUrl, Duration timeout) {
 
     public InsightSettings {

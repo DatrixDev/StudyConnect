@@ -89,7 +89,7 @@ public class NotificationPanel extends JPanel {
     public void showError(String message) {
         markAllButton.setEnabled(unreadCount > 0);
         if (!loaded) {
-            // Bảng thông báo không có thao tác tải lại riêng: mở lại bảng sẽ tải lại.
+
             stateView.showError(message == null || message.isBlank()
                     ? "Không thể tải thông báo."
                     : message, null);

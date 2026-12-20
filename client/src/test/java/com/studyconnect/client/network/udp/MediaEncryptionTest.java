@@ -27,7 +27,7 @@ class MediaEncryptionTest {
         return MediaEncryption.openDirect(crypto, sealed, 0, sealed.length, channel);
     }
 
-    /** Relay nhóm thay token bằng userId người gửi trước khi chuyển tiếp. */
+
     private static byte[] relayed(long userId, byte[] packet) {
         byte[] copy = packet.clone();
         GroupMediaPacket.writeId(copy, 0, userId);

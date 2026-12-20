@@ -54,19 +54,19 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-/**
- * Sao lưu và khôi phục (spec §27–28).
- *
- * <ul>
- *   <li>Một bản sao lưu là một tệp zip gồm: database (snapshot nhất quán, {@link MySqlDumper}), các thư mục tệp tải
- *   lên, cấu hình đã che bí mật, và tùy cấu hình: snapshot Qdrant, workflow n8n. {@code manifest.json} ghi SHA-256
- *   từng mục; tệp {@code .sha256} cạnh zip ghi SHA-256 cả tệp.</li>
- *   <li>Zip được ghi vào tệp {@code .part} rồi mới đổi tên, nên bản dở dang không bao giờ trông như bản hoàn chỉnh.</li>
- *   <li>Mỗi lần chỉ một thao tác (sao lưu, kiểm tra, khôi phục).</li>
- *   <li>Khôi phục thật: kiểm checksum → bật bảo trì → tạo bản sao lưu "trước khôi phục" → nạp database → thay thư mục
- *   tệp (thư mục cũ được đổi tên, không xóa). Lỗi ở bất kỳ bước nào thì tự nạp lại bản "trước khôi phục".</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class BackupService {
     public static final String PREFIX = "studyconnect-backup-";
     static final String FILES_PREFIX = "files/";
@@ -77,7 +77,7 @@ public final class BackupService {
     private static final DateTimeFormatter NAME_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
     private static final Pattern NAME = Pattern.compile(Pattern.quote(PREFIX) + "(\\d{8}-\\d{6})(?:-\\d+)?-([a-z-]+)\\.zip");
     private static final Pattern SECRET_KEY = Pattern.compile("(?i).*(password|passwd|secret|token|api[._-]?key|private[._-]?key|credential).*");
-    /** Biến môi trường liên quan, chỉ ghi tên và đã đặt hay chưa (không ghi giá trị). */
+
     private static final List<String> ENVIRONMENT_NAMES = List.of("STUDYCONNECT_DB_PASSWORD",
             "STUDYCONNECT_AI_INTERNAL_SECRET", "NEXORA_CHAT_URL", "NEXORA_INGEST_URL", "NEXORA_SUMMARY_URL",
             "NEXORA_QUIZ_URL", "NEXORA_FLASHCARD_URL", "NEXORA_RECOMMEND_URL", "NEXORA_MODERATION_URL",
@@ -93,7 +93,7 @@ public final class BackupService {
         Connection open() throws SQLException;
     }
 
-    /** Nhận thông báo để ghi audit/sự kiện bảo mật và báo cho quản trị viên. */
+
     public interface Listener {
         default void progress(String message) {
         }
@@ -105,7 +105,7 @@ public final class BackupService {
         }
     }
 
-    /** Một thư mục lưu trữ cần sao lưu, ví dụ ("posts", server-data/uploads/posts). */
+
     public record StorageRoot(String component, Path directory) {
     }
 
@@ -151,7 +151,7 @@ public final class BackupService {
         this.clock = clock == null ? Clock.systemDefaultZone() : clock;
     }
 
-    /** Truy vấn tìm tên tệp mà database tham chiếu, để phát hiện tệp thiếu trong kho khi sao lưu. */
+
     public static List<MySqlDumper.FileReferenceQuery> defaultReferenceQueries(String avatarPrefix) {
         return List.of(
                 new MySqlDumper.FileReferenceQuery("posts",
@@ -175,12 +175,12 @@ public final class BackupService {
         return maintenance;
     }
 
-    /** Mô tả thao tác đang chạy (null khi rảnh). */
+
     public String currentOperation() {
         return currentOperation;
     }
 
-    // ============================== Sao lưu ==============================
+
 
     public BackupRecord create(Kind kind, String requestedBy) throws BackupException {
         lock("Sao lưu " + BackupRecord.kindLabel(kind.name()).toLowerCase(Locale.ROOT));
@@ -214,7 +214,7 @@ public final class BackupService {
                  ZipOutputStream zip = new ZipOutputStream(digest, StandardCharsets.UTF_8)) {
                 zip.setComment("StudyConnect backup " + name);
 
-                // 1. Database (bắt buộc): lỗi ở đây làm cả bản sao lưu thất bại.
+
                 EntryStream databaseEntry = beginEntry(zip, BackupManifest.DATABASE_ENTRY);
                 Writer writer = new BufferedWriter(new OutputStreamWriter(databaseEntry, StandardCharsets.UTF_8), 1 << 16);
                 try (Connection connection = database.open()) {
@@ -226,7 +226,7 @@ public final class BackupService {
                         + dump.totalRows() + " dòng" + (dump.schemaVersion() == null ? ""
                         : ", schema V" + dump.schemaVersion())));
 
-                // 2. Tệp người dùng (bắt buộc): sao chép SAU snapshot database; tệp có tên duy nhất, chỉ ghi một lần.
+
                 listener.progress("Đang sao lưu tệp tải lên...");
                 boolean fileFailures = false;
                 Map<String, Set<String>> namesByComponent = new LinkedHashMap<>();
@@ -245,12 +245,12 @@ public final class BackupService {
                     }
                 });
 
-                // 3. Cấu hình (đã che bí mật) và danh sách biến môi trường đã đặt (không có giá trị).
+
                 writeConfig(zip, entries);
                 components.add(new BackupManifest.Component("CONFIG", "OK",
                         "Đã che mật khẩu/khóa; bí mật cần sao lưu riêng"));
 
-                // 4. Thành phần ở máy AI (không bắt buộc).
+
                 components.add(remoteComponent(zip, entries, "QDRANT", settings.qdrantConfigured(),
                         "qdrant/" + safeName(settings.qdrantCollection()) + ".snapshot",
                         "Chưa cấu hình NEXORA_QDRANT_URL và NEXORA_QDRANT_COLLECTION",
@@ -259,7 +259,7 @@ public final class BackupService {
                         "Chưa cấu hình NEXORA_N8N_API_URL và NEXORA_N8N_API_KEY",
                         out -> remote.n8nWorkflows(settings, out)));
 
-                // 5. Manifest (cuối cùng, khi đã biết đủ checksum).
+
                 List<BackupManifest.Table> tables = dump.tables().stream()
                         .map(table -> new BackupManifest.Table(table.name(), table.rows())).toList();
                 BackupManifest manifest = new BackupManifest(BackupManifest.FORMAT, createdAt, kind.name(),
@@ -292,7 +292,7 @@ public final class BackupService {
                 try {
                     Files.deleteIfExists(part);
                 } catch (IOException ignored) {
-                    // Tệp .part còn sót không bao giờ được liệt kê như bản sao lưu.
+
                 }
             }
             if (name != null) {
@@ -301,7 +301,7 @@ public final class BackupService {
                             clock.instant().toString(), 0, null, requestedBy, null, 0, 0, 0, 0, 0, List.of(), null,
                             null, null, null, message, clock.millis() - started));
                 } catch (IOException ignored) {
-                    // Không ghi được trạng thái thất bại: vẫn báo lỗi gốc.
+
                 }
             }
             listener.backupFailed(kind, message);
@@ -325,7 +325,7 @@ public final class BackupService {
             entries.add(entry.finish());
             return new BackupManifest.Component(component, "OK", detail);
         } catch (IOException | RuntimeException exception) {
-            // Đóng mục zip dở dang; mục này không có trong manifest nên bị coi là thừa và không được khôi phục.
+
             zip.closeEntry();
             return new BackupManifest.Component(component, "FAILED", describe(exception));
         } catch (InterruptedException exception) {
@@ -387,7 +387,7 @@ public final class BackupService {
     private void writeConfig(ZipOutputStream zip, List<BackupManifest.Entry> entries) throws IOException {
         if (configFile != null && Files.isRegularFile(configFile)) {
             EntryStream entry = beginEntry(zip, CONFIG_ENTRY);
-            // server.properties do java.util.Properties ghi là ASCII (ký tự khác dùng \\uXXXX) nên đọc ISO-8859-1 không mất gì.
+
             entry.write(redactProperties(Files.readAllLines(configFile, StandardCharsets.ISO_8859_1))
                     .getBytes(StandardCharsets.UTF_8));
             entries.add(entry.finish());
@@ -404,7 +404,7 @@ public final class BackupService {
         entries.add(entry.finish());
     }
 
-    /** Che giá trị các khóa giống bí mật trong tệp .properties; giữ nguyên chú thích và khóa khác. */
+
     static String redactProperties(List<String> lines) {
         StringBuilder result = new StringBuilder("# Bản sao server.properties lúc sao lưu. Giá trị bí mật đã bị che,"
                 + " cần khôi phục từ nơi lưu bí mật riêng.\n");
@@ -432,9 +432,9 @@ public final class BackupService {
         return result.toString();
     }
 
-    // ============================== Danh sách, kiểm tra ==============================
 
-    /** Mọi bản sao lưu (kể cả thất bại), mới nhất trước. Tệp zip chép tay vào thư mục cũng được liệt kê. */
+
+
     public List<BackupRecord> list() throws IOException {
         Path directory = settings.directory();
         if (!Files.isDirectory(directory)) return List.of();
@@ -450,7 +450,7 @@ public final class BackupService {
                     }
                     records.put(record.name(), record);
                 } catch (IOException | RuntimeException ignored) {
-                    // Tệp trạng thái hỏng: bỏ qua, zip (nếu có) vẫn được liệt kê bên dưới.
+
                 }
             }
         }
@@ -467,7 +467,7 @@ public final class BackupService {
         return sorted;
     }
 
-    /** Bản sao lưu gần nhất (đã tạo được) và lần thất bại gần nhất sau nó, cho Security Center/dashboard. */
+
     public Summary summary() {
         try {
             List<BackupRecord> all = list();
@@ -489,7 +489,7 @@ public final class BackupService {
                           String error) {
     }
 
-    /** Kiểm tra SHA-256 cả tệp và từng mục so với manifest. Không đổi dữ liệu nào ngoài trạng thái kiểm tra. */
+
     public CheckResult verifyChecksums(String name) throws BackupException {
         lock("Kiểm tra checksum " + name);
         try {
@@ -550,12 +550,12 @@ public final class BackupService {
         }
     }
 
-    // ============================== Khôi phục thử ==============================
 
-    /**
-     * Khôi phục thử database vào database RIÊNG (cấu hình {@code backup.verify.db.url}), đếm lại từng bảng và so với
-     * manifest, rồi xóa dữ liệu thử. Thành công thì bản sao lưu được đánh dấu "đã khôi phục thử".
-     */
+
+
+
+
+
     public CheckResult testRestore(String name) throws BackupException {
         if (!settings.verifyConfigured()) {
             throw new BackupException("Chưa cấu hình database riêng để khôi phục thử (backup.verify.db.url)", null);
@@ -567,7 +567,7 @@ public final class BackupService {
                 updateVerification(name, BackupRecord.VERIFY_FAILED, checksum.detail());
                 return checksum;
             }
-            // Công cụ dòng lệnh không có database đang chạy: so với tên database ghi trong bản sao lưu.
+
             String production = database == null ? checksum.manifest().database().name() : currentDatabaseName();
             String target = databaseNameOf(settings.verifyDbUrl());
             requireScratchDatabase(target, production);
@@ -586,7 +586,7 @@ public final class BackupService {
                 }
                 Map<String, Long> counts = MySqlRestorer.rowCounts(connection);
                 List<String> mismatches = compareCounts(manifest.database().tables(), counts);
-                MySqlRestorer.dropAll(connection); // không để lại bản sao dữ liệu cá nhân trong database thử
+                MySqlRestorer.dropAll(connection);
                 ok = mismatches.isEmpty();
                 detail = ok ? "Khôi phục thử vào `" + connected + "` thành công: " + counts.size() + " bảng, "
                         + manifest.database().totalRows() + " dòng khớp, " + statements + " câu lệnh, "
@@ -604,9 +604,9 @@ public final class BackupService {
         }
     }
 
-    // ============================== Khôi phục thật ==============================
 
-    /** Phạm vi dữ liệu sẽ bị thay đổi nếu khôi phục bản này (hiện cho quản trị viên trước khi xác nhận). */
+
+
     public RestorePlan plan(String name) throws BackupException {
         lock("Đọc kế hoạch khôi phục " + name);
         try {
@@ -660,11 +660,11 @@ public final class BackupService {
         }
     }
 
-    /**
-     * Khôi phục database và tệp từ bản sao lưu {@code name}. Người gọi phải đã xác nhận với quản trị viên (nhập lại
-     * mật khẩu, gõ tên bản sao lưu) và dừng TCP/File Server ({@code blocker} trả về lý do nếu chưa đủ điều kiện).
-     * Sau khi xong, chế độ bảo trì vẫn bật để quản trị viên kiểm tra trước khi mở lại cho người dùng.
-     */
+
+
+
+
+
     public RestoreResult restore(String name, String requestedBy, Supplier<String> blocker) throws BackupException {
         lock("Khôi phục " + name);
         String at = clock.instant().toString();
@@ -717,11 +717,11 @@ public final class BackupService {
             appendHistory(new HistoryEntry(at, name, requestedBy, preRestore == null ? null : preRestore.name(),
                     "FAILED", exception.getMessage()));
             if (preRestore == null) {
-                // Chưa đụng tới dữ liệu: trả Server về trạng thái bình thường.
+
                 try {
                     if (maintenance.enabled()) maintenance.disable();
                 } catch (IOException ignored) {
-                    // Quản trị viên tắt tay trên GUI.
+
                 }
             }
             throw exception;
@@ -741,7 +741,7 @@ public final class BackupService {
                 try {
                     entries.add(JsonUtils.fromJson(lines.get(i), HistoryEntry.class));
                 } catch (RuntimeException ignored) {
-                    // dòng hỏng
+
                 }
             }
             return entries;
@@ -780,7 +780,7 @@ public final class BackupService {
         String suffix = ".before-restore-" + LocalDateTime.now(clock).format(NAME_TIME);
         List<Path[]> swapped = new ArrayList<>();
         int restored = 0;
-        // Tên đã được kiểm tra bằng archivePath() trong restore() trước khi tới đây.
+
         try (ZipFile zip = new ZipFile(settings.directory().resolve(name).toFile(), StandardCharsets.UTF_8)) {
             for (StorageRoot root : storage) {
                 boolean inBackup = manifest.storage() != null && manifest.storage().stream()
@@ -807,7 +807,7 @@ public final class BackupService {
             }
             return restored;
         } catch (IOException | RuntimeException exception) {
-            // Trả lại thư mục cũ: xóa phần vừa giải nén (dữ liệu nằm trong bản sao lưu), đổi tên thư mục cũ về.
+
             for (Path[] pair : swapped) {
                 deleteTree(pair[0]);
                 if (pair[1] != null) Files.move(pair[1], pair[0], StandardCopyOption.ATOMIC_MOVE);
@@ -817,12 +817,12 @@ public final class BackupService {
         }
     }
 
-    // ============================== Retention, ngoài máy chủ ==============================
 
-    /**
-     * Xóa bản sao lưu cũ hơn {@code retentionDays}, nhưng luôn giữ {@code minKeep} bản dùng được mới nhất (và bản đã
-     * khôi phục thử gần nhất). Trả về tên các bản đã xóa.
-     */
+
+
+
+
+
     public List<String> applyRetention() throws BackupException {
         lock("Dọn bản sao lưu cũ");
         try {
@@ -866,7 +866,7 @@ public final class BackupService {
         }
     }
 
-    /** Chép bản sao lưu ra thư mục ngoài máy chủ (ổ mạng, ổ gắn ngoài) rồi kiểm tra lại SHA-256 của bản chép. */
+
     public BackupRecord copyOffsite(String name) throws BackupException {
         if (settings.offsiteDirectory() == null) throw new BackupException("Chưa cấu hình backup.offsite.dir", null);
         lock("Chép ra ngoài máy chủ " + name);
@@ -904,7 +904,7 @@ public final class BackupService {
         }
     }
 
-    /** Bản sao lưu theo lịch đã có (thành công hoặc thất bại) kể từ {@code since}. */
+
     public boolean scheduledSince(Instant since) throws IOException {
         for (BackupRecord record : list()) {
             if (!Kind.SCHEDULED.name().equals(record.kind()) || record.createdAt() == null) continue;
@@ -913,7 +913,7 @@ public final class BackupService {
         return false;
     }
 
-    // ============================== Tiện ích ==============================
+
 
     private void lock(String operation) throws BackupException {
         if (!busy.tryLock()) {
@@ -960,7 +960,7 @@ public final class BackupService {
             if (record == null) return;
             String next = status;
             if (next == null) {
-                // Checksum đúng không hạ trạng thái "đã khôi phục thử".
+
                 next = record.verified() ? BackupRecord.VERIFIED : BackupRecord.CHECKSUM_OK;
                 if (record.verified()) detail = record.verifyDetail();
             }
@@ -1003,7 +1003,7 @@ public final class BackupService {
             Files.writeString(settings.directory().resolve(HISTORY_FILE), JsonUtils.toJson(entry) + "\n",
                     StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException ignored) {
-            // Lịch sử chỉ để tra cứu; audit_logs vẫn ghi thao tác.
+
         }
     }
 
@@ -1039,7 +1039,7 @@ public final class BackupService {
         }
     }
 
-    /** Ghép đường dẫn tương đối từ bản sao lưu vào thư mục đích, chặn thoát ra ngoài (zip-slip). */
+
     static Path safeResolve(Path directory, String relative) throws IOException {
         requireSafeEntryName(relative);
         Path base = directory.toAbsolutePath().normalize();
@@ -1066,10 +1066,10 @@ public final class BackupService {
         }
     }
 
-    /**
-     * Chống cấu hình nhầm database thật làm database thử: tên phải khác database đang chạy và có chữ restore,
-     * verify, scratch hoặc test.
-     */
+
+
+
+
     static void requireScratchDatabase(String target, String production) throws BackupException {
         if (target == null || target.isBlank()) {
             throw new BackupException("URL database khôi phục thử phải ghi rõ tên database", null);
@@ -1125,7 +1125,7 @@ public final class BackupService {
                     }
                 });
             } catch (IOException ignored) {
-                // đếm được bao nhiêu hay bấy nhiêu
+
             }
         }
         return new BackupManifest.Storage(root.component(), directory.toString(), files[0], bytes[0], List.of());
@@ -1151,7 +1151,7 @@ public final class BackupService {
         try {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         } catch (UnsupportedOperationException ignored) {
-            // Windows: thư mục kế thừa quyền của tài khoản chạy Server.
+
         }
         return directory;
     }
@@ -1267,7 +1267,7 @@ public final class BackupService {
         return new EntryStream(zip, name);
     }
 
-    /** Luồng ghi một mục zip: đếm byte và tính SHA-256; close() không đóng zip. */
+
     private static final class EntryStream extends FilterOutputStream {
         private final ZipOutputStream zip;
         private final String name;
@@ -1296,7 +1296,7 @@ public final class BackupService {
 
         @Override
         public void close() {
-            // Không đóng ZipOutputStream.
+
         }
 
         BackupManifest.Entry finish() throws IOException {

@@ -24,9 +24,9 @@ public class CallHistoryDialog extends JDialog {
     private final DefaultTableModel model;
     private final CardLayout centerCards = new CardLayout();
     private final JPanel center = new JPanel(centerCards);
-    /** Đang tải / chưa có cuộc gọi / lỗi khi chưa có dòng nào. */
+
     private final StateView stateView = new StateView();
-    /** Số cuộc gọi dưới bảng khi đã có dữ liệu. */
+
     private final JLabel stateLabel;
 
     public CallHistoryDialog(Window owner, long currentUserId) {
@@ -118,7 +118,7 @@ public class CallHistoryDialog extends JDialog {
             stateLabel.setText(text);
             return;
         }
-        // Hộp thoại không có thao tác tải lại: đóng và mở lại sẽ tải lại.
+
         stateView.showError(text, null);
         centerCards.show(center, CARD_STATE);
         stateLabel.setText(" ");

@@ -688,7 +688,7 @@ public class ProfilePanel extends JPanel {
         return label;
     }
 
-    /** Hồ sơ của mình hiện đủ vai trò Server gửi (có cả Kiểm duyệt viên); hồ sơ người khác dùng vai trò cũ. */
+
     private static String roleText(UserDTO user, String role) {
         if (user != null && user.getId() == CurrentUser.getUserId() && CurrentUser.isAccessKnown()) {
             return CurrentUser.rolesText();

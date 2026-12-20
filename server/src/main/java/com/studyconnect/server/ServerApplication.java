@@ -30,7 +30,7 @@ public class ServerApplication {
         });
     }
 
-    /** FlatLaf và design token chung; chế độ Sáng/Tối lấy từ {@code ui.theme} (spec §36). */
+
     private static void configureLookAndFeel() {
         ServerThemeManager.install(ServerConfig.current().getUiTheme());
     }

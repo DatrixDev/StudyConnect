@@ -14,7 +14,7 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tab "Trắc nghiệm": danh sách đề, chi tiết và lịch sử làm bài; chuyển sang màn làm bài / kết quả khi bắt đầu. */
+
 public class QuizPanel extends JPanel {
     private final LearningPage page;
     private final CardLayout screens = new CardLayout();
@@ -218,7 +218,7 @@ public class QuizPanel extends JPanel {
         }
     }
 
-    /** "Thử lại": tải lại danh sách như khi mở tab Trắc nghiệm. */
+
     private void reload() {
         if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_QUIZ);
     }
@@ -254,7 +254,7 @@ public class QuizPanel extends JPanel {
         }
     }
 
-    /** Chi tiết đề (không có đáp án) và lịch sử làm bài của đề. */
+
     public void showQuiz(QuizDTO quiz, List<QuizAttemptDTO> attempts) {
         if (quiz == null) return;
         current = quiz;
@@ -318,14 +318,14 @@ public class QuizPanel extends JPanel {
         if (model.isEmpty()) showEmptyList();
     }
 
-    /** Hiển thị lần làm bài (bắt đầu, sau mỗi câu trả lời, sau khi nộp, hoặc khi mở lại từ lịch sử). */
+
     public void showAttempt(QuizAttemptDTO attempt) {
         if (attempt == null) return;
         player.show(attempt);
         screens.show(this, "player");
     }
 
-    /** Lưu đáp án / nộp bài thất bại: mở khóa màn làm bài. */
+
     public void attemptFailed(String message) {
         player.setBusy(false);
         page.showNotice(message, true);
@@ -370,7 +370,7 @@ public class QuizPanel extends JPanel {
         detailCards.show(detailHost, "message");
     }
 
-    // Kiểm thử
+
     QuizPlayer player() {
         return player;
     }

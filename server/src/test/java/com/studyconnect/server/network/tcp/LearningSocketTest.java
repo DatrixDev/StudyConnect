@@ -58,7 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Học tập với Nexora AI qua giao thức TCP thật: quyền theo vai trò, chủ sở hữu, sự kiện LEARNING_UPDATED. */
+
 class LearningSocketTest {
     private static final long AN = 411, BINH = 412, KHACH = 413;
 
@@ -78,7 +78,7 @@ class LearningSocketTest {
         InMemoryRbacDAO rbac = new InMemoryRbacDAO(users);
         rbac.grant(AN, DefaultRoles.USER);
         rbac.grant(BINH, DefaultRoles.USER);
-        // Vai trò chỉ được học trên nội dung có sẵn, không được dùng AI để tạo đề/thẻ.
+
         Set<Permission> limited = EnumSet.copyOf(DefaultRoles.permissions(DefaultRoles.USER));
         limited.removeAll(Set.of(Permission.AI_GENERATE_QUIZ, Permission.AI_GENERATE_FLASHCARD, Permission.AI_CHAT,
                 Permission.DOCUMENT_DOWNLOAD));

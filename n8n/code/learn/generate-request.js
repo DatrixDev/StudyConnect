@@ -1,4 +1,4 @@
-// Kiểm tra yêu cầu tạo đề trắc nghiệm / thẻ ghi nhớ (LearningGenerator, phiên bản 3).
+
 function validateGenerate(kind) {
   const body = $input.first().json.body ?? {};
   const LIMITS = { quiz: [3, 30], flashcard: [3, 50] };

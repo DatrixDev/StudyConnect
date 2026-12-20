@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AiAsianPanelTest {
-    /** Ghi lại các thao tác panel yêu cầu controller làm. */
+
     static final class Recorder implements AiAsianPanel.ServerActions {
         final List<String> calls = new ArrayList<>();
         File sentFile;
@@ -237,7 +237,7 @@ class AiAsianPanelTest {
     void lateQueuedReplyDoesNotUndoAFinishedAnswer() throws Exception {
         Recorder actions = new Recorder();
         onEdt(() -> {
-            // Cuộc đang mở: sự kiện FAILED (n8n bị ngắt mạch) đến trước phản hồi QUEUED của cùng job.
+
             AiAsianPanel panel = new AiAsianPanel();
             panel.enableServerHistory(actions);
             panel.showServerConversation(conversation(9, "Đệ quy",
@@ -267,7 +267,7 @@ class AiAsianPanelTest {
             assertFalse(labels(panel.chatPanel().messageViews().get(3)).contains("Đang chờ đến lượt xử lý…"));
             assertFalse(actions.calls.contains("open:9"), "Đã có bản cuối thì không tải lại");
 
-            // Job mới của cùng tin (Thử lại) vẫn hiện trạng thái chờ bình thường.
+
             AiJobEventDTO retried = new AiJobEventDTO();
             retried.setJobId(82);
             retried.setStatus(AiJobEventDTO.QUEUED);
@@ -279,7 +279,7 @@ class AiAsianPanelTest {
             panel.applyJobEvent(retried);
             assertFalse(panel.chatPanel().isSendEnabled());
 
-            // Cuộc mới: sự kiện kết thúc đến khi Client chưa mở cuộc, nên chưa có bản cuối -> tải lại từ Server.
+
             Recorder fresh = new Recorder();
             AiAsianPanel other = new AiAsianPanel();
             other.enableServerHistory(fresh);

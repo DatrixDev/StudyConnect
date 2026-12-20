@@ -13,17 +13,17 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Công cụ dòng lệnh cho bản sao lưu, dùng khi GUI Server không chạy hoặc trên máy khác (spec §28: kiểm thử khôi phục
- * trên môi trường riêng). Không bao giờ ghi vào database đang chạy.
- *
- * <pre>
- * java -cp studyconnect-server.jar com.studyconnect.server.backup.BackupTool verify &lt;bản.zip&gt;
- * java -cp ... BackupTool restore-test &lt;bản.zip&gt; &lt;jdbc-url-database-riêng&gt; &lt;user&gt;
- *      (mật khẩu đọc từ biến môi trường STUDYCONNECT_RESTORE_DB_PASSWORD)
- * java -cp ... BackupTool extract &lt;bản.zip&gt; &lt;thư-mục-trống&gt;
- * </pre>
- */
+
+
+
+
+
+
+
+
+
+
+
 public final class BackupTool {
     public static final String PASSWORD_ENV = "STUDYCONNECT_RESTORE_DB_PASSWORD";
 
@@ -94,7 +94,7 @@ public final class BackupTool {
                 Clock.systemDefaultZone());
     }
 
-    /** Giải nén vào thư mục trống; mỗi tên mục đều qua kiểm tra chống zip-slip. */
+
     static int extract(Path archive, Path target) throws IOException {
         Files.createDirectories(target);
         try (var existing = Files.list(target)) {

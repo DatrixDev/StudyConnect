@@ -20,13 +20,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * Đề trắc nghiệm của người dùng và chấm điểm ở Server.
- *
- * <p>Đáp án đúng và lời giải không bao giờ gửi cho Client trước khi được phép: chế độ kiểm tra chỉ sau khi nộp bài;
- * chế độ luyện tập chỉ với câu đã trả lời (câu đã trả lời không đổi được nữa). Điểm chính thức do Server tính khi nộp,
- * câu chưa trả lời tính là sai.
- */
+
+
+
+
+
+
+
 public final class QuizService {
     private final LearningStore store;
     private final LearningGenerator generator;
@@ -47,7 +47,7 @@ public final class QuizService {
         return result;
     }
 
-    /** Chi tiết đề kèm câu hỏi (không có đáp án). */
+
     public QuizDTO get(long userId, long quizId) throws SQLException {
         Quiz quiz = requireOwned(userId, quizId);
         Map<Long, LearningStore.QuizScore> scores = store.quizScores(userId, List.of(quizId));
@@ -69,9 +69,9 @@ public final class QuizService {
         if (!store.deleteQuiz(quizId, userId)) throw new NoSuchElementException("Không tìm thấy đề trắc nghiệm");
     }
 
-    // ------------------------------------------------------------------ làm bài
 
-    /** Bắt đầu làm bài; nếu còn lần làm chưa nộp của đề này thì tiếp tục lần đó. */
+
+
     public QuizAttemptDTO start(long userId, long quizId, String requestedMode) throws SQLException {
         Quiz quiz = requireOwned(userId, quizId);
         if (!LearningStore.READY.equals(quiz.status()) || quiz.questionCount() <= 0) {
@@ -117,7 +117,7 @@ public final class QuizService {
         int score = 0;
         for (Answer answer : store.answers(attemptId)) {
             Question question = byId.get(answer.questionId());
-            // Chấm lại theo đáp án đang lưu, không tin cờ đúng/sai đã ghi trước đó.
+
             if (question != null && answer.selectedIndex() == question.correctIndex()) score++;
         }
         long now = clock.millis();
@@ -139,7 +139,7 @@ public final class QuizService {
         return result;
     }
 
-    /** Lần làm bài kèm câu hỏi; đáp án chỉ có ở câu được phép xem. */
+
     QuizAttemptDTO view(Attempt attempt) throws SQLException {
         QuizAttemptDTO dto = summary(attempt);
         boolean submitted = LearningStore.ATTEMPT_SUBMITTED.equals(attempt.status());

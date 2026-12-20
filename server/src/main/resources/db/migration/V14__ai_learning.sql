@@ -1,17 +1,17 @@
--- V14 (Giai đoạn 5): học tập với Nexora AI — tóm tắt, trắc nghiệm chấm ở Server, thẻ ghi nhớ ôn ngắt quãng,
--- tùy chọn gợi ý tài liệu.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database rồi chạy thủ công, sau V13.
--- Chạy lại file này an toàn (CREATE TABLE IF NOT EXISTS; dòng schema_migrations dùng ON DUPLICATE KEY).
---
--- Nguyên tắc:
---   * Chỉ thêm bảng mới. KHÔNG sửa bảng hoặc dữ liệu có sẵn; Server bản cũ không đọc các bảng này.
---   * Mọi nội dung học tập thuộc về một người dùng (xóa người dùng thì xóa theo). Nguồn tài liệu chỉ lưu loại, mã và
---     tên lúc tạo; quyền xem tài liệu luôn được Server kiểm tra lại khi dùng, không suy ra từ các bảng này.
---   * quiz_questions.correct_index không bao giờ gửi cho Client trước khi được phép xem đáp án.
---   * flashcard_reviews là nhật ký từng lần ôn (để thống kê); flashcard_progress là trạng thái hiện tại của thẻ.
---   * learning_preferences.use_history mặc định 0: chỉ dùng lịch sử xem/tải tài liệu để gợi ý khi người dùng bật.
---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS ai_summaries (

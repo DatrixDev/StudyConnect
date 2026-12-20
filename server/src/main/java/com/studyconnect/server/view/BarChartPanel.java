@@ -5,7 +5,7 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Biểu đồ cột nhóm đơn giản cho GUI Server (không cần thư viện ngoài). */
+
 public class BarChartPanel extends JComponent {
     public record Series(String name, Color color, long[] values) {
     }
@@ -21,7 +21,7 @@ public class BarChartPanel extends JComponent {
         getAccessibleContext().setAccessibleName("Biểu đồ");
     }
 
-    /** JComponent trần không có AccessibleContext; biểu đồ cần tên và mô tả cho trình đọc màn hình. */
+
     @Override
     public javax.accessibility.AccessibleContext getAccessibleContext() {
         if (accessibleContext == null) {
@@ -138,7 +138,7 @@ public class BarChartPanel extends JComponent {
         }
     }
 
-    /** Tiện ích: tách một trường của danh sách điểm thành mảng giá trị. */
+
     public static <T> long[] values(List<T> points, java.util.function.ToLongFunction<T> field) {
         long[] values = new long[points.size()];
         for (int i = 0; i < points.size(); i++) values[i] = field.applyAsLong(points.get(i));

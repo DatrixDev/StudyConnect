@@ -1,11 +1,11 @@
-// Kết quả Qdrant -> danh sách nguồn để Server lọc quyền. Payload trong Qdrant có thể cũ: không tin trường visibility.
+
 const request = $('Validate Request').first().json;
 const embedded = $('Embed Question').first().json;
 const response = $input.first().json;
 if (embedded.statusCode !== 200 || !Array.isArray(embedded.body?.embeddings?.[0])) {
   return [{ json: fail(503, 'EMBEDDING_UNAVAILABLE', 'Máy AI chưa tạo được vector tìm kiếm') }];
 }
-// Collection chưa tồn tại (chưa nạp tài liệu nào) thì coi như không có kết quả.
+
 if (response.statusCode !== 200 && response.statusCode !== 404) {
   return [{ json: fail(503, 'SEARCH_UNAVAILABLE', 'Không tìm kiếm được trong kho tài liệu') }];
 }

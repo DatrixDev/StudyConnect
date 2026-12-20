@@ -1,4 +1,4 @@
-// Kết quả lập chỉ mục cho Server (AiIndexingService đọc chunks/pages/ocrPages/characters).
+
 const request = $('Validate Ingest').first().json;
 const prepared = $('Build Points').first().json;
 const ran = name => { try { return $(name).isExecuted; } catch (error) { return false; } };

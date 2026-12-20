@@ -11,10 +11,10 @@ import java.awt.*;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-/**
- * Hộp thoại "Báo cáo vi phạm" dùng chung cho bài viết, bình luận, tài liệu và tài khoản.
- * Người bị báo cáo không biết ai báo cáo; Server kiểm tra quyền, chống trùng và giới hạn tần suất.
- */
+
+
+
+
 public final class ReportDialog {
     public static final int MAX_DETAIL = 1000;
     private static volatile ModerationClientService service;
@@ -22,7 +22,7 @@ public final class ReportDialog {
     private ReportDialog() {
     }
 
-    /** Gắn dịch vụ của phiên đăng nhập hiện tại (null khi đăng xuất). */
+
     public static void install(ModerationClientService moderationService) {
         service = moderationService;
     }
@@ -32,7 +32,7 @@ public final class ReportDialog {
         return current != null && current.isAvailable();
     }
 
-    /** Lý do không hợp lệ → thông báo lỗi; hợp lệ → null. */
+
     public static String validate(String reason, String detail) {
         if (reason == null || !ReportDTO.reasons().contains(reason)) return "Hãy chọn lý do báo cáo";
         if ("OTHER".equals(reason) && (detail == null || detail.isBlank())) {
@@ -42,9 +42,9 @@ public final class ReportDialog {
         return null;
     }
 
-    /**
-     * Mở hộp thoại báo cáo. {@code onReported} chạy trên EDT khi gửi thành công hoặc khi đã báo cáo trước đó.
-     */
+
+
+
     public static void open(Component parent, String targetType, long targetId, String description,
                             Runnable onReported) {
         ModerationClientService current = service;

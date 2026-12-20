@@ -5,18 +5,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Dữ liệu cho các action học tập với Nexora AI của protocol v3 (Giai đoạn 5): SUMMARY_*, QUIZ_*, FLASHCARD_*,
- * RECOMMENDATION_LIST, LEARNING_*. Mỗi action chỉ đọc các trường cần thiết; Server tự kiểm tra quyền sở hữu và
- * quyền với tài liệu cho mọi mã được gửi lên.
- */
+
+
+
+
+
 public class LearningCommandDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     public static final String SOURCE_DOCUMENT = AiCommandDTO.SOURCE_DOCUMENT;
     public static final String SOURCE_AI_ATTACHMENT = AiCommandDTO.SOURCE_AI_ATTACHMENT;
     public static final String SOURCE_POST_ATTACHMENT = AiCommandDTO.SOURCE_POST_ATTACHMENT;
-    /** Nội dung một cuộc hội thoại Nexora của chính người dùng. */
+
     public static final String SOURCE_CONVERSATION = "conversation";
 
     public static final String KIND_SUMMARY = "SUMMARY";
@@ -45,9 +45,9 @@ public class LearningCommandDTO implements Serializable {
     public static final String CARDS_FORMULA = "FORMULA";
     public static final String CARDS_PROGRAMMING = "PROGRAMMING";
 
-    /** Luyện tập: nộp từng câu thì biết đúng/sai và lời giải ngay. */
+
     public static final String QUIZ_PRACTICE = "PRACTICE";
-    /** Kiểm tra: Server không gửi đáp án cho tới khi nộp bài. */
+
     public static final String QUIZ_EXAM = "EXAM";
 
     public static final String REVIEW_REMEMBERED = "REMEMBERED";
@@ -94,7 +94,7 @@ public class LearningCommandDTO implements Serializable {
         LANGUAGES.put("ja", "日本語");
     }
 
-    /** Loại nội dung khi hủy yêu cầu: SUMMARY, QUIZ hoặc FLASHCARD. */
+
     private String kind;
     private Long id;
     private Long cardId;

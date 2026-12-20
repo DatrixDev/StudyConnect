@@ -30,7 +30,7 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LearningControllerTest {
-    /** Server giả: trả lời theo action, ghi lại thứ tự lệnh và nội dung gửi đi. */
+
     static final class FakeServer extends TCPClient {
         final List<ActionType> actions = new CopyOnWriteArrayList<>();
         final List<String> payloads = new CopyOnWriteArrayList<>();

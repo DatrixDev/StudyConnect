@@ -1,7 +1,7 @@
-// Chọn nội dung cho từng lượt gọi model: tài liệu được chia phần và lấy mẫu đều từ đầu tới cuối (không chỉ trang đầu),
-// số câu/thẻ chia đều cho các phần. Hội thoại và chủ đề dùng một phần duy nhất.
+
+
 const request = $('Validate Request').first().json;
-// Mỗi lượt tối đa 8 câu/thẻ (~2.500 token đầu ra); phần nội dung chiếm phần ngữ cảnh còn lại.
+
 const MAX_PER_CALL = 8;
 const OUTPUT_TOKENS = 3072;
 const PART_CHARS = Math.max(2500, Math.min(6000, Math.floor((request.config.numCtx - OUTPUT_TOKENS - 900) * 2.2)));
@@ -22,7 +22,7 @@ if (request.route === 'document' || request.route === 'file') {
   pages = [{ page: null, text: request.text }];
 }
 
-// Các phần liền nhau, mỗi phần tối đa PART_CHARS ký tự, giữ nhãn trang.
+
 const chunks = [];
 let current = null;
 for (const page of pages) {
@@ -44,7 +44,7 @@ if (chunks.length > MAX_PARTS) {
 if (chosen.length === 0) chosen = [{ text: '', pages: [] }];
 if (chosen.length > request.count) chosen = chosen.slice(0, request.count);
 
-// Chia số lượng: mỗi phần ít nhất 1; hỏi dư một chút để bù câu bị loại khi kiểm tra.
+
 const share = chosen.map((_, i) => Math.floor(request.count / chosen.length) + (i < request.count % chosen.length ? 1 : 0));
 const items = [];
 chosen.forEach((chunk, index) => {

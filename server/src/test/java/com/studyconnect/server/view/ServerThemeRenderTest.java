@@ -20,10 +20,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Vẽ mọi trang GUI Server ở chế độ Sáng/Tối, nhiều kích thước cửa sổ và tỉ lệ phóng (spec §36, §38: kiểm tra resize/DPI).
- * Ảnh lưu ở {@code server/target/ui-screenshots} để xem lại; test kiểm tra nền đúng chế độ và không có nhãn bị cắt chữ.
- */
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.gui", matches = "true")
 class ServerThemeRenderTest {
     private static final Path OUTPUT = Path.of("target", "ui-screenshots");
@@ -80,7 +80,7 @@ class ServerThemeRenderTest {
                                 .orElseThrow(() -> new AssertionError("Thiếu menu " + page.getKey()));
                         button.doClick(0);
                         frame.validate();
-                        // Vẽ theo tỉ lệ màn hình (HiDPI) như khi hiện thật, để chữ không lệch vài điểm ảnh so với số đo.
+
                         java.awt.geom.AffineTransform screen = frame.getGraphicsConfiguration().getDefaultTransform();
                         BufferedImage image = new BufferedImage(
                                 (int) Math.ceil(frame.getContentPane().getWidth() * screen.getScaleX()),
@@ -139,7 +139,7 @@ class ServerThemeRenderTest {
         });
     }
 
-    /** Nhãn/nút có chữ bị cắt ("…") vì không đủ chỗ. Bỏ qua chữ HTML (tự xuống dòng) và thành phần trong bảng/danh sách. */
+
     static List<String> clippedLabels(Container root, String context) {
         List<String> result = new ArrayList<>();
         List<JComponent> components = new ArrayList<>();
@@ -167,10 +167,10 @@ class ServerThemeRenderTest {
         return result;
     }
 
-    /**
-     * Độ rộng thật sự nhìn thấy: giao vùng của thành phần với các thành phần cha (thành phần to hơn cha bị xén mất chữ).
-     * Dừng ở khung cuộn ({@link JViewport}) vì nội dung cuộn được không tính là bị cắt.
-     */
+
+
+
+
     private static int visibleWidth(Component component) {
         Rectangle visible = new Rectangle(0, 0, component.getWidth(), component.getHeight());
         Component child = component;

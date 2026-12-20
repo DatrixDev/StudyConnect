@@ -15,14 +15,14 @@ import java.time.Duration;
 public final class  NexoraRagService {
     private final HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3))
             .build();
-    /**
-     * Một câu hỏi gửi tới workflow n8n.
-     *
-     * @param grantToken     mã ủy quyền ngắn hạn (AiRequestGrants), KHÔNG phải session token đăng nhập
-     * @param attachmentId   tệp đính kèm bài viết, hoặc null
-     * @param aiAttachmentId tệp người dùng tải lên cho AI, hoặc null
-     * @param sourceType     "post_attachment", "ai_attachment" hoặc null
-     */
+
+
+
+
+
+
+
+
     public record Query(String question, String grantToken, Long attachmentId, Long aiAttachmentId,
                         String sourceType) {
     }
@@ -34,8 +34,8 @@ public final class  NexoraRagService {
 
         JsonObject payload = new JsonObject();
         payload.addProperty("question", question);
-        // Workflow hiện tại đọc trường "sessionToken" rồi gọi /internal/ai/rag/authorize; trường này giờ chứa
-        // grant token ngắn hạn. "grantToken" là tên mới cho workflow cập nhật sau.
+
+
         payload.addProperty("sessionToken", query.grantToken());
         payload.addProperty("grantToken", query.grantToken());
         if (query.attachmentId() != null) {

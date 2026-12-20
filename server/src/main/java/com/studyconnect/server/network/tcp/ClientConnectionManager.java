@@ -318,7 +318,7 @@ public class ClientConnectionManager {
     }
 
 
-    /** Người dùng có ít nhất một kết nối đang mở và mọi kết nối đang mở đều đạt phiên bản giao thức này. */
+
     public boolean allConnectionsAtLeast(long userId, int protocolVersion) {
         Set<ClientHandler> userConnections = connectionsByUser.get(userId);
         if (userConnections == null) return false;

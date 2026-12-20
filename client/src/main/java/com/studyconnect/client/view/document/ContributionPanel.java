@@ -15,7 +15,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 
-/** "Đóng góp của tôi": số tài liệu đã chia sẻ, lượt tải/xem, quota và biểu đồ 12 tháng. Số liệu do Server tính. */
+
 public class ContributionPanel extends JPanel {
     public static final Color VIEWS_COLOR = MainTheme.WARNING;
     private static final String CARD_CONTENT = "content";
@@ -84,7 +84,7 @@ public class ContributionPanel extends JPanel {
         lists.add(listCard("Lịch sử đóng góp", recentModel, "Bạn chưa tải tài liệu nào lên."));
         lists.setPreferredSize(new Dimension(600, 230));
 
-        // Cửa sổ thấp thì cuộn dọc thay vì ép biểu đồ còn vài pixel.
+
         ScrollContent column = new ScrollContent();
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
@@ -113,7 +113,7 @@ public class ContributionPanel extends JPanel {
         return content;
     }
 
-    /** Khớp bề rộng khung nhìn; chỉ cuộn dọc khi nội dung cao hơn khung nhìn. */
+
     private static final class ScrollContent extends JPanel implements Scrollable {
         ScrollContent() {
             super(new GridBagLayout());
@@ -204,12 +204,12 @@ public class ContributionPanel extends JPanel {
         return chart;
     }
 
-    /** Test: giá trị đang hiển thị trên các thẻ. */
+
     public List<String> cardValues() {
         return List.of(sharedValue.getText(), downloadsValue.getText(), viewsValue.getText(), quotaValue.getText());
     }
 
-    /** Tiêu đề và chi tiết của trạng thái đang hiển thị (đang tải / chưa có / lỗi). */
+
     public String messageText() {
         String detail = stateView.detailText();
         return detail.isBlank() ? stateView.titleText() : stateView.titleText() + "\n" + detail;
@@ -250,7 +250,7 @@ public class ContributionPanel extends JPanel {
         caption.setForeground(MainTheme.MUTED);
         for (JComponent component : new JComponent[]{caption, value, detail}) {
             component.setAlignmentX(Component.LEFT_ALIGNMENT);
-            // Cho nhãn giãn hết bề rộng thẻ: BoxLayout giữ đúng bề rộng ưu tiên dễ làm cụt chữ cuối.
+
             component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
         }
         card.add(caption);

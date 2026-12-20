@@ -14,10 +14,10 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Spec §36: màu lấy từ design token chung, không viết cứng trong View. Ngoại lệ có chủ đích phải ghi chú
- * {@code // token-exempt: lý do} trên cùng dòng.
- */
+
+
+
+
 class HardcodedColorGuardTest {
     private static final Path SOURCES = Path.of("src", "main", "java");
     private static final Set<String> THEME_CLASSES = Set.of("MainTheme.java", "AuthTheme.java");

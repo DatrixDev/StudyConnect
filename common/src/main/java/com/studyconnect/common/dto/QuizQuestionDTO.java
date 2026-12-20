@@ -4,10 +4,10 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Một câu hỏi trắc nghiệm. {@link #correctIndex} và {@link #explanation} chỉ được Server điền khi đã được phép
- * xem đáp án (đã nộp bài, hoặc câu đã trả lời trong chế độ luyện tập).
- */
+
+
+
+
 public class QuizQuestionDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

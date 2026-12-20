@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Một thẻ ghi nhớ kèm tiến độ ôn tập của chính người dùng (lịch ôn ngắt quãng do Server tính). */
+
 public class FlashcardDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -14,7 +14,7 @@ public class FlashcardDTO implements Serializable {
     private String topic;
     private String difficulty;
     private Integer sourcePage;
-    /** Số lần nhớ liên tiếp (0 = mới hoặc vừa quên). */
+
     private int streak;
     private int intervalDays;
     private Long dueAt;

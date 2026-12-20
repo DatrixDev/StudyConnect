@@ -15,10 +15,10 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * Một phiên ôn thẻ: lật thẻ, tự đánh giá "Đã nhớ"/"Chưa nhớ". Kết quả gửi Server; Server tính lịch ôn tiếp theo
- * (lặp lại ngắt quãng). Thẻ chưa nhớ có thể ôn lại ngay trong phiên.
- */
+
+
+
+
 final class FlashcardStudy extends JPanel {
     static final String MODE_DUE = "DUE";
     static final String MODE_ALL = "ALL";
@@ -149,7 +149,7 @@ final class FlashcardStudy extends JPanel {
         });
     }
 
-    /** Chọn thẻ cho phiên theo chế độ (đến hạn, tất cả, đã quên lần trước). */
+
     static List<FlashcardDTO> select(FlashcardDeckDTO deck, String mode, long now) {
         List<FlashcardDTO> result = new ArrayList<>();
         if (deck == null || deck.getCards() == null) return result;
@@ -163,7 +163,7 @@ final class FlashcardStudy extends JPanel {
         return result;
     }
 
-    /** Bắt đầu phiên với danh sách thẻ; trả về false nếu không có thẻ nào. */
+
     boolean begin(FlashcardDeckDTO value, List<FlashcardDTO> selection) {
         if (selection == null || selection.isEmpty()) return false;
         deck = value;
@@ -218,7 +218,7 @@ final class FlashcardStudy extends JPanel {
         page.actions().review(current.getId(), result);
     }
 
-    /** Server đã ghi kết quả ôn thẻ. */
+
     void reviewed(FlashcardDTO updated) {
         if (current == null || updated == null || updated.getId() != current.getId()) return;
         busy = false;
@@ -247,7 +247,7 @@ final class FlashcardStudy extends JPanel {
         return current != null;
     }
 
-    // Kiểm thử
+
     String faceText() {
         return face.getText().replaceAll("<[^>]+>", "");
     }

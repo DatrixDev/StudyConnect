@@ -1,29 +1,29 @@
--- V10 (Giai đoạn 1): phân quyền RBAC, nhật ký kiểm toán, sự kiện bảo mật, sổ ghi migration.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database (mysqldump) rồi chạy thủ công.
--- Cần MySQL >= 8.0.29 (CREATE TRIGGER IF NOT EXISTS). Production đang dùng 8.4.
--- Cần V6–V9 trước (không tham chiếu trực tiếp nhưng là thứ tự đã thống nhất).
---
--- Nguyên tắc:
---   * Chỉ tạo bảng mới và chèn dữ liệu khởi tạo; KHÔNG sửa/xóa bảng hay dữ liệu cũ.
---   * Cột users.role (USER/ADMIN) được giữ nguyên để Server/Client bản cũ vẫn chạy.
---     Server mới đồng bộ cột này: 'ADMIN' nếu người dùng có vai trò ADMIN/SUPER_ADMIN.
---   * Không tự cấp SUPER_ADMIN cho ai. SUPER_ADMIN đầu tiên được gán trong GUI Server
---     (chỉ khi hệ thống chưa có SUPER_ADMIN nào) và được ghi vào audit_logs.
---   * Chạy lại file này an toàn: CREATE ... IF NOT EXISTS và INSERT ... ON DUPLICATE KEY.
---     Lưu ý: chạy lại sẽ cấp lại quyền mặc định cho 4 vai trò hệ thống.
---
--- Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu; theo đúng thứ tự):
---   DROP TRIGGER IF EXISTS trg_audit_logs_no_update;
---   DROP TRIGGER IF EXISTS trg_audit_logs_no_delete;
---   DROP TABLE IF EXISTS security_events, audit_logs, user_roles, role_permissions, permissions, roles;
---   DELETE FROM schema_migrations WHERE version = 10;
--- Server mới tự quay về chế độ tương thích (đọc users.role) khi không còn bảng RBAC.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 USE studyconnect;
 
--- Sổ ghi các migration đã áp dụng. Các phiên bản trước V10 không có dòng ở đây;
--- Server kiểm tra chúng bằng sự tồn tại của bảng.
+
+
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INT UNSIGNED NOT NULL,
     description VARCHAR(200) NOT NULL,
@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Vai trò. rank_level dùng để chống leo thang quyền: người thao tác chỉ gán được vai trò
--- có rank_level không vượt quá vai trò cao nhất của chính mình.
+
+
 CREATE TABLE IF NOT EXISTS roles (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(50) NOT NULL,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS roles (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Danh mục quyền. Mã quyền khớp enum com.studyconnect.common.protocol.Permission.
+
 CREATE TABLE IF NOT EXISTS permissions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(60) NOT NULL,
@@ -92,8 +92,8 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Một người dùng có thể có nhiều vai trò; quyền hiệu lực là hợp các quyền của vai trò ACTIVE.
--- RESTRICT: không xóa được vai trò khi còn người dùng đang giữ.
+
+
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id BIGINT UNSIGNED NOT NULL,
     role_id BIGINT UNSIGNED NOT NULL,
@@ -117,8 +117,8 @@ CREATE TABLE IF NOT EXISTS user_roles (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Nhật ký kiểm toán: chỉ ghi thêm. Không lưu mật khẩu, token, secret.
--- actor_name lưu tên tại thời điểm thao tác để vẫn đọc được khi tài khoản đổi tên/bị xóa.
+
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,
@@ -143,8 +143,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Chặn sửa/xóa audit_logs ở tầng database (kể cả từ ứng dụng). Hành động ON DELETE SET NULL
--- của khóa ngoại không kích hoạt trigger nên xóa người dùng vẫn hoạt động.
+
+
 CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
     BEFORE UPDATE ON audit_logs
     FOR EACH ROW
@@ -155,8 +155,8 @@ CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
     FOR EACH ROW
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs chi cho phep ghi them';
 
--- Sự kiện bảo mật (đăng nhập sai, bị chặn do rate limit, bị từ chối quyền, đổi vai trò...).
--- login_name chỉ lưu tên đăng nhập người dùng gõ (cắt ngắn), không bao giờ lưu mật khẩu.
+
+
 CREATE TABLE IF NOT EXISTS security_events (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(40) NOT NULL,
@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS security_events (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- ===== Dữ liệu khởi tạo =====
+
 
 INSERT INTO roles (code, name, description, rank_level, is_system) VALUES
     ('USER', 'Người dùng', 'Sử dụng các chức năng học tập và giao tiếp', 10, TRUE),
@@ -233,7 +233,7 @@ INSERT INTO permissions (code, category, description) VALUES
     ('AUDIT_LOG_VIEW', 'SYSTEM', 'Xem nhật ký kiểm toán')
 ON DUPLICATE KEY UPDATE code = permissions.code;
 
--- Quyền mặc định theo nhóm quyền: USER ⊂ MODERATOR ⊂ ADMIN ⊂ SUPER_ADMIN.
+
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.code = 'USER' AND p.category IN ('USER')
@@ -254,7 +254,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.code = 'SUPER_ADMIN' AND p.category IN ('USER', 'MODERATION', 'ADMIN', 'SYSTEM')
 ON DUPLICATE KEY UPDATE granted_at = role_permissions.granted_at;
 
--- Chuyển vai trò hiện có: users.role USER/ADMIN -> user_roles. Không ai được nâng lên SUPER_ADMIN.
+
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role COLLATE utf8mb4_unicode_ci
 ON DUPLICATE KEY UPDATE assigned_at = user_roles.assigned_at;

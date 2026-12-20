@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Nexora AI qua socket thật với backend giả: không lộ session token, không chặn kết nối, đúng loại tệp. */
+
 class NexoraAiSocketTest {
     private static final long AN = 301, BINH = 302;
 

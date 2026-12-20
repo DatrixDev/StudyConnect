@@ -29,20 +29,20 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.UUID;
 
-/**
- * Nhận tệp người dùng gửi cho Nexora AI (thao tác UPLOAD_AI_ATTACHMENT trên File Server).
- *
- * <p>Chỉ nhận định dạng trong {@link AiFormats}. Kiểu tệp được xác định bằng phần mở rộng rồi kiểm tra
- * nội dung thật (chữ ký PDF/ZIP/OLE/ảnh, UTF-8 hợp lệ cho văn bản và mã nguồn); MIME do Server đặt, không tin
- * giá trị client gửi. Tệp được ghi vào tên ngẫu nhiên trong thư mục AI, không dùng tên gốc làm đường dẫn.
- */
+
+
+
+
+
+
+
 public class AiFileUploadHandler {
-    /** Kiểm tra phiên đăng nhập và quyền dùng AI, trả về userId. */
+
     interface UserCheck {
         long requireUser(String token) throws SQLException;
     }
 
-    /** Ghi tệp đã nhận vào database, trả về mã tệp. */
+
     interface Recorder {
         long create(long userId, String originalName, String mimeType, long sizeBytes, String storagePath)
                 throws SQLException;
@@ -71,7 +71,7 @@ public class AiFileUploadHandler {
 
     public AiFileUploadHandler(AuthService authService, Path uploadDirectory, long maxBytes) {
         this(token -> {
-            // Kiểm tra trạng thái tài khoản (bị khóa thì không được tải lên), quyền dùng AI và hạn chế đang có.
+
             long userId = authService.requireActiveUser(token);
             PermissionService.getDefault().require(userId, Permission.AI_CHAT);
             return userId;
@@ -94,7 +94,7 @@ public class AiFileUploadHandler {
             long userId = users.requireUser(token);
 
             String receivedName = input.readUTF();
-            input.readUTF(); // MIME client gửi: bỏ qua, Server tự xác định.
+            input.readUTF();
             long fileSize = input.readLong();
 
             AiFormats.Format format = validateName(receivedName);
@@ -163,7 +163,7 @@ public class AiFileUploadHandler {
         }
     }
 
-    /** Nội dung phải đúng với phần mở rộng: tệp đổi đuôi hoặc tệp nhị phân giả làm văn bản bị từ chối. */
+
     static void verifyContent(Path file, AiFormats.Format format) throws IOException {
         byte[] head;
         try (InputStream in = Files.newInputStream(file)) {
@@ -192,7 +192,7 @@ public class AiFileUploadHandler {
         return data.length >= prefix.length && Arrays.equals(Arrays.copyOf(data, prefix.length), prefix);
     }
 
-    /** UTF-8 hợp lệ (có thể có BOM) và không chứa byte NUL. */
+
     static boolean isUtf8Text(Path file) throws IOException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)

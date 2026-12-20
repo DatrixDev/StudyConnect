@@ -36,7 +36,7 @@ public class GroupCallDTO implements Serializable {
     private int audioPort;
     private int videoPort;
     private long mediaToken;
-    /** Khóa mã hóa media (Base64), chỉ gửi riêng cho người vừa bắt đầu/tham gia; {@code null} = không mã hóa. */
+
     private String mediaKey;
     private String change;
     private long changedUserId;

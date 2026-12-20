@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Một dòng lịch sử kiểm duyệt (protocol v3). */
+
 public class ModerationActionDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

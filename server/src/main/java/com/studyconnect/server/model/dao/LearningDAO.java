@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-/** Nội dung học tập trong MySQL (các bảng của V14). */
+
 public class LearningDAO implements LearningStore {
     private static final String SUMMARY_COLUMNS = "SELECT s.id, s.user_id, s.source_type, s.source_id, s.source_name,"
             + " s.mode, s.language, s.status, %s AS content, s.pages_total, s.pages_covered, s.sections, s.ocr_pages,"
@@ -52,7 +52,7 @@ public class LearningDAO implements LearningStore {
             + " p.lapse_count, p.last_reviewed_at FROM flashcards c JOIN flashcard_decks d ON d.id = c.deck_id"
             + " LEFT JOIN flashcard_progress p ON p.card_id = c.id AND p.user_id = ?";
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     @Override
     public Summary createSummary(long userId, String sourceType, long sourceId, String sourceName, String mode,
@@ -149,7 +149,7 @@ public class LearningDAO implements LearningStore {
                 time(rows, "created_at"), timeOrNull(rows, "completed_at"));
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     @Override
     public Quiz createQuiz(NewQuiz quiz) throws SQLException {
@@ -468,7 +468,7 @@ public class LearningDAO implements LearningStore {
                 intOrNull(rows, "duration_seconds"));
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     @Override
     public Deck createDeck(NewDeck deck) throws SQLException {
@@ -640,7 +640,7 @@ public class LearningDAO implements LearningStore {
 
     @Override
     public Card addCard(long deckId, NewCard card, long userId) throws SQLException {
-        // INSERT ... SELECT để lấy vị trí kế tiếp trong cùng câu lệnh (bảng rỗng: MAX = NULL -> 1).
+
         String sql = "INSERT INTO flashcards (deck_id, position, front, back, topic, difficulty, source_page)"
                 + " SELECT ?, COALESCE(MAX(position), 0) + 1, ?, ?, ?, ?, ? FROM flashcards WHERE deck_id = ?";
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -770,7 +770,7 @@ public class LearningDAO implements LearningStore {
                 intOrNull(rows, "source_page"), progress);
     }
 
-    // ------------------------------------------------------------------ tùy chọn, thống kê
+
 
     @Override
     public Preferences preferences(long userId) throws SQLException {
@@ -928,7 +928,7 @@ public class LearningDAO implements LearningStore {
         return changed;
     }
 
-    // ------------------------------------------------------------------ tiện ích
+
 
     private static int update(String sql, Object... values) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();

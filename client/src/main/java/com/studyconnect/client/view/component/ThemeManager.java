@@ -20,22 +20,22 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-/**
- * Chế độ Sáng/Tối của Client (spec §36). Màu của View là {@link DesignTokens.ThemeColor} nên đổi chế độ chỉ cần cài
- * lại FlatLaf và vẽ lại cửa sổ, không phải đăng nhập lại hay dựng lại màn hình.
- *
- * <p>Lựa chọn lưu ở {@code ~/.studyconnect/client-ui.properties} (đổi được bằng {@code -Dstudyconnect.ui.settings}).
- */
+
+
+
+
+
+
 public final class ThemeManager {
     static final String SETTINGS_PROPERTY = "studyconnect.ui.settings";
     private static final String THEME_KEY = "ui.theme";
-    /** Thành phần không luôn nằm trong cửa sổ (popup ẩn) vẫn cần đổi giao diện theo. */
+
     private static final Set<JComponent> DETACHED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private ThemeManager() {
     }
 
-    /** Gọi một lần lúc khởi động, trước khi tạo cửa sổ. */
+
     public static void installSaved() {
         Mode mode;
         try {
@@ -46,7 +46,7 @@ public final class ThemeManager {
         install(mode);
     }
 
-    /** Đổi chế độ khi đang chạy và lưu lại lựa chọn. Phải gọi trên luồng giao diện. */
+
     public static void switchTo(Mode mode) {
         Mode previous = DesignTokens.mode();
         install(mode);
@@ -63,7 +63,7 @@ public final class ThemeManager {
         save(mode);
     }
 
-    /** Đăng ký popup hoặc panel có lúc không nằm trong cửa sổ nào, để nó cũng đổi theo chế độ. */
+
     public static void track(JComponent component) {
         if (component != null) DETACHED.add(component);
     }

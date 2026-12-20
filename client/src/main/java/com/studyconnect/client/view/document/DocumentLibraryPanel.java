@@ -58,7 +58,7 @@ public class DocumentLibraryPanel extends JPanel {
     private final JList<DocumentDTO> list = new JList<>(model);
     private final CardLayout listCards = new CardLayout();
     private final JPanel listHost = new JPanel(listCards);
-    /** Trạng thái của vùng danh sách: đang tải, trống, lỗi, chưa chọn nhóm, Server chưa hỗ trợ. */
+
     private final StateView listState = new StateView();
     private final JButton moreButton = MainTheme.textButton("Tải thêm", false);
 
@@ -72,10 +72,10 @@ public class DocumentLibraryPanel extends JPanel {
     private final JButton editButton = MainTheme.textButton("Sửa thông tin", false);
     private final JButton deleteButton = MainTheme.textButton("Xóa", false);
     private final JButton reportButton = MainTheme.textButton("Báo cáo", false);
-    /** Chỉ hiện khi Server hỗ trợ Nexora AI có lịch sử (giao thức v3, V13). */
+
     private final JButton askButton = MainTheme.textButton("Hỏi Nexora", false);
     private java.util.function.Consumer<DocumentDTO> askNexora;
-    /** "Học với Nexora": tóm tắt / tạo đề / tạo thẻ từ tài liệu (chỉ khi Server có tính năng học tập). */
+
     private final JButton learnButton = MainTheme.textButton("Học với Nexora", false);
     private java.util.function.BiConsumer<DocumentDTO, String> learnHandler;
 
@@ -130,7 +130,7 @@ public class DocumentLibraryPanel extends JPanel {
         return groupMode;
     }
 
-    /** Đặt trong trang Tài liệu có tab: trang ngoài đã có tiêu đề và lề. */
+
     public void useEmbeddedLayout(boolean embedded) {
         if (groupMode) return;
         if (titleLabel != null) titleLabel.setVisible(!embedded);
@@ -227,7 +227,7 @@ public class DocumentLibraryPanel extends JPanel {
         listCard.add(moreButton, BorderLayout.SOUTH);
         listHost.setOpaque(false);
         listHost.add(listCard, CARD_LIST);
-        // Cột danh sách có thể hẹp tới 320px: giữ chữ trong bề rộng đó.
+
         listState.setTextWidth(260);
         listHost.add(listState, CARD_STATE);
         column.add(listHost, BorderLayout.CENTER);
@@ -473,7 +473,7 @@ public class DocumentLibraryPanel extends JPanel {
         return detail;
     }
 
-    /** Bật nút "Hỏi Nexora" (null = ẩn, ví dụ Server cũ chưa có Nexora AI v3). */
+
     public void setAskNexoraHandler(java.util.function.Consumer<DocumentDTO> handler) {
         askNexora = handler;
         askButton.setVisible(handler != null && selected != null && DocumentDTO.ACTIVE.equals(selected.getStatus()));
@@ -483,7 +483,7 @@ public class DocumentLibraryPanel extends JPanel {
         return askButton;
     }
 
-    /** Bật nút "Học với Nexora" (null = ẩn, ví dụ Server chưa có tính năng học tập). */
+
     public void setLearnHandler(java.util.function.BiConsumer<DocumentDTO, String> handler) {
         learnHandler = handler;
         learnButton.setVisible(handler != null && selected != null && DocumentDTO.ACTIVE.equals(selected.getStatus()));

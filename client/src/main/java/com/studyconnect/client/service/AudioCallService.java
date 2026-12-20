@@ -20,7 +20,7 @@ public class AudioCallService implements AutoCloseable {
 
     private static final AudioFormat FORMAT =
             new AudioFormat(16000, 16, 1, true, false);
-    private static final int FRAME_BYTES = 640; // 20 ms
+    private static final int FRAME_BYTES = 640;
     private static final long KEEP_ALIVE_MILLIS = 1000;
 
     private DatagramSocket socket;
@@ -44,7 +44,7 @@ public class AudioCallService implements AutoCloseable {
         start(serverHost, serverPort, callId, null);
     }
 
-    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+
     public synchronized void start(String serverHost, int serverPort, String callId, String mediaKey)
             throws IOException {
         if (closed || running) return;
@@ -158,7 +158,7 @@ public class AudioCallService implements AutoCloseable {
                     length = plain.length;
                 }
                 int audioLength = length - MediaPacket.CALL_ID_LENGTH;
-                audioLength -= audioLength % frameSize; // SourceDataLine chỉ nhận số mẫu nguyên
+                audioLength -= audioLength % frameSize;
                 if (output != null && audioLength > 0) {
                     output.write(data, offset + MediaPacket.CALL_ID_LENGTH, audioLength);
                 }

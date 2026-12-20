@@ -1,4 +1,4 @@
-// Kiểm tra yêu cầu lập chỉ mục do Server gửi (AiIndexingService, phiên bản 3).
+
 const body = $input.first().json.body ?? {};
 const reject = message => [{ json: { ok: false, statusCode: 400, correlationId: '',
   error: { code: 'INVALID_REQUEST', message } } }];

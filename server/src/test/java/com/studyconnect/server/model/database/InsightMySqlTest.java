@@ -24,19 +24,19 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
-/**
- * Kiểm tra SQL của InsightDAO trên MySQL thật đã chạy tới V15 (ghi rồi xóa dữ liệu thử). Chỉ chạy khi chỉ định rõ
- * database localhost, giống {@link RbacMySqlTest}:
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=InsightMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- */
+
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class InsightMySqlTest {
     private static final List<Long> users = new ArrayList<>();
     private static final String PREFIX = "ins_" + UUID.randomUUID().toString().substring(0, 8);
-    /** Dải IP dành cho tài liệu (RFC 5737) cộng tiền tố ngẫu nhiên để không trùng dữ liệu khác. */
+
     private static final String IP = "198.51.100." + (1 + (int) (Math.random() * 200));
     private final InsightDAO dao = new InsightDAO();
 

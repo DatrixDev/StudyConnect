@@ -21,20 +21,20 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Locale;
 
-/**
- * TLS phía Client cho TCP và File Server (spec §31). Mặc định tắt để Client cũ/Server chưa bật TLS vẫn chạy.
- *
- * <p>Cấu hình (thuộc tính JVM {@code -D...} hoặc biến môi trường):</p>
- * <ul>
- *   <li>{@code studyconnect.tls} / {@code STUDYCONNECT_TLS}: {@code on} để bật.</li>
- *   <li>{@code studyconnect.tls.pin} / {@code STUDYCONNECT_TLS_PIN}: dấu vân tay SHA-256 chứng chỉ Server (chứng chỉ
- *       tự ký trên VPS). Chứng chỉ phải khớp đúng và còn hạn.</li>
- *   <li>{@code studyconnect.tls.truststore} / {@code STUDYCONNECT_TLS_TRUSTSTORE} (PKCS12, mật khẩu ở
- *       {@code STUDYCONNECT_TLS_TRUSTSTORE_PASSWORD}): tin chứng chỉ trong tệp này, có kiểm tên máy.</li>
- *   <li>Không ghim, không truststore: dùng kho CA của Java, có kiểm tên máy.</li>
- * </ul>
- * Không có chế độ "tin mọi chứng chỉ".
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class ClientTls {
     private static final String[] PROTOCOLS = {"TLSv1.3", "TLSv1.2"};
     private static volatile ClientTls defaultInstance;
@@ -85,12 +85,12 @@ public final class ClientTls {
             return create(setting("studyconnect.tls.pin", "STUDYCONNECT_TLS_PIN"),
                     truststore == null ? null : Path.of(truststore), password == null ? null : password.toCharArray());
         } catch (GeneralSecurityException | IOException exception) {
-            // Cấu hình TLS sai thì không lùi về dạng rõ: mọi kết nối sẽ báo lỗi rõ ràng.
+
             throw new IllegalStateException("Cấu hình TLS của Client không hợp lệ: " + exception.getMessage(), exception);
         }
     }
 
-    /** Tạo cấu hình đã bật TLS: ghim {@code pin} nếu có, nếu không dùng {@code truststore} hoặc kho CA của Java. */
+
     public static ClientTls create(String pin, Path truststore, char[] password)
             throws GeneralSecurityException, IOException {
         TrustManager[] trust;
@@ -119,7 +119,7 @@ public final class ClientTls {
         return enabled;
     }
 
-    /** Bọc socket đã kết nối và bắt tay TLS; trả về chính socket khi TLS tắt. Lỗi thì đóng socket. */
+
     public Socket wrap(Socket connected, String host, int port) throws IOException {
         if (!enabled) return connected;
         try {
@@ -127,7 +127,7 @@ public final class ClientTls {
             SSLParameters parameters = ssl.getSSLParameters();
             parameters.setProtocols(Arrays.stream(PROTOCOLS)
                     .filter(Arrays.asList(ssl.getSupportedProtocols())::contains).toArray(String[]::new));
-            // Ghim chứng chỉ đã xác định đúng Server; không ghim thì bắt buộc kiểm tên máy theo chứng chỉ.
+
             if (!pinned) parameters.setEndpointIdentificationAlgorithm("HTTPS");
             ssl.setSSLParameters(parameters);
             ssl.startHandshake();
@@ -154,7 +154,7 @@ public final class ClientTls {
         return HexFormat.of().parseHex(hex.toLowerCase(Locale.ROOT));
     }
 
-    /** Chỉ tin đúng chứng chỉ có SHA-256 đã ghim (và còn hạn). */
+
     static final class PinnedTrustManager implements X509TrustManager {
         private final byte[] expected;
 

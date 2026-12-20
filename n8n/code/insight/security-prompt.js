@@ -1,4 +1,4 @@
-// Prompt phân tích bảo mật: model chỉ diễn giải số liệu Server đã đo, không tự chặn hay chạy lệnh gì.
+
 const request = $('Validate Request').first().json;
 const system = [
   'Bạn là trợ lý phân tích bảo mật cho quản trị viên hệ thống StudyConnect (ứng dụng học tập Java client-server).',

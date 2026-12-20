@@ -2,21 +2,21 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Lệnh của các action báo cáo/kiểm duyệt (protocol v3). Mỗi action chỉ đọc các trường liên quan:
- * <ul>
- *   <li>CONTENT_REPORT: targetType, targetId, reason, detail</li>
- *   <li>MODERATION_REPORTS: status (trống = đang mở, ALL = tất cả), targetType, query, page, pageSize</li>
- *   <li>MODERATION_REPORT_UPDATE: reportId, operation (CLAIM, RELEASE, RESOLVE, DISMISS, REOPEN), note,
- *       contentStatus (tùy chọn khi RESOLVE: HIDDEN hoặc DELETED)</li>
- *   <li>MODERATION_SET_CONTENT_STATUS: targetType, targetId, contentStatus (HIDDEN, VISIBLE, DELETED), note, reportId</li>
- *   <li>MODERATION_WARN_USER: userId, note, reportId</li>
- *   <li>MODERATION_RESTRICT_USER: userId, permission, durationMinutes (0 = vô thời hạn), note, reportId</li>
- *   <li>MODERATION_LIFT_RESTRICTION: restrictionId, note</li>
- *   <li>MODERATION_RESTRICTIONS: userId (0 = tất cả), status (trống = đang hiệu lực, ALL), page, pageSize</li>
- *   <li>MODERATION_HISTORY: userId (0 = tất cả), targetType, targetId, page, pageSize</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class ModerationCommandDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -88,7 +88,7 @@ public class ModerationCommandDTO implements Serializable {
     public int getPageSize() { return pageSize; }
     public void setPageSize(int pageSize) { this.pageSize = pageSize; }
 
-    /** Kích thước trang hợp lệ (1..MAX_PAGE_SIZE, mặc định DEFAULT_PAGE_SIZE). */
+
     public int effectivePageSize() {
         return pageSize <= 0 ? DEFAULT_PAGE_SIZE : Math.min(pageSize, MAX_PAGE_SIZE);
     }

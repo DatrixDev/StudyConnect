@@ -4,10 +4,10 @@ import com.studyconnect.server.util.ServerConfig;
 
 import java.time.Duration;
 
-/**
- * Cấu hình các workflow học tập (Giai đoạn 5). URL đọc từ biến môi trường trước, sau đó server.properties; để trống
- * nghĩa là chức năng tạo bằng AI tương ứng chưa bật (dữ liệu đã có vẫn xem và học được).
- */
+
+
+
+
 public record LearningSettings(String summaryUrl, String quizUrl, String flashcardUrl, String recommendUrl,
                                Duration summaryTimeout, Duration generateTimeout, Duration recommendTimeout,
                                int threads, int queueCapacity) {
@@ -53,7 +53,7 @@ public record LearningSettings(String summaryUrl, String quizUrl, String flashca
         return !recommendUrl.isEmpty();
     }
 
-    /** Hạn của grant: đủ cho mọi lần thử lại của yêu cầu dài nhất. */
+
     public Duration grantBudget(Duration timeout, int maxRetries) {
         return timeout.multipliedBy(maxRetries + 1L).plusSeconds(60);
     }

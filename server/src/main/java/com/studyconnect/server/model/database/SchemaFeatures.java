@@ -7,10 +7,10 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Phát hiện bảng/cột của các migration mới để Server chạy được cả trên database chưa áp dụng chúng.
- * Đã thấy thì nhớ mãi; thiếu bảng/cột thì kiểm tra lại sau mỗi phút; lỗi khác (mất kết nối) không được nhớ.
- */
+
+
+
+
 public final class SchemaFeatures {
     private static final long RECHECK_MILLIS = 60_000L;
     private static final String CONTENT_REPORTS = "SELECT 1 FROM content_reports WHERE 1 = 0";
@@ -39,32 +39,32 @@ public final class SchemaFeatures {
     private SchemaFeatures() {
     }
 
-    /** V11: báo cáo vi phạm chung (content_reports). */
+
     public static boolean contentReports() {
         return has(CONTENT_REPORTS);
     }
 
-    /** V11: hạn chế quyền có thời hạn. */
+
     public static boolean userRestrictions() {
         return has(USER_RESTRICTIONS);
     }
 
-    /** V12: document_downloads, document_views, document_quotas, documents.view_count. */
+
     public static boolean documentStats() {
         return has(DOCUMENT_STATS);
     }
 
-    /** V13: ai_conversations, ai_messages, ai_jobs, ai_usage, ai_document_index. */
+
     public static boolean nexoraAi() {
         return has(NEXORA_AI);
     }
 
-    /** V14: tóm tắt, trắc nghiệm, thẻ ghi nhớ, tùy chọn gợi ý. */
+
     public static boolean aiLearning() {
         return has(AI_LEARNING);
     }
 
-    /** V15: đề xuất kiểm duyệt của Nexora, báo cáo phân tích bảo mật. */
+
     public static boolean aiInsight() {
         return has(AI_INSIGHT);
     }
@@ -86,7 +86,7 @@ public final class SchemaFeatures {
         }
     }
 
-    /** 42S02/1146: thiếu bảng; 42S22/1054: thiếu cột. */
+
     public static boolean isMissingSchema(SQLException exception) {
         for (Throwable current = exception; current != null; current = current.getCause()) {
             if (current instanceof SQLException sql) {
@@ -99,7 +99,7 @@ public final class SchemaFeatures {
         return false;
     }
 
-    /** Sau khi áp dụng migration lúc Server đang chạy, hoặc trong test. */
+
     public static void forget() {
         present.clear();
         recheckAt.clear();

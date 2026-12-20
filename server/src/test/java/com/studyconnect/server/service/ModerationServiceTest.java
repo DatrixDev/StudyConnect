@@ -40,7 +40,7 @@ class ModerationServiceTest {
     private final List<String> legacyCalls = new ArrayList<>();
     private ModerationService service;
 
-    /** Nội dung giả: POST 100 của Bình, COMMENT 200 của Chi, POST 101 của MOD, POST 102 đã ẩn. */
+
     static final class FakeContent implements ModerationService.ContentGateway {
         final Map<String, ModerationService.Target> targets = new HashMap<>();
         final List<String> changes = new ArrayList<>();

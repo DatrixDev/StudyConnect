@@ -12,11 +12,11 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Tab "Gợi ý tài liệu": tùy chọn quan tâm (người dùng tự quyết định có dùng lịch sử xem/tải hay không) và danh sách
- * tài liệu gợi ý. Server chỉ gợi ý tài liệu người dùng có quyền xem; thống kê làm bằng SQL, phần "nội dung tương tự"
- * dùng Qdrant khi đã cấu hình.
- */
+
+
+
+
+
 public class RecommendationPanel extends JPanel {
     private final LearningPage page;
     private final JTextField interests = new JTextField();
@@ -101,7 +101,7 @@ public class RecommendationPanel extends JPanel {
         return card;
     }
 
-    /** Tải lại gợi ý (nút "Làm mới" và "Thử lại" dùng chung). */
+
     private void reload() {
         if (page.actions() != null) page.actions().loadRecommendations();
     }
@@ -191,7 +191,7 @@ public class RecommendationPanel extends JPanel {
         cards.show(host, "state");
     }
 
-    // Kiểm thử
+
     List<String> rows() {
         List<String> rows = new ArrayList<>();
         for (int i = 0; i < model.size(); i++) rows.add(model.get(i).getTitle() + " — " + model.get(i).getReasonText());

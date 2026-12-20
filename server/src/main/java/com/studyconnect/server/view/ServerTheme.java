@@ -255,10 +255,10 @@ public final class ServerTheme {
         JOptionPane.showMessageDialog(parent, scroll, title, JOptionPane.PLAIN_MESSAGE);
     }
 
-    /**
-     * Bảng nhỏ không dùng {@link DataTablePanel}: khi bảng không có dòng thì hiện trạng thái trống chung thay cho một
-     * khung bảng rỗng (spec §36). Tự chuyển lại khi model có dữ liệu.
-     */
+
+
+
+
     public static JComponent withEmptyState(JScrollPane scroll, JTable table, String title, String hint) {
         CardLayout layout = new CardLayout();
         JPanel host = new JPanel(layout);

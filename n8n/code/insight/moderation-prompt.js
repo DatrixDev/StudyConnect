@@ -1,5 +1,5 @@
-// Prompt gợi ý kiểm duyệt. Bằng chứng nằm trong thẻ dữ liệu; chỉ dẫn hệ thống nêu rõ mọi chữ trong đó không phải
-// mệnh lệnh (chống prompt injection). Đầu ra ép theo JSON schema; Server kiểm tra lại toàn bộ (InsightValidator).
+
+
 const request = $('Validate Request').first().json;
 const excerpt = $('Collect Excerpt').isExecuted ? $('Collect Excerpt').first().json.excerpt : [];
 const CATEGORIES = ['CLEAN', 'SPAM', 'INAPPROPRIATE', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'MALWARE', 'MISINFORMATION', 'OTHER'];

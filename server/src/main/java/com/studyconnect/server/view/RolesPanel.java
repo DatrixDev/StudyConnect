@@ -7,7 +7,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Set;
 
-/** Trang "Vai trò & quyền": danh sách vai trò và các tài khoản đang giữ vai trò quản trị. */
+
 public class RolesPanel extends JPanel {
     private final DataTablePanel<RbacDAO.RoleRow> roles = new DataTablePanel<>(
             new String[]{"Mã", "Tên vai trò", "Cấp", "Loại", "Trạng thái", "Số quyền", "Số người giữ"},
@@ -44,7 +44,7 @@ public class RolesPanel extends JPanel {
     public DataTablePanel<RbacDAO.RoleRow> roles() { return roles; }
     public DataTablePanel<RbacDAO.ElevatedUserRow> admins() { return admins; }
 
-    /** Mô tả vai trò kèm danh sách quyền theo nhóm. */
+
     public static String roleDetail(RbacDAO.RoleRow role) {
         StringBuilder text = new StringBuilder()
                 .append("Mã: ").append(role.code())

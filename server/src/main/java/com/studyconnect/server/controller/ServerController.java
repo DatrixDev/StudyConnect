@@ -152,7 +152,7 @@ public class ServerController implements ServerEventListener {
     final SecurityBackupPages securityBackup = new SecurityBackupPages(this);
     final AdminConsoleService adminConsole =
             new AdminConsoleService(authService, userDAO, permissionService, auditService, roleService);
-    /** Trang cần đăng nhập quản trị và một trong các quyền tương ứng; trang khác dành cho người vận hành. */
+
     private static final Map<String, Set<Permission>> PAGE_PERMISSIONS = Map.of(
             ServerFrame.USERS_PAGE, Set.of(Permission.USER_VIEW),
             ServerFrame.CONTENT_PAGE, Set.of(Permission.CONTENT_MODERATE, Permission.REPORT_VIEW),
@@ -259,7 +259,7 @@ public class ServerController implements ServerEventListener {
             loadPage(page);
             return;
         }
-        // Kiểm tra lại quyền ở database trước khi tải dữ liệu của trang quản trị.
+
         AdminSession session = adminSession;
         new SwingWorker<UserAccess, Void>() {
             @Override
@@ -519,7 +519,7 @@ public class ServerController implements ServerEventListener {
                     ServerLog.getInstance().error(ServerLog.Category.ERROR,
                             "Không đọc được phiên bản schema: " + DatabaseConnection.rootMessage(exception));
                 }
-                // TLS required mà keystore lỗi thì dừng khởi động (không chạy dạng rõ trái cấu hình).
+
                 com.studyconnect.server.network.guard.ServerTls tls = createTls(config);
                 tlsStatus = tls.status();
                 if (!tls.status().ready() && tls.status().mode() != com.studyconnect.server.network.guard.ServerTls.Mode.OFF) {
@@ -1082,9 +1082,9 @@ public class ServerController implements ServerEventListener {
         });
     }
 
-    // ===== Thư viện tài liệu: quản lý, thống kê, quota, trùng lặp (Giai đoạn 3) =====
 
-    /** Thống kê của Server đang chạy (dùng chung bộ nhớ đệm), hoặc bản ngoại tuyến khi Server dừng. */
+
+
     private DocumentStatsService documentStats() {
         TCPServer current = server;
         if (current != null && current.isRunning()) {
@@ -1403,7 +1403,7 @@ public class ServerController implements ServerEventListener {
         });
     }
 
-    /** Xuất toàn bộ kết quả của bộ lọc hiện tại (mọi trang), tối đa 50.000 dòng. */
+
     private void exportLibraryCsv() {
         Path target = chooseCsv("studyconnect-thu-vien-tai-lieu.csv");
         if (target == null) return;
@@ -1432,7 +1432,7 @@ public class ServerController implements ServerEventListener {
         int write() throws Exception;
     }
 
-    /** Xuất CSV cần quyền DOCUMENT_MANAGE và được ghi vào nhật ký kiểm toán. */
+
     private void exportCsv(Path target, String kind, CsvJob job) {
         runPrivileged("Không thể xuất CSV", Permission.DOCUMENT_MANAGE, (access, actor) -> {
             int count = job.write();
@@ -1516,7 +1516,7 @@ public class ServerController implements ServerEventListener {
         view.getAiPanel().logs().setItems(aiLogs);
     }
 
-    /** Phiên truyền tệp thất bại thành sự kiện bảo mật; gộp các lần lặp lại từ cùng IP trong 1 phút. */
+
     volatile com.studyconnect.server.network.guard.ServerTls.Status tlsStatus;
 
     private static com.studyconnect.server.network.guard.ServerTls createTls(ServerConfig config) {
@@ -1526,7 +1526,7 @@ public class ServerController implements ServerEventListener {
                 password == null ? null : password.toCharArray());
     }
 
-    /** Kết nối TCP bị từ chối vì vượt giới hạn theo IP (gộp tối đa một sự kiện mỗi phút cho mỗi IP). */
+
     private void recordConnectionRejected(String ip, String reason) {
         var decision = transferEventThrottle.check("CONNECTION_LIMITED|" + ip);
         if (!decision.record()) return;
@@ -1536,10 +1536,10 @@ public class ServerController implements ServerEventListener {
     }
 
     private void recordTransferFailure(FileTransferServer.TransferSnapshot transfer) {
-        // Lỗi do đang bảo trì là chủ ý của quản trị viên, không phải dấu hiệu tấn công.
+
         if (com.studyconnect.server.backup.MaintenanceMode.getDefault().enabled()) return;
         boolean upload = transfer.upload();
-        // Không gửi thao tác nào: kết nối bị đóng ngay (quét cổng) hoặc bị từ chối vì đã đủ phiên truyền tệp.
+
         boolean noOperation = "--".equals(transfer.operation());
         if (!upload && !noOperation) return;
         boolean poolFull = noOperation && transfer.error() != null && transfer.error().startsWith("Từ chối");
@@ -1559,10 +1559,10 @@ public class ServerController implements ServerEventListener {
         return name.length() <= 80 ? name : name.substring(0, 77) + "...";
     }
 
-    /**
-     * Tổng quan Nexora AI (§24): chỉ số liệu đo được. Yêu cầu đọc từ ai_jobs (bền qua khởi động lại), hàng đợi và
-     * trạng thái dịch vụ của lần chạy hiện tại, chỉ mục từ ai_document_index, nội dung học tập từ bảng V14.
-     */
+
+
+
+
     private Map<String, String> aiOverviewValues(TCPServer current, FileTransferServer fileServer) {
         Map<String, String> values = new LinkedHashMap<>();
         com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
@@ -1705,7 +1705,7 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    /** Hàng đợi, circuit, khả năng model và tình trạng chỉ mục: chỉ số liệu đo được, không ước lượng. */
+
     private void refreshAiGateway() {
         if (!loading.add("ai-gateway")) return;
         TCPServer current = server;
@@ -2058,7 +2058,7 @@ public class ServerController implements ServerEventListener {
     }
 
 
-    // ===================== Đăng nhập quản trị và phân quyền trên GUI Server =====================
+
 
     @FunctionalInterface
     interface PrivilegedAction {
@@ -2079,7 +2079,7 @@ public class ServerController implements ServerEventListener {
         updateAdminIdentity();
     }
 
-    /** Chạy trên EDT khi bấm menu: chỉ dùng quyền đã biết, việc kiểm tra thật nằm ở refreshPage và từng thao tác. */
+
     private boolean guardPage(String page) {
         Set<Permission> needed = PAGE_PERMISSIONS.get(page);
         if (needed == null) return true;
@@ -2144,7 +2144,7 @@ public class ServerController implements ServerEventListener {
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ignored) {
-                    // Không đọc được trạng thái SUPER_ADMIN: chỉ hiện đăng nhập thường.
+
                 }
                 showLoginDialog(targetPage, error, offerBootstrap);
             }
@@ -2188,7 +2188,7 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    /** Gán SUPER_ADMIN đầu tiên: xác minh mật khẩu của chính tài khoản đó, rồi người vận hành xác nhận. */
+
     private void startBootstrap(String targetPage, AdminLoginDialog.Credentials credentials) {
         if (credentials.account().isEmpty() || credentials.password().length == 0) {
             java.util.Arrays.fill(credentials.password(), '\0');
@@ -2282,7 +2282,7 @@ public class ServerController implements ServerEventListener {
         view.setAdminIdentity(session.username() + "  •  " + roles, true);
     }
 
-    /** Lỗi phiên (hết hạn, bị khóa, mất quyền quản trị) thì đăng xuất; thiếu một quyền cụ thể chỉ báo lỗi. */
+
     private void handleAdminFailure(Throwable cause) {
         if (cause instanceof PermissionDeniedException) {
             updateAdminIdentity();
@@ -2296,7 +2296,7 @@ public class ServerController implements ServerEventListener {
         }
     }
 
-    /** Kiểm tra lại phiên và quyền ở database (luồng nền) rồi mới chạy thao tác. */
+
     void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
         AdminSession session = adminSession;
         if (session == null || session.expired()) {
@@ -2339,7 +2339,7 @@ public class ServerController implements ServerEventListener {
                 || message.startsWith("Tài khoản không còn quyền quản trị") || message.startsWith("Cần đăng nhập"));
     }
 
-    /** Thao tác quản trị có ghi kiểm toán: SUCCESS khi xong, FAILED khi lỗi (DENIED do require ghi). */
+
     private void runAudited(String errorTitle, Permission permission, String auditAction, String targetType,
                             Object targetId, String detail, AdminAction action, Runnable afterwards) {
         runPrivileged(errorTitle, permission, (access, actor) -> {
@@ -2354,9 +2354,9 @@ public class ServerController implements ServerEventListener {
         }, afterwards);
     }
 
-    // ===== Kiểm duyệt =====
 
-    /** Dịch vụ kiểm duyệt của Server đang chạy (phát sự kiện tới Client), hoặc bản ngoại tuyến khi Server dừng. */
+
+
     private ModerationService moderation() {
         TCPServer current = server;
         if (current != null && current.isRunning()) {
@@ -2371,10 +2371,10 @@ public class ServerController implements ServerEventListener {
         return current != null && current.isRunning();
     }
 
-    /**
-     * Server đang dừng: vẫn đổi trạng thái, ghi lịch sử và lưu thông báo vào database
-     * (người dùng thấy khi đăng nhập lại), chỉ không đẩy sự kiện thời gian thực.
-     */
+
+
+
+
     private ModerationService offlineModeration() {
         DocumentService documents = offlineDocumentService();
         NotificationService notifications = new NotificationService(new NotificationDAO(), ignored -> { });
@@ -2415,7 +2415,7 @@ public class ServerController implements ServerEventListener {
                 }, new LegacyDocumentReports(documents, documentDAO));
     }
 
-    /** Hỏi lý do kiểm duyệt; null = hủy. Khôi phục thì lý do không bắt buộc. */
+
     private String askModerationNote(boolean restoring) {
         String prompt = restoring ? "Ghi chú (không bắt buộc):"
                 : "Lý do (gửi kèm thông báo cho tác giả, không bắt buộc):";
@@ -2490,7 +2490,7 @@ public class ServerController implements ServerEventListener {
                 ModerationPanel.actionDetail(row)));
     }
 
-    /** Nexora phân tích báo cáo (chỉ gợi ý). Kết quả hiện ở tab "Đề xuất của Nexora" khi workflow trả lời. */
+
     private void analyzeReportWithNexora(ReportDTO report) {
         var insight = insightService();
         if (insight == null) {
@@ -2510,7 +2510,7 @@ public class ServerController implements ServerEventListener {
         }, this::refreshModeration);
     }
 
-    /** null khi TCP Server dừng, chưa dựng Nexora hoặc database chưa có V15. */
+
     com.studyconnect.server.service.insight.InsightService insightService() {
         TCPServer current = server;
         if (current == null || !current.getRequestRouter().insightReady()) return null;
@@ -2747,7 +2747,7 @@ public class ServerController implements ServerEventListener {
         }
     }
 
-    /** Phát hiện theo luật (luôn chạy được khi có V10) và danh sách báo cáo Nexora (cần V15). */
+
     void refreshSecurityAnalysis() {
         AdminSession session = adminSession;
         UserAccess access = session == null ? null : session.lastKnownAccess();

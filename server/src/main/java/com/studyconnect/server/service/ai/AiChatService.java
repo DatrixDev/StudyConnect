@@ -34,16 +34,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Hội thoại Nexora AI có lịch sử lưu ở Server.
- *
- * <p>Gửi câu hỏi: kiểm tra quyền với tài liệu đính kèm, quota ngày và số yêu cầu đang chờ; lưu câu hỏi và một câu
- * trả lời PENDING; đưa yêu cầu vào {@link AiGateway}. Khi n8n trả lời, câu trả lời được lưu và đẩy về mọi
- * Client của người dùng qua sự kiện AI_JOB_UPDATED. Nguồn trích dẫn được kiểm tra lại quyền và lấy tên từ database.
- *
- * <p>Không có dữ liệu bí mật nào được gửi tới n8n: chỉ câu hỏi, lịch sử hội thoại của chính người hỏi và một grant
- * ngắn hạn chỉ dùng được cho đúng yêu cầu đó.
- */
+
+
+
+
+
+
+
+
+
+
 public final class AiChatService {
     public static final int MAX_MESSAGES_RETURNED = 200;
     public static final int MAX_ANSWER_CHARS = 60_000;
@@ -52,7 +52,7 @@ public final class AiChatService {
     static final int AUTO_TITLE_LENGTH = 60;
     static final String RESTART_MESSAGE = "Server khởi động lại khi đang trả lời. Hãy bấm Tạo lại.";
 
-    /** Nhận sự kiện để gửi tới mọi kết nối của người dùng. */
+
     @FunctionalInterface
     public interface EventSink {
         void publish(long userId, AiJobEventDTO event);
@@ -67,7 +67,7 @@ public final class AiChatService {
     private final AiRequestGrants grants;
     private final Clock clock;
     private final AtomicBoolean recovered = new AtomicBoolean();
-    /** Thời điểm dịch vụ được tạo (lúc Server khởi động): chỉ yêu cầu tạo trước đó mới là yêu cầu dang dở. */
+
     private final long bootMillis;
     private volatile EventSink events = (userId, event) -> { };
 
@@ -104,7 +104,7 @@ public final class AiChatService {
         return settings;
     }
 
-    /** Một lần sau khi khởi động: yêu cầu còn dở từ lần chạy trước không còn luồng xử lý. */
+
     public void recover() throws SQLException {
         if (!recovered.compareAndSet(false, true)) return;
         try {
@@ -120,9 +120,9 @@ public final class AiChatService {
         }
     }
 
-    // ------------------------------------------------------------------ trạng thái
 
-    /** Đã cấu hình workflow v3 (NEXORA_CHAT_URL). Chưa cấu hình thì Client tiếp tục dùng luồng cũ AI_RAG_QUERY. */
+
+
     public boolean configured() {
         return settings.chatConfigured();
     }
@@ -180,7 +180,7 @@ public final class AiChatService {
         return result;
     }
 
-    // ------------------------------------------------------------------ hội thoại
+
 
     public List<AiConversationDTO> list(long userId, AiCommandDTO command) throws SQLException {
         recover();
@@ -235,7 +235,7 @@ public final class AiChatService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy cuộc hội thoại"));
     }
 
-    // ------------------------------------------------------------------ gửi câu hỏi
+
 
     public AiJobEventDTO send(long userId, AiCommandDTO command) throws SQLException {
         recover();
@@ -288,7 +288,7 @@ public final class AiChatService {
         return event;
     }
 
-    /** Tạo lại câu trả lời mới nhất của cuộc hội thoại từ đúng câu hỏi trước nó. */
+
     public AiJobEventDTO retry(long userId, long messageId) throws SQLException {
         recover();
         Message message = conversations.findMessage(messageId)
@@ -327,7 +327,7 @@ public final class AiChatService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy yêu cầu"));
         if (job.finished()) throw new IllegalStateException("Yêu cầu đã kết thúc");
         if (!gateway.cancel(job.correlationId())) {
-            // Không còn trong bộ nhớ (ví dụ Server vừa khởi động lại): đóng bản ghi trực tiếp.
+
             jobs.finish(jobId, AiJobEventDTO.CANCELLED, job.attempts(), AiException.Code.CANCELLED.name(), "Đã hủy", null);
             if (job.messageId() != null) {
                 conversations.complete(job.messageId(), new Completion(AiMessageDTO.CANCELLED, "", null, null, null,
@@ -369,7 +369,7 @@ public final class AiChatService {
         }
     }
 
-    /** Chặn sớm tệp mà máy chủ AI chắc chắn không đọc được (dựa trên khả năng đo được, không đoán). */
+
     private void requireReadable(AiAccess.Source source) {
         if (!AiCommandDTO.SOURCE_AI_ATTACHMENT.equals(source.type())) return;
         Optional<AiFormats.Format> format = AiFormats.forFileName(source.name());
@@ -448,7 +448,7 @@ public final class AiChatService {
         return payload;
     }
 
-    /** Lịch sử gần nhất (chỉ tin đã hoàn tất), giới hạn theo số tin và tổng số ký tự, giữ thứ tự cũ → mới. */
+
     JsonArray history(List<Message> previous) {
         List<JsonObject> picked = new ArrayList<>();
         int budget = settings.historyChars();
@@ -472,7 +472,7 @@ public final class AiChatService {
         return array;
     }
 
-    /** Một yêu cầu trả lời đang nằm trong AiGateway. */
+
     private final class ChatJob implements AiGateway.Job {
         private final long userId;
         private final long jobId;
@@ -553,7 +553,7 @@ public final class AiChatService {
     record Answer(String text, String analysis, String model, List<AiSourceDTO> sources) {
     }
 
-    /** Đọc và kiểm tra phản hồi của workflow; nguồn trích dẫn được kiểm tra quyền lại và đặt tên từ database. */
+
     Answer parseAnswer(long userId, JsonObject response) throws AiException {
         try {
             if (response.has("success") && !response.get("success").getAsBoolean()) {
@@ -576,7 +576,7 @@ public final class AiChatService {
             List<AiSourceDTO> sources = verifiedSources(userId, response.get("sources"));
             if (AiMessageDTO.ANALYSIS_RAG.equals(analysis) && sources.isEmpty() && response.has("sources")
                     && response.get("sources").isJsonArray() && !response.get("sources").getAsJsonArray().isEmpty()) {
-                // Mọi nguồn đều bị loại khi kiểm tra quyền: không trả câu trả lời dựa trên nguồn không được phép.
+
                 throw new AiException(AiException.Code.REJECTED,
                         "Câu trả lời dựa trên tài liệu bạn không có quyền xem nên đã bị chặn.");
             }
@@ -612,7 +612,7 @@ public final class AiChatService {
                     int value = source.get("page").getAsInt();
                     if (value > 0 && value < 100_000) page = value;
                 } catch (RuntimeException ignored) {
-                    // Trang không hợp lệ thì bỏ qua số trang, vẫn giữ nguồn.
+
                 }
             }
             if (!seen.add(type + ":" + id + ":" + page)) continue;
@@ -624,7 +624,7 @@ public final class AiChatService {
                     double value = source.get("score").getAsDouble();
                     if (Double.isFinite(value)) score = Math.round(value * 1000) / 1000.0;
                 } catch (RuntimeException ignored) {
-                    // Điểm không bắt buộc.
+
                 }
             }
             result.add(new AiSourceDTO(type, id, allowed.get().name(), page, score));
@@ -639,7 +639,7 @@ public final class AiChatService {
         return value.isEmpty() ? null : value;
     }
 
-    // ------------------------------------------------------------------ chuyển đổi
+
 
     private AiJobEventDTO event(long jobId, String status, long conversationId, long answerId) {
         AiJobEventDTO event = new AiJobEventDTO();

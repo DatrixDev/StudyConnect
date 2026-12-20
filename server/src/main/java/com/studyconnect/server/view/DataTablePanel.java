@@ -23,10 +23,10 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/**
- * Bảng dữ liệu dùng chung của GUI Server (spec §38): tìm kiếm, bộ lọc, sắp xếp trên toàn bộ dòng đã lọc, phân trang,
- * làm mới, xem chi tiết (nhấp đúp hoặc Enter), menu chuột phải và trạng thái đang tải / trống / lỗi thống nhất.
- */
+
+
+
+
 public class DataTablePanel<T> extends JPanel {
     private static final String ALL = "Tất cả";
     private static final String CARD_TABLE = "table";
@@ -50,9 +50,9 @@ public class DataTablePanel<T> extends JPanel {
     private final Function<T, Object[]> rowMapper;
     private final Function<T, String> searchText;
     private final List<T> items = new ArrayList<>();
-    /** Dòng đã qua tìm kiếm và bộ lọc, theo thứ tự sắp xếp hiện tại (mọi trang). */
+
     private final List<T> visible = new ArrayList<>();
-    /** Dòng của trang đang hiển thị (trùng thứ tự với model của bảng). */
+
     private final List<T> pageItems = new ArrayList<>();
     private final Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
     private String emptyText = "Chưa có dữ liệu.";
@@ -171,10 +171,10 @@ public class DataTablePanel<T> extends JPanel {
         filterGroup.box.addItem(name);
     }
 
-    /**
-     * Thêm nút thao tác. Thao tác cần dòng được chọn cũng xuất hiện trong menu chuột phải; nút "Làm mới…" được dùng làm
-     * thao tác "Thử lại" khi tải lỗi.
-     */
+
+
+
+
     public JButton addAction(String text, boolean primary, boolean needsSelection, Consumer<T> action) {
         JButton button = primary ? ServerTheme.primaryButton(text) : ServerTheme.secondaryButton(text);
         button.addActionListener(event -> action.accept(getSelected()));
@@ -189,18 +189,18 @@ public class DataTablePanel<T> extends JPanel {
         return button;
     }
 
-    /** Thao tác chạy khi bấm "Thử lại" sau lỗi tải (mặc định là nút "Làm mới" nếu có). */
+
     public void setRetryAction(Runnable action) {
         retryAction = action;
         updateView();
     }
 
-    /** Thêm điều khiển (ví dụ ô chọn khoảng thời gian) vào thanh công cụ, cạnh ô tìm kiếm và bộ lọc. */
+
     public void addToolbarComponent(JComponent component) {
         filterArea.add(component);
     }
 
-    /** Gọi khi dòng được chọn thay đổi (null khi bỏ chọn). */
+
     public void addSelectionListener(Consumer<T> listener) {
         table.getSelectionModel().addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) listener.accept(getSelected());
@@ -222,14 +222,14 @@ public class DataTablePanel<T> extends JPanel {
         }
     }
 
-    /** Dựng lại các dòng của trang hiện tại (ví dụ khi ảnh đại diện tải xong), giữ dòng đang chọn. */
+
     public void refreshRows() {
         Object key = selectedKey();
         render();
         restoreSelection(key);
     }
 
-    /** Số dòng mỗi trang (10–1000). */
+
     public void setPageSize(int size) {
         pageSize = Math.max(10, Math.min(1000, size));
         page = 0;
@@ -251,19 +251,19 @@ public class DataTablePanel<T> extends JPanel {
         return new ArrayList<>(items);
     }
 
-    /** Mọi dòng khớp tìm kiếm và bộ lọc (mọi trang), theo thứ tự sắp xếp hiện tại. */
+
     public List<T> getVisibleItems() {
         return new ArrayList<>(visible);
     }
 
-    /** Tên cột, dùng khi xuất CSV. */
+
     public List<String> columnNames() {
         List<String> names = new ArrayList<>();
         for (int column = 0; column < model.getColumnCount(); column++) names.add(model.getColumnName(column));
         return names;
     }
 
-    /** Giá trị các dòng khớp tìm kiếm và bộ lọc (mọi trang), theo thứ tự sắp xếp trên bảng; dùng khi xuất CSV. */
+
     public List<Object[]> visibleRowValues() {
         List<Object[]> rows = new ArrayList<>();
         for (T item : visible) rows.add(rowMapper.apply(item));
@@ -287,7 +287,7 @@ public class DataTablePanel<T> extends JPanel {
         updateView();
     }
 
-    /** Lỗi tải: khi chưa có dữ liệu thì hiện ở giữa bảng kèm "Thử lại"; nếu đã có, giữ dữ liệu cũ và báo ở chân bảng. */
+
     public void showError(String message) {
         loading = false;
         errorText = message == null || message.isBlank() ? "Không thể tải dữ liệu." : message;
@@ -301,12 +301,12 @@ public class DataTablePanel<T> extends JPanel {
         statusLabel.setText(message);
     }
 
-    /** Trạng thái đang hiển thị ở giữa bảng (null khi đang hiện bảng). Dùng cho test. */
+
     StateView.Kind centerState() {
         return center.getComponent(0).isVisible() ? null : stateView.kind();
     }
 
-    /** Menu chuột phải cho dòng đang chọn (null khi không có mục nào). Dùng cho test. */
+
     JPopupMenu rowMenu() {
         return rowMenu.populate() ? rowMenu : null;
     }
@@ -455,10 +455,10 @@ public class DataTablePanel<T> extends JPanel {
         for (JButton button : selectionButtons) button.setEnabled(selected);
     }
 
-    /**
-     * Sắp xếp theo cột trên toàn bộ dòng đã lọc rồi mới chia trang. Bộ sắp xếp này chỉ báo khóa sắp xếp cho tiêu đề bảng
-     * (mũi tên); thứ tự thật do {@link #sortVisible()} tính, nên chỉ số dòng của bảng trùng với {@link #pageItems}.
-     */
+
+
+
+
     private final class PageSorter extends RowSorter<TableModel> {
         @Override
         public TableModel getModel() {

@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
-/** Bản trong bộ nhớ của {@link AiConversationStore}, cùng quy tắc với AiConversationDAO. */
+
 public class InMemoryAiConversationStore implements AiConversationStore {
     private final Map<Long, Conversation> conversations = new LinkedHashMap<>();
     private final Map<Long, Message> messages = new LinkedHashMap<>();

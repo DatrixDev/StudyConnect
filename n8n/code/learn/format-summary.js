@@ -1,7 +1,7 @@
-// Bản tóm tắt cuối -> phản hồi cho Server, kèm phạm vi đã đọc thật (số trang, số phần, trang OCR).
+
 const request = $('Validate Request').first().json;
 const read = $('Read Pages').first().json;
-// Tài liệu ngắn viết thẳng từ Plan Sections; tài liệu dài đi qua Collect Notes (phạm vi đã trừ phần lỗi).
+
 const coverage = ($('Collect Notes').isExecuted ? $('Collect Notes') : $('Plan Sections')).first().json.coverage;
 const response = $input.first().json;
 const reply = (statusCode, body) => [{ json: { statusCode, response: { correlationId: request.correlationId, ...body } } }];

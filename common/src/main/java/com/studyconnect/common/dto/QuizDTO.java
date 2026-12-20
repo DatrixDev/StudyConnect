@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Đề trắc nghiệm của một người dùng. Danh sách câu hỏi chỉ có khi xem chi tiết và không chứa đáp án. */
+
 public class QuizDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -26,7 +26,7 @@ public class QuizDTO implements Serializable {
     private int attempts;
     private Integer bestPercent;
     private Integer lastPercent;
-    /** Lần làm bài chưa nộp (để tiếp tục), nếu có. */
+
     private Long openAttemptId;
     private List<QuizQuestionDTO> questions = new ArrayList<>();
 

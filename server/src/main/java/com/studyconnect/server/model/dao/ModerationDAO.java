@@ -18,14 +18,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-/** Bảng content_reports, moderation_actions, user_restrictions (V11). */
+
 public class ModerationDAO implements ModerationStore {
     private static final String NAME = "COALESCE(NULLIF(TRIM(%1$s.full_name), ''), %1$s.username)";
 
-    /**
-     * Thời điểm do Server Java quyết định và luôn truyền qua tham số (không dùng CURRENT_TIMESTAMP của MySQL):
-     * so sánh hạn chế/giới hạn tần suất vẫn đúng khi múi giờ phiên MySQL khác serverTimezone của JDBC.
-     */
+
+
+
+
     private final LongSupplier clock;
 
     public ModerationDAO() {

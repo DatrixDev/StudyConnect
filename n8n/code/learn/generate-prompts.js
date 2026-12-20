@@ -1,4 +1,4 @@
-// Lời nhắc và JSON schema (tham số "format" của Ollama) để tạo đề trắc nghiệm / thẻ ghi nhớ.
+
 const GENERATE_LANGUAGES = { vi: 'tiếng Việt', en: 'English', ja: 'tiếng Nhật (日本語)' };
 const DIFFICULTY_TEXT = {
   EASY: 'dễ (nhớ và hiểu khái niệm cơ bản)',

@@ -11,11 +11,11 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/**
- * Menu chuột phải (hoặc Shift+F10 / phím Menu) và phím Enter cho bảng dữ liệu của GUI Server (spec §38): "Xem chi tiết"
- * và các thao tác trên dòng đang chọn. Mỗi mục đi theo nút tương ứng trên thanh công cụ (ẩn theo quyền thì không hiện,
- * bị vô hiệu thì mờ), nên menu không mở được thao tác mà nút không cho phép.
- */
+
+
+
+
+
 final class RowMenu<T> extends JPopupMenu {
     static final String OPEN_DETAIL = "studyconnect.openDetail";
 
@@ -31,7 +31,7 @@ final class RowMenu<T> extends JPopupMenu {
         this.detail = detail;
     }
 
-    /** Gắn menu, chọn dòng khi nhấp chuột phải và phím Enter mở chi tiết. */
+
     static <T> RowMenu<T> install(JTable table, Supplier<T> selection, Supplier<Consumer<T>> detail) {
         RowMenu<T> menu = new RowMenu<>(selection, detail);
         table.setComponentPopupMenu(menu);
@@ -68,7 +68,7 @@ final class RowMenu<T> extends JPopupMenu {
         if (populate()) super.show(invoker, x, y);
     }
 
-    /** Dựng lại các mục theo dòng đang chọn; false khi không có gì để hiện. */
+
     boolean populate() {
         removeAll();
         T selected = selection.get();

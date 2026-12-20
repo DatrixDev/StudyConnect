@@ -125,10 +125,10 @@ public class GroupCallService implements AutoCloseable {
         return start(userId, groupId, type, false);
     }
 
-    /**
-     * @param mediaCrypto Client của người gọi hỗ trợ mã hóa media: cuộc gọi mới được cấp khóa, và chỉ Client hỗ trợ mới
-     *                    tham gia được; cuộc gọi do Client cũ bắt đầu chạy dạng rõ như trước
-     */
+
+
+
+
     public Result start(long userId, long groupId, String type, boolean mediaCrypto) throws SQLException {
         String normalizedType = normalizeType(type);
         GroupChatDAO.Membership membership = groups.requireActiveMember(groupId, userId);
@@ -556,7 +556,7 @@ public class GroupCallService implements AutoCloseable {
         private final long startedAt;
         private final Map<Long, ParticipantState> participants = new LinkedHashMap<>();
         private String startedByName;
-        /** Khóa mã hóa media của cả cuộc gọi; chỉ gửi riêng cho từng người khi họ bắt đầu/tham gia. */
+
         private String mediaKey;
         private long lastMultiAt;
         private long endedAt;

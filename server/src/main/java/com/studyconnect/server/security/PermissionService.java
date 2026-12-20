@@ -18,18 +18,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
-/**
- * Nơi duy nhất Server quyết định một người dùng có quyền gì.
- *
- * <ul>
- *   <li>Đọc vai trò/quyền từ bảng RBAC (V10), lưu cache ngắn hạn theo người dùng.</li>
- *   <li>Khi database chưa có bảng RBAC, hoặc người dùng chưa có dòng user_roles, dùng cột cũ
- *       {@code users.role}: ADMIN → vai trò ADMIN, còn lại → USER (chế độ tương thích).</li>
- *   <li>Hạn chế quyền có thời hạn (V11) được tải cùng quyền và so thời hạn ở mỗi lần kiểm tra, nên quyền
- *       tự khôi phục đúng lúc hết hạn mà không cần chờ tác vụ nền.</li>
- *   <li>Thay đổi vai trò hoặc hạn chế phải gọi {@link #notifyChanged} để xóa cache và báo cho Client.</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public class PermissionService {
     static final long CACHE_TTL_MILLIS = 30_000;
     static final long RBAC_RECHECK_MILLIS = 60_000;
@@ -55,14 +55,14 @@ public class PermissionService {
         this(rbacDAO, userDAO, System::currentTimeMillis);
     }
 
-    /** {@code clock} cho phép test điều khiển thời gian (hết hạn hạn chế, cache). */
+
     public PermissionService(RbacDAO rbacDAO, UserDAO userDAO, LongSupplier clock) {
         this.rbacDAO = rbacDAO;
         this.userDAO = Objects.requireNonNull(userDAO, "userDAO");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** Phiên bản dùng chung giữa RequestRouter, File Server và GUI quản trị. */
+
     public static PermissionService getDefault() {
         PermissionService current = shared;
         if (current == null) {
@@ -89,7 +89,7 @@ public class PermissionService {
         return access;
     }
 
-    /** Nguồn hạn chế quyền (V11); null = không áp dụng hạn chế. */
+
     public void useRestrictionStore(ModerationStore store) {
         this.restrictionStore = store;
         restrictionsUnavailableUntil = 0;
@@ -104,13 +104,13 @@ public class PermissionService {
         return access != null && access.hasAt(permission, clock.getAsLong());
     }
 
-    /** @throws SecurityException khi thiếu quyền (RequestRouter trả FORBIDDEN cho token hợp lệ) */
+
     public void require(long userId, Permission permission) throws SQLException {
         UserAccess access = getAccess(userId);
         if (!allows(access, permission)) throw denial(access, permission);
     }
 
-    /** Lỗi từ chối phù hợp: nêu lý do và thời gian còn lại nếu quyền đang bị hạn chế. */
+
     public PermissionDeniedException denial(UserAccess access, Permission permission) {
         long now = clock.getAsLong();
         if (access != null && permission != null && access.permissions().contains(permission)) {
@@ -131,12 +131,12 @@ public class PermissionService {
         return new PermissionDeniedException(permission);
     }
 
-    /** False khi database chưa chạy migration V10 (đang ở chế độ tương thích). */
+
     public boolean isRbacAvailable() {
         return clock.getAsLong() >= rbacUnavailableUntil;
     }
 
-    /** Kiểm tra lại ngay bảng RBAC (sau khi chủ dự án vừa chạy migration). */
+
     public void recheckRbac() {
         rbacUnavailableUntil = 0;
         restrictionsUnavailableUntil = 0;
@@ -151,7 +151,7 @@ public class PermissionService {
         cache.clear();
     }
 
-    /** Đăng ký nơi nhận thông báo đổi quyền (RequestRouter đang chạy). Ghi đè listener trước. */
+
     public void setChangeListener(BiConsumer<Collection<Long>, String> listener) {
         this.changeListener = listener;
     }
@@ -160,7 +160,7 @@ public class PermissionService {
         if (changeListener == listener) changeListener = null;
     }
 
-    /** Xóa cache của các người dùng và báo cho listener (đẩy PERMISSIONS_CHANGED tới Client). */
+
     public void notifyChanged(Collection<Long> userIds, String reason) {
         if (userIds == null) {
             cache.clear();
@@ -177,7 +177,7 @@ public class PermissionService {
         }
     }
 
-    /** Gán vai trò USER cho tài khoản mới; bỏ qua khi chưa chạy V10. */
+
     public void onUserRegistered(long userId) {
         if (rbacDAO == null || !isRbacAvailable()) return;
         try {

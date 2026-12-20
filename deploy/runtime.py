@@ -85,7 +85,7 @@ def capture_session(root):
     data["XAUTHORITY"] = data["XAUTHORITY"] or str(Path.home() / ".Xauthority")
     data["uid"] = os.getuid()
     verify_gui(data)
-    # Never silently move an already-running Admin to another desktop.
+
     active = command(["systemctl", "--user", "is-active", "--quiet", SERVICE], env=manager_env(), check=False)
     if active.returncode == 0 and process_env(service_pid()).get("DISPLAY") != data["DISPLAY"]:
         raise RuntimeError("Admin is running on another DISPLAY; keep that XFCE session")
@@ -161,8 +161,8 @@ def ping_exchange(stream):
 
 
 def tls_context():
-    # Only a liveness probe over loopback: no password or token is sent, so the (usually self-signed) certificate
-    # is not verified. The Server offers TLS 1.2/1.3 on the same port (server.tls.mode).
+
+
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
@@ -176,7 +176,7 @@ def ping():
             ping_exchange(stream)
         return
     except (IncompleteResponse, ConnectionResetError, BrokenPipeError):
-        # server.tls.mode=required closes plain connections without answering: retry the same PING over TLS.
+
         pass
     try:
         with socket.create_connection(("127.0.0.1", 2006), timeout=3) as raw:
@@ -195,7 +195,7 @@ def health(root, require_ai=False):
     if not (TCP_PORTS | ({8081} if require_ai else set())) <= tcp or not UDP_PORTS <= udp:
         raise RuntimeError("Admin does not own all required TCP/UDP listeners")
     ping()
-    # Use exactly the running service's env, including its local DB password override.
+
     command(["/usr/bin/java", "-Djava.awt.headless=true", "-cp", classpath(root),
              "com.studyconnect.server.DeploymentDatabaseCheck"], env=env, timeout=20)
 
@@ -236,7 +236,7 @@ def point_current(root, release):
 
 
 def activate(root, release):
-    previous, require_ai = preflight(root)  # All validation BEFORE stop.
+    previous, require_ai = preflight(root)
     try:
         systemctl("stop", SERVICE)
         point_current(root, release)
@@ -286,12 +286,12 @@ def unpack(root, archive, release_id):
 
 
 def deploy(root, archive, release_id):
-    import fcntl  # Only the remote Ubuntu command needs flock.
+    import fcntl
     with (root / "shared/deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         preflight(root)
         release = unpack(root, archive, release_id)
-        activate(root, release)  # Recheck graphical session after unpacking.
+        activate(root, release)
 
 
 def main():

@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Hội thoại Nexora AI qua giao thức TCP thật: quyền, sở hữu, sự kiện AI_JOB_UPDATED và client cũ. */
+
 class NexoraConversationSocketTest {
     private static final long AN = 311, BINH = 312;
 

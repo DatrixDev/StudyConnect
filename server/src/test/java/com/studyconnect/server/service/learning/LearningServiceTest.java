@@ -64,7 +64,7 @@ class LearningServiceTest {
     static final String CARDS_URL = "http://n8n.test/flashcard";
     static final String RECOMMEND_URL = "http://n8n.test/recommend";
 
-    /** Đồng hồ chỉnh được để kiểm tra lịch ôn. */
+
     static final class MutableClock extends Clock {
         private final AtomicLong millis;
         private final ZoneId zone;
@@ -174,7 +174,7 @@ class LearningServiceTest {
         while (System.currentTimeMillis() < deadline) {
             T value = read.get();
             if (done.test(value)) {
-                Thread.sleep(60); // finished() lưu bản ghi trước rồi mới ghi job/usage/sự kiện
+                Thread.sleep(60);
                 return read.get();
             }
             Thread.sleep(20);
@@ -247,7 +247,7 @@ class LearningServiceTest {
         return command;
     }
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     @Test
     void summarizesADocumentThroughAShortLivedGrant() throws Exception {
@@ -351,7 +351,7 @@ class LearningServiceTest {
         assertTrue(transport.bodies().isEmpty());
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     private QuizDTO readyQuiz(long userId) throws Exception {
         transport.then(body -> quizReply(
@@ -468,7 +468,7 @@ class LearningServiceTest {
                 && e.getMessage().contains("1/10")));
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     @Test
     void flashcardsFromAConversationUseOnlyItsFinishedMessages() throws Exception {
@@ -578,7 +578,7 @@ class LearningServiceTest {
         return command;
     }
 
-    // ------------------------------------------------------------------ hủy, khởi động lại
+
 
     @Test
     void cancellingAPendingRequestClosesItsRecord() throws Exception {
@@ -635,7 +635,7 @@ class LearningServiceTest {
         assertEquals(0, LearningService.streak(new HashSet<>(List.of(today.minusDays(2))), today));
     }
 
-    // ------------------------------------------------------------------ gợi ý tài liệu
+
 
     private DocumentDTO document(long id, String title, String subject, long uploader, int downloads) {
         DocumentDTO document = new DocumentDTO();

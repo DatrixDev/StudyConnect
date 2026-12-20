@@ -11,19 +11,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Quyền hiệu lực của một người dùng tại một thời điểm.
- *
- * @param roles       mã vai trò đang hiệu lực (chỉ vai trò ACTIVE)
- * @param maxRank     rank_level cao nhất trong các vai trò, dùng chống leo thang quyền
- * @param permissions hợp các quyền của các vai trò
- * @param legacy      true khi được suy ra từ cột cũ {@code users.role}
- * @param restrictions hạn chế quyền đang hiệu lực lúc tải (V11); mỗi lần kiểm tra vẫn so lại thời hạn
- */
+
+
+
+
+
+
+
+
+
 public record UserAccess(long userId, List<String> roles, int maxRank, Set<Permission> permissions,
                          boolean legacy, List<Restriction> restrictions) {
 
-    /** Một quyền bị hạn chế. {@code expiresAt} = 0 nghĩa là vô thời hạn. */
+
     public record Restriction(long id, Permission permission, String reason, long startsAt, long expiresAt) {
         public boolean activeAt(long now) {
             return expiresAt <= 0 || expiresAt > now;
@@ -55,7 +55,7 @@ public record UserAccess(long userId, List<String> roles, int maxRank, Set<Permi
         return new UserAccess(userId, List.of(), 0, EnumSet.noneOf(Permission.class), false);
     }
 
-    /** Có quyền theo vai trò và không bị hạn chế tại thời điểm hiện tại. */
+
     public boolean has(Permission permission) {
         return hasAt(permission, System.currentTimeMillis());
     }
@@ -64,7 +64,7 @@ public record UserAccess(long userId, List<String> roles, int maxRank, Set<Permi
         return permission != null && permissions.contains(permission) && activeRestriction(permission, now).isEmpty();
     }
 
-    /** Hạn chế còn hiệu lực lâu nhất của quyền này (vô thời hạn được ưu tiên). */
+
     public Optional<Restriction> activeRestriction(Permission permission, long now) {
         Restriction longest = null;
         for (Restriction restriction : restrictions) {

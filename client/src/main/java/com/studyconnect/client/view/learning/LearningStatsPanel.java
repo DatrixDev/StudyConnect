@@ -10,7 +10,7 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tab "Thống kê": số liệu học tập của chính người dùng do Server đếm bằng SQL (không ước lượng bằng AI). */
+
 public class LearningStatsPanel extends JPanel {
     private static final Color QUIZ_COLOR = MainTheme.INFO;
 
@@ -69,7 +69,7 @@ public class LearningStatsPanel extends JPanel {
         showState();
     }
 
-    /** "Thử lại" mở lại tab Thống kê như khi người dùng chọn tab (null khi chưa nằm trong trang Học tập). */
+
     private Runnable reloadAction() {
         LearningPage page = (LearningPage) SwingUtilities.getAncestorOfClass(LearningPage.class, this);
         if (page == null || page.actions() == null) return null;
@@ -117,7 +117,7 @@ public class LearningStatsPanel extends JPanel {
         cards.show(host, "state");
     }
 
-    // Kiểm thử
+
     List<String> tileValues() {
         List<String> values = new ArrayList<>();
         for (LearningUi.Tile tile : new LearningUi.Tile[]{streak, reviews, accuracy, due, quizzes, attempts, average, best,

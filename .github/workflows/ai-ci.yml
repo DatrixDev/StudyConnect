@@ -1,6 +1,6 @@
 name: Nexora AI workflows and extractor tests
 
-# Chỉ kiểm thử; không build image, không triển khai, không gọi máy AI thật.
+
 on:
   push:
     branches: [main]

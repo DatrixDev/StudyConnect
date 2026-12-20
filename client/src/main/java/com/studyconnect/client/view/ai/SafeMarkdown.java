@@ -5,20 +5,20 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Chuyển câu trả lời Markdown của Nexora AI thành HTML cho {@code JEditorPane}.
- *
- * <p>An toàn trước nội dung do model sinh ra: mọi ký tự HTML trong câu trả lời đều được escape trước,
- * chỉ các thẻ do lớp này tạo ra mới xuất hiện. Không bao giờ sinh {@code <img>}, {@code <a>}, {@code <script>},
- * {@code <link>}, {@code <style>} hay thuộc tính URL, nên trình hiển thị không tải tài nguyên từ xa; liên kết và
- * ảnh Markdown được hiển thị dưới dạng chữ.
- *
- * <p>Hỗ trợ: tiêu đề (#..######), đoạn văn, xuống dòng, **đậm**, *nghiêng*, `code`, khối ```code```,
- * danh sách có/không đánh số, trích dẫn (&gt;), đường kẻ ngang, bảng Markdown, công thức LaTeX
- * ({@code $...$}, {@code \(...\)}, khối {@code $$...$$}, {@code \[...\]}) hiển thị bằng ký tự Unicode qua {@link MathText}.
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public final class SafeMarkdown {
-    /** Giới hạn để câu trả lời quá dài không làm treo giao diện. */
+
     public static final int MAX_INPUT_CHARS = 60_000;
 
     private static final Pattern ORDERED = Pattern.compile("^\\s{0,3}(\\d{1,9})[.)]\\s+(.*)$");
@@ -36,7 +36,7 @@ public final class SafeMarkdown {
     private SafeMarkdown() {
     }
 
-    /** Phần thân HTML (không có thẻ html/head/body). */
+
     public static String toHtml(String markdown) {
         if (markdown == null || markdown.isBlank()) return "";
         String text = markdown.length() > MAX_INPUT_CHARS
@@ -59,7 +59,7 @@ public final class SafeMarkdown {
                     code.append(lines[i]);
                     i++;
                 }
-                i++; // bỏ dòng đóng (nếu có)
+                i++;
                 html.append("<pre class=\"code\">").append(escape(code.toString())).append("</pre>");
                 continue;
             }
@@ -158,7 +158,7 @@ public final class SafeMarkdown {
         return html.toString();
     }
 
-    /** Văn bản thuần để sao chép (bỏ cú pháp code fence, giữ nguyên nội dung). */
+
     public static String plainText(String markdown) {
         return markdown == null ? "" : markdown.strip();
     }
@@ -170,18 +170,18 @@ public final class SafeMarkdown {
         paragraph.clear();
     }
 
-    /**
-     * Dấu đóng nếu dòng mở một khối công thức: "$$...$$" hoặc "\[...\]" trên một dòng, hoặc dòng bắt đầu bằng
-     * "$$"/"\[" mà không đóng trên cùng dòng; null nếu không phải. "$$a$$ và $$b$$" là đoạn văn (công thức trong dòng).
-     */
+
+
+
+
     private static String blockMathClose(String trimmed) {
         String close;
         if (trimmed.startsWith("$$")) close = "$$";
         else if (trimmed.startsWith("\\[")) close = "\\]";
         else return null;
         int next = trimmed.indexOf(close, 2);
-        if (next < 0) return close;                          // mở khối nhiều dòng
-        return next == trimmed.length() - 2 ? close : null;  // đóng ngay cuối dòng mới là khối
+        if (next < 0) return close;
+        return next == trimmed.length() - 2 ? close : null;
     }
 
     private static boolean isTableRow(String line) {
@@ -197,7 +197,7 @@ public final class SafeMarkdown {
         return result;
     }
 
-    /** Định dạng trong dòng; code giữ nguyên chữ, phần còn lại escape trước khi thêm thẻ. */
+
     static String inline(String text) {
         StringBuilder out = new StringBuilder();
         int index = 0;
@@ -219,7 +219,7 @@ public final class SafeMarkdown {
         return out.toString();
     }
 
-    /** Công thức trong dòng hiển thị bằng ký tự Unicode; phần chữ còn lại định dạng Markdown bình thường. */
+
     private static String formatWithMath(String raw) {
         Matcher math = INLINE_MATH.matcher(raw);
         StringBuilder out = new StringBuilder();

@@ -1,5 +1,5 @@
-// Đọc đánh giá của model (kể cả khi bọc trong ``` hoặc có <think>), chuẩn hóa nhãn và trả cho Server.
-// Không vi phạm thì không đề xuất xử lý; Server kiểm tra lại toàn bộ trước khi lưu.
+
+
 const request = $('Validate Request').first().json;
 const prompt = $('Build Prompt').first().json;
 const response = $input.first().json;

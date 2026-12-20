@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Bản trong bộ nhớ của {@link AiJobStore}. */
+
 public class InMemoryAiJobStore implements AiJobStore {
     private final Map<Long, Job> jobs = new LinkedHashMap<>();
     private final Map<String, int[]> usage = new HashMap<>();
@@ -93,7 +93,7 @@ public class InMemoryAiJobStore implements AiJobStore {
         row[4] += (int) latencyMs;
     }
 
-    /** {requests, succeeded, failed, cancelled, totalLatency} */
+
     public synchronized int[] usageRow(long userId, LocalDate day, String kind) {
         return usage.getOrDefault(userId + "|" + day + "|" + kind, new int[5]).clone();
     }
@@ -167,7 +167,7 @@ public class InMemoryAiJobStore implements AiJobStore {
         return new IndexSummary(counts[0], counts[1], counts[2], counts[3], counts[4], chunks, ocr);
     }
 
-    /** Tài liệu ACTIVE mà documentsNeedingIndex xem xét. */
+
     public synchronized void setActiveDocuments(List<Long> ids) {
         activeDocuments.clear();
         activeDocuments.addAll(ids);

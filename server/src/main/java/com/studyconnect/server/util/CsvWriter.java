@@ -8,10 +8,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 
-/**
- * Ghi CSV UTF-8 (có BOM để Excel đọc đúng tiếng Việt), dấu phẩy, xuống dòng CRLF.
- * Ô chữ bắt đầu bằng = + - @ (hoặc tab/CR) được thêm dấu ' phía trước để Excel không chạy như công thức.
- */
+
+
+
+
 public final class CsvWriter {
     private CsvWriter() {
     }

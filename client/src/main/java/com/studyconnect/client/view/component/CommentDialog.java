@@ -370,7 +370,7 @@ public class CommentDialog extends JDialog {
     private void showEmptyState() {
         emptyState.showEmpty("Chưa có bình luận", "Hãy là người đầu tiên chia sẻ suy nghĩ của bạn.");
         emptyState.setAlignmentX(Component.LEFT_ALIGNMENT);
-        // Đặt khối trống ở phần trên danh sách, phần còn lại dành cho khoảng trống.
+
         emptyState.setMaximumSize(new Dimension(Integer.MAX_VALUE, 300));
         commentsPanel.add(emptyState);
         commentsPanel.add(Box.createVerticalGlue());

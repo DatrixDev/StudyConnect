@@ -1,4 +1,4 @@
-// Chỉ giữ đoạn văn thuộc nguồn Server cho phép (theo quyền hiện tại của người hỏi), đánh số để trích dẫn.
+
 const request = $('Validate Request').first().json;
 const collected = $('Collect Candidates').first().json;
 const response = $input.first().json;
@@ -32,7 +32,7 @@ for (const chunk of collected.chunks) {
   context += block;
 }
 if (!context) {
-  // Tài liệu được chọn nhưng chưa có đoạn nào trong Qdrant (chưa lập chỉ mục): đọc trực tiếp tệp.
+
   if (request.route === 'document' && !collected.chunks.some(chunk => chunk.sourceType === 'document' && chunk.id === request.source.id)) {
     return [{ json: { ok: true, fallbackFile: true } }];
   }

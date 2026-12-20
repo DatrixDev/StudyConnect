@@ -16,10 +16,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Hộp thoại tạo bản tóm tắt / đề trắc nghiệm / bộ thẻ: chọn nguồn (tài liệu thư viện, tệp trên máy, chủ đề,
- * cuộc trò chuyện Nexora) và tùy chọn. Chỉ kiểm tra đầu vào cơ bản; Server kiểm tra lại quyền và giới hạn.
- */
+
+
+
+
 final class LearningGenerateDialog extends JDialog {
     static final String SOURCE_PRESET = "preset";
     static final String SOURCE_LIBRARY = "library";
@@ -30,7 +30,7 @@ final class LearningGenerateDialog extends JDialog {
     record Result(LearningCommandDTO command, File upload) {
     }
 
-    /** Lựa chọn trong combo: giá trị gửi Server + nhãn hiển thị. */
+
     record Option(String value, String label) {
         @Override
         public String toString() {
@@ -135,7 +135,7 @@ final class LearningGenerateDialog extends JDialog {
         return panel;
     }
 
-    // ------------------------------------------------------------------ nguồn
+
 
     private JComponent sourcePanel() {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
@@ -361,7 +361,7 @@ final class LearningGenerateDialog extends JDialog {
         });
     }
 
-    // ------------------------------------------------------------------ tùy chọn
+
 
     private JComponent optionsPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
@@ -465,7 +465,7 @@ final class LearningGenerateDialog extends JDialog {
         updatePages();
     }
 
-    // ------------------------------------------------------------------ kết quả
+
 
     private void submit() {
         try {
@@ -484,7 +484,7 @@ final class LearningGenerateDialog extends JDialog {
         return error.getText();
     }
 
-    /** Tạo lệnh gửi Server từ lựa chọn hiện tại; báo lỗi đầu vào bằng IllegalArgumentException. */
+
     Result build() {
         LearningCommandDTO command = new LearningCommandDTO();
         File upload = null;

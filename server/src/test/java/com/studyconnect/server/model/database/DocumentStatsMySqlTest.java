@@ -26,14 +26,14 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Kiểm tra SQL thống kê tài liệu, quota và quản trị thư viện trên MySQL thật đã chạy V12 (ghi rồi xóa dữ liệu thử).
- * Chỉ chạy khi chỉ định rõ database localhost:
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=DocumentStatsMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- */
+
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class DocumentStatsMySqlTest {
     private static final List<Long> users = new ArrayList<>();

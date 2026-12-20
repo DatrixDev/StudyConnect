@@ -62,7 +62,7 @@ class VideoTransportTest {
              VideoTransport second = new VideoTransport("127.0.0.1", relay.port(), callId,
                      () -> null, receivedBySecond::add)) {
             relay.start();
-            second.start(); // chỉ gửi gói giữ kết nối để relay biết địa chỉ
+            second.start();
             first.start();
 
             BufferedImage image = receivedBySecond.poll(5, TimeUnit.SECONDS);
@@ -147,7 +147,7 @@ class VideoTransportTest {
 
             transport.close();
             transport.close();
-            transport.start(); // không mở lại sau khi đã đóng
+            transport.start();
 
             relay.setSoTimeout((int) (VideoTransport.KEEP_ALIVE_MILLIS * 2));
             assertThrows(SocketTimeoutException.class,

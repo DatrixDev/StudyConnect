@@ -1,9 +1,9 @@
-# Dịch vụ trích xuất nội dung cho Nexora AI. Chỉ chạy trong mạng nội bộ (n8n gọi tới), không mở ra Internet.
+
 FROM python:3.12-slim
 
-# LibreOffice (đọc DOC/XLS/PPT) nặng khoảng 500 MB: tắt bằng --build-arg INSTALL_LIBREOFFICE=false.
+
 ARG INSTALL_LIBREOFFICE=true
-# Ngôn ngữ OCR: tiếng Việt, tiếng Anh, tiếng Nhật.
+
 ARG OCR_LANGUAGES="tesseract-ocr-vie tesseract-ocr-eng tesseract-ocr-jpn"
 
 RUN apt-get update \

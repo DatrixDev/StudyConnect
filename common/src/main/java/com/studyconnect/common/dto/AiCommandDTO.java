@@ -2,18 +2,18 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Dữ liệu cho các action Nexora AI của protocol v3 (AI_STATUS, AI_CONVERSATION_*, AI_CHAT_*).
- * Mỗi action chỉ đọc các trường cần thiết; Server tự kiểm tra quyền với mọi mã được gửi lên.
- */
+
+
+
+
 public class AiCommandDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Tự chọn: có tài liệu phù hợp trong phạm vi được phép thì trả lời theo tài liệu, không thì trả lời thông thường. */
+
     public static final String MODE_AUTO = "AUTO";
-    /** Hỏi đáp thông thường, không tra cứu tài liệu. */
+
     public static final String MODE_CHAT = "CHAT";
-    /** Chỉ trả lời từ tài liệu; không tìm thấy thì báo không có thông tin. */
+
     public static final String MODE_DOCUMENTS = "DOCUMENTS";
 
     public static final String SOURCE_AI_ATTACHMENT = "ai_attachment";

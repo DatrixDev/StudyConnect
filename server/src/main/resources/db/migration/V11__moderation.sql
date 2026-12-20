@@ -1,35 +1,35 @@
--- V11 (Giai đoạn 2): báo cáo vi phạm chung, lịch sử kiểm duyệt, hạn chế quyền có thời hạn.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database rồi chạy thủ công, sau V10.
--- Cần MySQL >= 8.0.29. Chạy lại file này an toàn (CREATE ... IF NOT EXISTS, sao chép báo cáo cũ theo id).
---
--- Nguyên tắc:
---   * Chỉ tạo bảng mới và sao chép dữ liệu; KHÔNG sửa/xóa bảng document_reports (V9).
---     Báo cáo tài liệu cũ được chép sang content_reports (giữ id gốc ở legacy_document_report_id).
---     Từ V11, Server mới ghi báo cáo vào content_reports; Server bản cũ vẫn đọc/ghi document_reports.
---   * Hạn chế quyền được kiểm tra ngay lúc thực hiện action (expires_at so với thời điểm hiện tại),
---     trạng thái EXPIRED chỉ để hiển thị.
---
--- Hoàn tác (chỉ khi chủ dự án quyết định, sau khi sao lưu):
---   DROP TABLE IF EXISTS user_restrictions, moderation_actions, content_reports;
---   DELETE FROM schema_migrations WHERE version = 11;
--- Báo cáo gửi sau khi áp dụng V11 (bài viết, bình luận, người dùng, tài liệu mới) sẽ mất khi hoàn tác.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 USE studyconnect;
 
--- Báo cáo vi phạm cho bài viết, bình luận, tài liệu và tài khoản.
+
 CREATE TABLE IF NOT EXISTS content_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     target_type ENUM('POST', 'COMMENT', 'DOCUMENT', 'USER') NOT NULL,
     target_id BIGINT UNSIGNED NOT NULL,
-    -- Chủ nội dung tại thời điểm báo cáo (tác giả bài/bình luận, người tải tài liệu, tài khoản bị báo cáo).
+
     target_owner_id BIGINT UNSIGNED NULL,
     reporter_id BIGINT UNSIGNED NOT NULL,
     reason ENUM('SPAM', 'INAPPROPRIATE', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'MALWARE', 'MISINFORMATION', 'OTHER')
         NOT NULL,
     detail VARCHAR(1000) NULL,
     status ENUM('PENDING', 'IN_REVIEW', 'RESOLVED', 'DISMISSED') NOT NULL DEFAULT 'PENDING',
-    -- 1 khi còn mở; NULL khi đã đóng. Cho phép mỗi người chỉ có một báo cáo mở cho cùng nội dung.
+
     open_flag TINYINT GENERATED ALWAYS AS (IF(status IN ('PENDING', 'IN_REVIEW'), 1, NULL)) STORED,
     assigned_to BIGINT UNSIGNED NULL,
     resolution_note VARCHAR(500) NULL,
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS content_reports (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Lịch sử kiểm duyệt (ai làm gì với nội dung/người dùng nào, theo báo cáo nào). Chỉ ghi thêm.
+
 CREATE TABLE IF NOT EXISTS moderation_actions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Hạn chế một quyền của một người dùng trong một khoảng thời gian (expires_at NULL = vô thời hạn).
+
 CREATE TABLE IF NOT EXISTS user_restrictions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS user_restrictions (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- Chép báo cáo tài liệu cũ (V9). OPEN -> PENDING, WRONG_INFO -> MISINFORMATION.
+
 INSERT INTO content_reports (target_type, target_id, target_owner_id, reporter_id, reason, detail, status,
                              resolution_note, legacy_document_report_id, created_at, resolved_at)
 SELECT 'DOCUMENT', r.document_id, d.uploader_id, r.reporter_id,

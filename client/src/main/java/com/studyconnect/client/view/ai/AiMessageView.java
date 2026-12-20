@@ -37,15 +37,15 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** Một tin nhắn trong hội thoại Nexora AI lưu ở Server. */
+
 public final class AiMessageView extends JPanel {
-    /** Thao tác người dùng bấm trên một câu trả lời. */
+
     public interface Actions {
         void cancel(AiMessageDTO message);
 
         void retry(AiMessageDTO message);
 
-        /** Tiến trình của câu trả lời đang chờ ({@link AiJobEventDTO#QUEUED}/{@link AiJobEventDTO#RUNNING}); null nếu chưa biết. */
+
         default String progress(AiMessageDTO message) {
             return null;
         }
@@ -243,7 +243,7 @@ public final class AiMessageView extends JPanel {
         return epochMillis <= 0 ? "" : HOUR.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()));
     }
 
-    /** Nhãn cho biết câu trả lời dựa trên gì: Vision và OCR được phân biệt rõ. */
+
     static Pill analysisBadge(String analysis) {
         if (analysis == null) return null;
         return switch (analysis) {
@@ -278,7 +278,7 @@ public final class AiMessageView extends JPanel {
         return button;
     }
 
-    /** Nhãn bo tròn nhỏ. */
+
     static final class Pill extends JLabel {
         private final Color fill;
 
@@ -302,10 +302,10 @@ public final class AiMessageView extends JPanel {
         }
     }
 
-    /**
-     * Hiển thị HTML do {@link SafeMarkdown} tạo. Không cho sửa, không xử lý liên kết, không tải tài nguyên:
-     * nội dung chỉ chứa các thẻ định dạng do SafeMarkdown sinh ra.
-     */
+
+
+
+
     public static final class HtmlView extends JEditorPane {
         private final String bodyHtml;
 
@@ -320,7 +320,7 @@ public final class AiMessageView extends JPanel {
             setAlignmentX(Component.LEFT_ALIGNMENT);
         }
 
-        /** Đổi chế độ Sáng/Tối: dựng lại stylesheet theo màu mới. */
+
         @Override
         public void updateUI() {
             super.updateUI();

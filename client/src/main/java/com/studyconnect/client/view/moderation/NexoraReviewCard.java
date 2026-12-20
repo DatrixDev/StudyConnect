@@ -12,10 +12,10 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 
-/**
- * Khung "Nexora gợi ý" trong chi tiết báo cáo. Chỉ hiển thị đề xuất; mọi xử lý vẫn qua các nút của người kiểm duyệt
- * và Server không tự làm gì theo đề xuất này.
- */
+
+
+
+
 final class NexoraReviewCard extends JPanel {
     static final String DISCLAIMER = "AI chỉ gợi ý, có thể sai. Bạn quyết định bằng các nút xử lý bên dưới.";
 
@@ -70,7 +70,7 @@ final class NexoraReviewCard extends JPanel {
         body.setCaretPosition(0);
     }
 
-    /** Hiển thị đề xuất mới nhất của báo cáo (danh sách đã sắp mới nhất trước). */
+
     void showReviews(List<AiReviewDTO> reviews) {
         if (reviews == null || reviews.isEmpty()) {
             showMessage("Chưa phân tích", "Nexora chưa phân tích báo cáo này. Bấm \"Phân tích bằng Nexora\" để nhận "
@@ -129,7 +129,7 @@ final class NexoraReviewCard extends JPanel {
         return text.toString();
     }
 
-    /** Có cho phép yêu cầu phân tích không: cần quyền xử lý, báo cáo còn mở và không có phân tích đang chạy. */
+
     static boolean canAnalyze(ReportDTO report, boolean handle, boolean pending) {
         return report != null && handle && report.isOpen() && !pending;
     }

@@ -47,7 +47,7 @@ class AiChatServiceTest {
     private final InMemoryAiJobStore jobs = new InMemoryAiJobStore();
     private final List<long[]> eventUsers = new CopyOnWriteArrayList<>();
     private final List<AiJobEventDTO> events = new CopyOnWriteArrayList<>();
-    /** "userId|type|id" -> (tên, mime) */
+
     private final Map<String, String[]> allowed = new HashMap<>();
     private AiGateway gateway;
     private AiChatService service;
@@ -105,7 +105,7 @@ class AiChatServiceTest {
         while (System.currentTimeMillis() < deadline) {
             AiConversationStore.Message message = conversations.findMessage(messageId).orElseThrow();
             if (!AiMessageDTO.PENDING.equals(message.status())) {
-                // finished() lưu tin nhắn trước rồi mới ghi job/usage/sự kiện: chờ thêm cho đủ.
+
                 Thread.sleep(50);
                 return conversations.findMessage(messageId).orElseThrow();
             }
@@ -324,7 +324,7 @@ class AiChatServiceTest {
                 "Chỉ tạo lại câu trả lời mới nhất");
         assertThrows(IllegalArgumentException.class, () -> service.retry(AN, second.getUserMessage().getId()),
                 "Không tạo lại câu hỏi");
-        // Giữ câu trả lời mới lại để kiểm trạng thái chờ ngay sau khi tạo lại (transport giả trả lời tức thì).
+
         transport.hold();
         AiJobEventDTO retried = service.retry(AN, second.getMessage().getId());
         assertEquals(second.getMessage().getId(), retried.getMessage().getId(), "Thay nội dung của chính tin đó");

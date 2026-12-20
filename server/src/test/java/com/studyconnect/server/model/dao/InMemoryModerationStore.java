@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-/** ModerationStore trong bộ nhớ cho test; mô phỏng ràng buộc một báo cáo mở cho mỗi người/nội dung. */
+
 public class InMemoryModerationStore implements ModerationStore {
     private final Map<Long, ReportDTO> reports = new LinkedHashMap<>();
     private final Map<Long, RestrictionDTO> restrictions = new LinkedHashMap<>();
@@ -31,7 +31,7 @@ public class InMemoryModerationStore implements ModerationStore {
         this.clock = clock;
     }
 
-    /** Giả lập database chưa áp dụng V11 (SQLState 42S02). */
+
     public synchronized void simulateMissingTables(boolean missing) {
         this.missingTables = missing;
     }

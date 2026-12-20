@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Một trang kết quả của Moderator Center: chỉ một trong ba danh sách có dữ liệu tùy action. */
+
 public class ModerationPageDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

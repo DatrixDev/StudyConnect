@@ -28,13 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Kiểm tra SQL của Nexora AI (V13) trên MySQL thật, ghi rồi xóa dữ liệu thử.
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=AiMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- */
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class AiMySqlTest {
     private static final List<Long> users = new ArrayList<>();

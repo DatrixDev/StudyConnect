@@ -18,7 +18,7 @@ try {
         throw 'Packaged Client is missing. Run .\run-client.ps1 without -SkipBuild first.'
     }
 
-    # A running JVM keeps its own immutable JAR even when the IDE/Maven rebuilds elsewhere.
+
     $clientHash = (Get-FileHash -LiteralPath $clientJar -Algorithm SHA256).Hash
     $runtimeDirectory = Join-Path $PSScriptRoot ('.runtime/client/' + $clientHash)
     $runtimeJar = Join-Path $runtimeDirectory 'client.jar'

@@ -48,7 +48,7 @@ public class FileTransferServer {
     private volatile com.studyconnect.server.network.guard.ConnectionGuard guard =
             new com.studyconnect.server.network.guard.ConnectionGuard(10_000, 1_000_000);
 
-    /** Bật TLS trên cổng File Server; gọi trước {@link #run()}. */
+
     public void setTls(com.studyconnect.server.network.guard.ServerTls tls) {
         this.tls = tls == null ? com.studyconnect.server.network.guard.ServerTls.disabled() : tls;
     }
@@ -237,10 +237,10 @@ public class FileTransferServer {
         }
     }
 
-    /**
-     * Nhận mọi phiên truyền tệp thất bại (tải lên bị từ chối, sai phiên đăng nhập, vượt giới hạn phiên...) để ghi sự kiện
-     * bảo mật. Gọi trên luồng xử lý phiên đó; không được chặn lâu.
-     */
+
+
+
+
     public void setFailureListener(java.util.function.Consumer<TransferSnapshot> listener) {
         this.failureListener = listener;
     }

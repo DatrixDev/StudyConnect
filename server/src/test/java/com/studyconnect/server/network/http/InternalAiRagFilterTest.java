@@ -29,7 +29,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Bước lọc quyền RAG và tải tài liệu thư viện cho workflow n8n (Giai đoạn 4). */
+
 class InternalAiRagFilterTest {
     private static final String SECRET = "test-internal-secret";
     private static final byte[] PDF = "%PDF-1.7 giao trinh".getBytes(StandardCharsets.US_ASCII);
@@ -42,7 +42,7 @@ class InternalAiRagFilterTest {
     private final Map<Long, String> storedNames = new HashMap<>();
     private InternalAiHttpServer server;
 
-    /** Người dùng 7 xem được tài liệu 21, 23, tệp bài viết 1 và tệp AI 10 của mình; tài liệu 22 là của người khác. */
+
     private final AiAccess access = (userId, type, id) -> {
         if (userId != 7) return Optional.empty();
         String key = type + ":" + id;

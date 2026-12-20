@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Kiểm tra bảng màu dùng chung (spec §36): tương phản đủ đọc ở cả hai chế độ và đổi chế độ khi đang chạy. */
+
 class DesignTokensTest {
 
     @AfterEach
@@ -39,7 +39,7 @@ class DesignTokensTest {
             require(failures, mode, Token.SUCCESS, 4.5, Token.BACKGROUND, Token.SURFACE, Token.SUCCESS_SOFT);
             require(failures, mode, Token.WARNING, 4.5, Token.SURFACE, Token.WARNING_SOFT);
             require(failures, mode, Token.INFO, 4.5, Token.SURFACE, Token.INFO_SOFT);
-            // Chữ trắng trên nút chính là chữ đậm cỡ lớn: ngưỡng 3:1 (WCAG cho chữ lớn và thành phần giao diện).
+
             require(failures, mode, Token.ON_PRIMARY, 3.0, Token.PRIMARY, Token.PRIMARY_HOVER);
             require(failures, mode, Token.ON_PRIMARY, 4.5, Token.DANGER_SOLID, Token.SUCCESS_SOLID, Token.MEDIA_CONTROL);
             require(failures, mode, Token.PRIMARY, 3.0, Token.BACKGROUND, Token.SURFACE);
@@ -60,7 +60,7 @@ class DesignTokensTest {
         assertEquals(Token.PRIMARY.argb(Mode.LIGHT), Token.PRIMARY.argb(Mode.DARK), "Màu thương hiệu giữ nguyên");
         assertEquals(0xFF009B83, Token.PRIMARY.argb(Mode.LIGHT));
         assertEquals(0xFF073B70, Token.HEADING.argb(Mode.LIGHT), "Xanh navy của StudyConnect");
-        // Nền video luôn tối để chữ trắng trên khung gọi đọc được ở cả hai chế độ.
+
         assertTrue(luminance(Token.MEDIA_BACKGROUND, Mode.LIGHT) < 0.05);
     }
 

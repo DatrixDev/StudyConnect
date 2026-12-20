@@ -24,10 +24,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Gọi các lệnh học tập với Nexora AI (giao thức v3, Giai đoạn 5): tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu,
- * thống kê. Chấm điểm, lịch ôn tập và kiểm tra quyền đều do Server làm; Client chỉ gửi lựa chọn và hiển thị kết quả.
- */
+
+
+
+
 public class LearningClientService {
     private final TCPClient tcpClient;
     private final FileTransferClient fileClient;
@@ -41,7 +41,7 @@ public class LearningClientService {
         this.authToken = authToken;
     }
 
-    /** Server có tính năng học tập (giao thức v3 và database đã chạy V14). */
+
     public boolean isAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_AI_LEARNING);
     }
@@ -60,12 +60,12 @@ public class LearningClientService {
         return convert(send(ActionType.LEARNING_CANCEL, command), LearningEventDTO.class);
     }
 
-    /** Tải tệp lên làm nguồn riêng cho AI (nguồn ai_attachment), trả về mã tệp. */
+
     public long upload(File file, long maxBytes) throws IOException {
         return fileClient.uploadAiAttachment(file, authToken, maxBytes);
     }
 
-    // ------------------------------------------------------------------ tạo nội dung
+
 
     public Response<LearningEventDTO> summarize(LearningCommandDTO command) throws IOException {
         return convert(send(ActionType.SUMMARY_CREATE, command), LearningEventDTO.class);
@@ -79,7 +79,7 @@ public class LearningClientService {
         return convert(send(ActionType.FLASHCARD_GENERATE, command), LearningEventDTO.class);
     }
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     public Response<List<AiSummaryDTO>> summaries(int offset, int limit) throws IOException {
         return list(ActionType.SUMMARY_LIST, page(offset, limit), AiSummaryDTO[].class);
@@ -93,7 +93,7 @@ public class LearningClientService {
         return copy(send(ActionType.SUMMARY_DELETE, byId(id)), null);
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     public Response<List<QuizDTO>> quizzes(int offset, int limit) throws IOException {
         return list(ActionType.QUIZ_LIST, page(offset, limit), QuizDTO[].class);
@@ -113,7 +113,7 @@ public class LearningClientService {
         return copy(send(ActionType.QUIZ_DELETE, byId(id)), null);
     }
 
-    /** Bắt đầu (hoặc tiếp tục lần đang làm dở) với chế độ PRACTICE/EXAM. */
+
     public Response<QuizAttemptDTO> startAttempt(long quizId, String mode) throws IOException {
         LearningCommandDTO command = byId(quizId);
         command.setQuizMode(mode);
@@ -135,14 +135,14 @@ public class LearningClientService {
         return convert(send(ActionType.QUIZ_ATTEMPT_GET, byId(attemptId)), QuizAttemptDTO.class);
     }
 
-    /** Lịch sử làm bài; quizId null = mọi đề. */
+
     public Response<List<QuizAttemptDTO>> attempts(Long quizId, int offset, int limit) throws IOException {
         LearningCommandDTO command = page(offset, limit);
         command.setId(quizId);
         return list(ActionType.QUIZ_ATTEMPT_LIST, command, QuizAttemptDTO[].class);
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     public Response<List<FlashcardDeckDTO>> decks(int offset, int limit) throws IOException {
         return list(ActionType.FLASHCARD_DECK_LIST, page(offset, limit), FlashcardDeckDTO[].class);
@@ -166,7 +166,7 @@ public class LearningClientService {
         return copy(send(ActionType.FLASHCARD_DECK_DELETE, byId(id)), null);
     }
 
-    /** Thêm thẻ (id = bộ thẻ) hoặc sửa thẻ (cardId). */
+
     public Response<FlashcardDTO> saveCard(LearningCommandDTO command) throws IOException {
         return convert(send(ActionType.FLASHCARD_CARD_SAVE, command), FlashcardDTO.class);
     }
@@ -177,7 +177,7 @@ public class LearningClientService {
         return copy(send(ActionType.FLASHCARD_CARD_DELETE, command), null);
     }
 
-    /** Ghi kết quả ôn một thẻ (REMEMBERED/FORGOT); Server tính lịch ôn tiếp theo. */
+
     public Response<FlashcardDTO> review(long cardId, String result) throws IOException {
         LearningCommandDTO command = new LearningCommandDTO();
         command.setCardId(cardId);
@@ -185,7 +185,7 @@ public class LearningClientService {
         return convert(send(ActionType.FLASHCARD_REVIEW, command), FlashcardDTO.class);
     }
 
-    // ------------------------------------------------------------------ gợi ý
+
 
     public Response<RecommendationDTO> recommendations() throws IOException {
         return convert(send(ActionType.RECOMMENDATION_LIST, null), RecommendationDTO.class);
@@ -202,7 +202,7 @@ public class LearningClientService {
         return convert(send(ActionType.LEARNING_PREFERENCES_UPDATE, command), LearningCommandDTO.class);
     }
 
-    // ------------------------------------------------------------------ nội bộ
+
 
     private static LearningCommandDTO byId(long id) {
         LearningCommandDTO command = new LearningCommandDTO();

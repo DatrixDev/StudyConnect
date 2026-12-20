@@ -17,12 +17,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Kiểm tra dữ liệu model trả về trước khi lưu database. Model có thể trả JSON thiếu trường, đáp án ngoài phạm vi,
- * lựa chọn trùng hoặc câu hỏi lặp: những mục sai bị loại; còn quá ít mục hợp lệ thì cả yêu cầu thất bại với thông báo rõ
- * (mã REJECTED để người dùng thấy đúng nguyên nhân).
- * Mọi văn bản bị loại ký tự điều khiển và cắt theo giới hạn của database.
- */
+
+
+
+
+
+
 public final class LearningContentValidator {
     static final int MAX_QUESTION_CHARS = 1_000;
     static final int MAX_OPTION_CHARS = 300;
@@ -37,7 +37,7 @@ public final class LearningContentValidator {
     private LearningContentValidator() {
     }
 
-    /** Ít nhất một nửa số mục được yêu cầu phải hợp lệ. */
+
     static int minimumAccepted(int requested) {
         return Math.max(1, (requested + 1) / 2);
     }
@@ -140,7 +140,7 @@ public final class LearningContentValidator {
             raw.add(clean(option.getAsString(), MAX_OPTION_CHARS, false));
         }
         if (raw.size() < MIN_OPTIONS || raw.size() > MAX_OPTIONS) return null;
-        // "A. ...", "B) ..." chỉ bỏ khi mọi lựa chọn đều có tiền tố theo đúng thứ tự.
+
         boolean lettered = true;
         for (int index = 0; index < raw.size() && lettered; index++) {
             var matcher = LETTER_PREFIX.matcher(raw.get(index));
@@ -196,7 +196,7 @@ public final class LearningContentValidator {
         return clean(element.getAsString(), max, multiline);
     }
 
-    /** Bỏ ký tự điều khiển; một dòng thì gộp khoảng trắng; nhiều dòng thì giữ xuống dòng. Cắt theo {@code max}. */
+
     public static String clean(String value, int max, boolean multiline) {
         if (value == null) return null;
         String result = CONTROL.matcher(value).replaceAll("");

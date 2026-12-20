@@ -3,15 +3,15 @@ package com.studyconnect.server.service.learning;
 import com.studyconnect.common.dto.LearningCommandDTO;
 import com.studyconnect.server.model.dao.LearningStore.Progress;
 
-/**
- * Lịch ôn ngắt quãng (biến thể đơn giản của SM-2, tính ở Server):
- * <ul>
- *   <li>Nhớ: chuỗi nhớ +1; lần 1 ôn lại sau 1 ngày, lần 2 sau 3 ngày, sau đó khoảng cách nhân với hệ số dễ
- *       (2,5, giảm 0,15 cho mỗi lần quên, thấp nhất 1,3), tối đa 365 ngày.</li>
- *   <li>Quên: chuỗi nhớ về 0, số lần quên +1, ôn lại sau 10 phút (cùng buổi học).</li>
- * </ul>
- * Thẻ "đã thuộc" khi khoảng cách ôn từ {@link #MASTERED_INTERVAL_DAYS} ngày trở lên.
- */
+
+
+
+
+
+
+
+
+
 public final class SpacedRepetition {
     public static final int MASTERED_INTERVAL_DAYS = 21;
     public static final int MAX_INTERVAL_DAYS = 365;

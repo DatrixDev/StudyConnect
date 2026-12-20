@@ -29,11 +29,11 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Vẽ màn hình đăng nhập và các trang chính của Client ở chế độ Sáng/Tối, hai kích thước và tỉ lệ phóng (spec §36–37:
- * kiểm tra resize/DPI). Ảnh lưu ở {@code client/target/ui-screenshots}; test kiểm tra nền đúng chế độ, không có nhãn
- * bị cắt chữ, và đổi chế độ khi đang chạy được lưu lại.
- */
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.gui", matches = "true")
 class ClientThemeRenderTest {
     private static final Path OUTPUT = Path.of("target", "ui-screenshots");
@@ -65,7 +65,7 @@ class ClientThemeRenderTest {
                 try {
                     login.addNotify();
                     login.validate();
-                    // Nửa trái là ảnh minh họa thương hiệu (luôn sáng); chỉ đo độ sáng phần biểu mẫu bên phải.
+
                     capture(login, prefix + "-login", variant.mode(), problems, 0.5);
                 } finally {
                     login.dispose();
@@ -141,7 +141,7 @@ class ClientThemeRenderTest {
         });
     }
 
-    /** Mục sidebar tìm theo tên trợ năng; không dùng getText vì nút khác (ví dụ "Tài liệu" của khung soạn bài) trùng chữ. */
+
     private static void clickMenu(List<AbstractButton> buttons, String text) {
         AbstractButton button = buttons.stream().filter(candidate -> candidate instanceof SidebarMenuButton
                         && text.equals(candidate.getAccessibleContext().getAccessibleName()))
@@ -166,7 +166,7 @@ class ClientThemeRenderTest {
         Container content = window instanceof RootPaneContainer root ? root.getContentPane() : window;
         int width = Math.max(1, content.getWidth());
         int height = Math.max(1, content.getHeight());
-        // Vẽ theo tỉ lệ màn hình (HiDPI) như khi hiện thật, để chữ không lệch vài điểm ảnh so với số đo.
+
         java.awt.geom.AffineTransform screen = window.getGraphicsConfiguration().getDefaultTransform();
         BufferedImage image = new BufferedImage((int) Math.ceil(width * screen.getScaleX()),
                 (int) Math.ceil(height * screen.getScaleY()), BufferedImage.TYPE_INT_RGB);

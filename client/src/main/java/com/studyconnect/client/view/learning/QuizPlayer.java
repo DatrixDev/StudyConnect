@@ -11,10 +11,10 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Làm bài và xem kết quả một lần làm bài. Đáp án đúng chỉ có khi Server đã trả về (sau khi nộp bài ở chế độ kiểm tra,
- * hoặc sau khi trả lời từng câu ở chế độ luyện tập); Client không tự chấm.
- */
+
+
+
+
 final class QuizPlayer extends JPanel {
     private static final Color CORRECT_FILL = MainTheme.SUCCESS_SOFT;
     private static final Color WRONG_FILL = MainTheme.DANGER_SOFT;
@@ -140,7 +140,7 @@ final class QuizPlayer extends JPanel {
         return card;
     }
 
-    /** Phím tắt khi làm bài: 1–6 chọn đáp án, ←/→ chuyển câu. */
+
     private void installKeys() {
         InputMap input = getInputMap(WHEN_IN_FOCUSED_WINDOW);
         ActionMap actions = getActionMap();
@@ -176,7 +176,7 @@ final class QuizPlayer extends JPanel {
         return isShowing() && attempt != null && !attempt.submitted();
     }
 
-    /** Hiển thị lần làm bài (đang làm hoặc đã nộp). Giữ câu đang xem khi cùng một lần làm bài được cập nhật. */
+
     void show(QuizAttemptDTO value) {
         boolean same = attempt != null && value != null && attempt.getId() == value.getId();
         attempt = value;
@@ -434,7 +434,7 @@ final class QuizPlayer extends JPanel {
         return minutes < 60 ? minutes + " phút " + (seconds % 60) + " giây" : (minutes / 60) + " giờ " + (minutes % 60) + " phút";
     }
 
-    // Kiểm thử
+
     String progressText() {
         return progress.getString();
     }

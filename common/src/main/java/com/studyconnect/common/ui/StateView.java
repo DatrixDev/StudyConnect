@@ -9,10 +9,10 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 
-/**
- * Trạng thái đang tải / trống / lỗi dùng chung cho Client và GUI Server (spec §36). Mỗi trạng thái có biểu tượng và tiêu
- * đề riêng nên không chỉ dựa vào màu; lỗi có nút "Thử lại" khi màn hình cung cấp thao tác tải lại.
- */
+
+
+
+
 public class StateView extends JPanel {
 
     public enum Kind {
@@ -83,12 +83,12 @@ public class StateView extends JPanel {
         return show(Kind.EMPTY, text == null || text.isBlank() ? "Chưa có dữ liệu" : text, hint, null, null);
     }
 
-    /** Trống kèm một thao tác gợi ý, ví dụ "Xóa bộ lọc" hoặc "Tạo mới". */
+
     public StateView showEmpty(String text, String hint, String actionText, Runnable onAction) {
         return show(Kind.EMPTY, text == null || text.isBlank() ? "Chưa có dữ liệu" : text, hint, actionText, onAction);
     }
 
-    /** Lỗi; có nút "Thử lại" khi {@code retry} khác null. */
+
     public StateView showError(String text, Runnable retry) {
         return show(Kind.ERROR, "Không tải được dữ liệu",
                 text == null || text.isBlank() ? "Đã xảy ra lỗi. Hãy thử lại sau." : text,
@@ -117,7 +117,7 @@ public class StateView extends JPanel {
         return this;
     }
 
-    /** Độ rộng tối đa của chữ trước khi xuống dòng (pixel). */
+
     public void setTextWidth(int width) {
         textWidth = Math.max(160, width);
         title.setText(wrap(titleText));
@@ -172,7 +172,7 @@ public class StateView extends JPanel {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
     }
 
-    /** Biểu tượng vẽ bằng Java2D theo token màu, nên đổi theo chế độ Sáng/Tối. */
+
     private static final class StateIcon extends JComponent {
         private Kind kind = Kind.EMPTY;
         private int phase;
@@ -221,7 +221,7 @@ public class StateView extends JPanel {
                         g.fill(new Ellipse2D.Double(x + c - d / 2, dot - d / 2, d, d));
                     }
                     default -> {
-                        // Khay trống
+
                         double w = r * 2.1;
                         double h = r * 1.5;
                         double left = x + c - w / 2;

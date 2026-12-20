@@ -11,18 +11,18 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
-/**
- * Giới hạn đăng nhập sai và đăng ký theo cửa sổ trượt, lưu trong bộ nhớ.
- *
- * <p>Ba khóa đếm độc lập cho đăng nhập sai, mỗi khóa vượt ngưỡng thì bị chặn {@code lockMillis}:</p>
- * <ul>
- *   <li>IP + tài khoản: ngưỡng thấp (mặc định 5), chặn dò mật khẩu một tài khoản từ một máy.</li>
- *   <li>IP: ngưỡng trung bình (mặc định 20), chặn một máy dò nhiều tài khoản.</li>
- *   <li>Tài khoản: ngưỡng cao (mặc định 50), chặn dò phân tán nhưng hạn chế việc người khác
- *       cố tình làm khóa đăng nhập của một tài khoản.</li>
- * </ul>
- * Đăng nhập đúng xóa bộ đếm IP + tài khoản (không xóa bộ đếm IP để tránh "rửa" bằng tài khoản của mình).
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public final class LoginRateLimiter {
     public static final int DEFAULT_PAIR_LIMIT = 5;
     public static final int DEFAULT_IP_LIMIT = 20;
@@ -49,7 +49,7 @@ public final class LoginRateLimiter {
         private long lockedUntil;
     }
 
-    /** Kết quả kiểm tra; {@code retryAfterMillis} > 0 khi đang bị chặn. */
+
     public record Decision(boolean allowed, long retryAfterMillis) {
         public long retryAfterMinutes() {
             return Math.max(1, (retryAfterMillis + 59_999) / 60_000);
@@ -76,7 +76,7 @@ public final class LoginRateLimiter {
         this.clock = clock;
     }
 
-    /** Kiểm tra trước khi xác minh mật khẩu. Không tốn lượt. */
+
     public synchronized Decision checkLogin(String ip, String account) {
         long now = clock.getAsLong();
         sweepIfNeeded(now);
@@ -85,11 +85,11 @@ public final class LoginRateLimiter {
         return new Decision(wait <= 0, Math.max(0, wait));
     }
 
-    /**
-     * Ghi một lần đăng nhập sai.
-     *
-     * @return true nếu lần sai này làm một khóa đếm bắt đầu bị chặn (để ghi sự kiện bảo mật đúng một lần)
-     */
+
+
+
+
+
     public synchronized boolean recordFailure(String ip, String account) {
         long now = clock.getAsLong();
         boolean locked = hit(pairKey(ip, account), pairLimit, now);
@@ -102,7 +102,7 @@ public final class LoginRateLimiter {
         counters.remove(pairKey(ip, account));
     }
 
-    /** Ghi nhận một lần đăng ký từ IP; false nếu IP đã vượt giới hạn đăng ký trong một giờ. */
+
     public synchronized boolean tryRegister(String ip) {
         if (ip == null) return true;
         long now = clock.getAsLong();
@@ -114,10 +114,10 @@ public final class LoginRateLimiter {
         return true;
     }
 
-    /**
-     * Một khóa đếm đang chặn. {@code kind}: PAIR (IP + tài khoản), IP, ACCOUNT, REGISTER (đăng ký từ IP).
-     * {@code key} dùng cho {@link #unblock(String)}.
-     */
+
+
+
+
     public record Block(String key, String kind, String ip, String account, long blockedUntil) {
         public String kindLabel() {
             return switch (kind) {
@@ -130,7 +130,7 @@ public final class LoginRateLimiter {
         }
     }
 
-    /** Các khóa đang bị chặn tại thời điểm gọi, hết hạn muộn nhất trước. */
+
     public synchronized List<Block> activeBlocks() {
         long now = clock.getAsLong();
         List<Block> blocks = new ArrayList<>();
@@ -161,7 +161,7 @@ public final class LoginRateLimiter {
         return blocks;
     }
 
-    /** Gỡ chặn một khóa (quản trị viên xác nhận là người dùng thật); true nếu khóa tồn tại. */
+
     public synchronized boolean unblock(String key) {
         return key != null && counters.remove(key) != null;
     }

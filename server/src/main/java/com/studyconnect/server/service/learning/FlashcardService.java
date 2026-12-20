@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
 
-/**
- * Bộ thẻ ghi nhớ của người dùng: tạo tay hoặc bằng Nexora AI, sửa/thêm/xóa thẻ, ôn tập ngắt quãng
- * ({@link SpacedRepetition}). Chỉ chủ bộ thẻ xem và sửa được.
- */
+
+
+
+
 public final class FlashcardService {
     public static final int MAX_CARDS_PER_DECK = 500;
 
@@ -49,7 +49,7 @@ public final class FlashcardService {
         return toDto(deck, cards);
     }
 
-    /** Bộ thẻ tự soạn (không dùng AI). */
+
     public FlashcardDeckDTO create(long userId, LearningCommandDTO command) throws SQLException {
         if (command == null) throw new IllegalArgumentException("Thiếu thông tin bộ thẻ");
         String title = LearningService.requiredTitle(command.getTitle());
@@ -79,7 +79,7 @@ public final class FlashcardService {
         if (!store.deleteDeck(deckId, userId)) throw new NoSuchElementException("Không tìm thấy bộ thẻ");
     }
 
-    /** Sửa thẻ khi có {@code cardId}; nếu không, thêm thẻ vào bộ {@code id}. */
+
     public FlashcardDTO save(long userId, LearningCommandDTO command) throws SQLException {
         if (command == null) throw new IllegalArgumentException("Thiếu nội dung thẻ");
         String front = required(command.getFront(), LearningCommandDTO.MAX_FRONT_LENGTH, "Mặt trước", false);
@@ -112,7 +112,7 @@ public final class FlashcardService {
         if (!store.deleteCard(card.id())) throw new NoSuchElementException("Không tìm thấy thẻ");
     }
 
-    /** Ghi kết quả ôn một thẻ và trả về lịch ôn mới. */
+
     public FlashcardDTO review(long userId, long cardId, String result) throws SQLException {
         String value = result == null ? "" : result.trim().toUpperCase(Locale.ROOT);
         if (!LearningCommandDTO.REVIEW_REMEMBERED.equals(value) && !LearningCommandDTO.REVIEW_FORGOT.equals(value)) {

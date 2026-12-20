@@ -40,7 +40,7 @@ class ServerMenuSmokeTest {
                 }
                 assertEquals(List.of("dashboard", "network", "users", "content", "moderation", "communication",
                         "files", "ai", "roles", "security", "audit", "backup", "logs", "settings"), visited);
-                // Menu cuối vẫn nằm trong vùng nhìn thấy hoặc cuộn được ở 1280x720.
+
                 JButton settings = buttons.stream().filter(b -> "Cài đặt Server".equals(b.getText())).findFirst()
                         .orElseThrow();
                 assertNotNull(SwingUtilities.getAncestorOfClass(JScrollPane.class, settings));

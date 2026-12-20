@@ -23,7 +23,7 @@ const securityRequest = (overrides = {}) => ({ body: { version: 3, kind: 'securi
     firstAt: '2026-12-20T01:00:00+07:00', lastAt: '2026-12-20T02:00:00+07:00' }],
   notableEvents: [], ...overrides } });
 
-// ------------------------------------------------------------------ gợi ý kiểm duyệt
+
 
 test('moderation/validate: nhận yêu cầu v3 hợp lệ, chép đúng bằng chứng, bỏ khóa thống kê lạ', async () => {
   const value = await first('insight/validate-moderation.js', { input: moderationRequest() });
@@ -106,7 +106,7 @@ test('moderation/format: đọc JSON trong ```, chuẩn hóa nhãn, không vi ph
   assert.equal(missing.response.error.code, 'MODEL_NOT_FOUND');
 });
 
-// ------------------------------------------------------------------ phân tích bảo mật
+
 
 test('security/validate: khoảng thời gian 1-168 giờ, mức độ lạ thành INFO, cắt danh sách', async () => {
   const value = await first('insight/validate-security.js', { input: securityRequest() });

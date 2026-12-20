@@ -7,11 +7,11 @@ import java.io.PushbackReader;
 import java.io.Reader;
 import java.util.Locale;
 
-/**
- * Tách tệp .sql thành từng câu lệnh theo đúng quy tắc của trình khách {@code mysql}: dấu phân cách mặc định ";",
- * chỉ thị {@code DELIMITER} (dùng cho trigger), chuỗi '...' "..." `...` có ký tự thoát, chú thích -- # và /* *&#47;.
- * Chú thích điều kiện {@code /*! ... *&#47;} được giữ lại vì MySQL thực thi nó; các chú thích khác bị bỏ.
- */
+
+
+
+
+
 public final class SqlScriptReader implements Closeable {
     private static final String DIRECTIVE = "DELIMITER";
     private final PushbackReader input;
@@ -22,7 +22,7 @@ public final class SqlScriptReader implements Closeable {
         this.input = new PushbackReader(reader instanceof BufferedReader ? reader : new BufferedReader(reader), 16);
     }
 
-    /** Câu lệnh tiếp theo (đã bỏ dấu phân cách), hoặc null khi hết tệp. */
+
     public String next() throws IOException {
         StringBuilder statement = new StringBuilder();
         int normalRun = 0;
@@ -82,10 +82,10 @@ public final class SqlScriptReader implements Closeable {
     }
 
     private boolean readDelimiterDirective() throws IOException {
-        // Bỏ khoảng trắng đầu dòng (không qua dòng mới) để nhận cả "  DELIMITER ;;".
+
         int c;
         while ((c = input.read()) == ' ' || c == '\t') {
-            // bỏ qua: khoảng trắng đầu câu lệnh không ảnh hưởng nội dung
+
         }
         if (c >= 0) input.unread(c);
         char[] head = new char[DIRECTIVE.length() + 1];
@@ -128,7 +128,7 @@ public final class SqlScriptReader implements Closeable {
         return c == expected;
     }
 
-    /** "--" chỉ là chú thích khi theo sau là khoảng trắng, xuống dòng hoặc hết tệp (quy tắc của MySQL). */
+
     private boolean dashCommentFollows() throws IOException {
         int second = input.read();
         int third = input.read();
@@ -140,7 +140,7 @@ public final class SqlScriptReader implements Closeable {
     private void skipLine() throws IOException {
         int c;
         while ((c = input.read()) >= 0 && c != '\n') {
-            // bỏ qua
+
         }
         atLineStart = true;
     }

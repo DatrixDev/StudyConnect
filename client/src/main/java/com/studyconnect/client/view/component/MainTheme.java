@@ -187,7 +187,7 @@ public final class MainTheme {
             protected void paintComponent(Graphics graphics) {
                 if (primary) {
                     Graphics2D g = quality(graphics);
-                    // Nút chính bị vô hiệu dùng nền chìm để chữ mờ vẫn đọc được và không trông như bấm được.
+
                     g.setColor(!isEnabled() ? SURFACE_SUNKEN : getModel().isRollover() ? PRIMARY_HOVER : TEAL);
                     g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
                     g.dispose();

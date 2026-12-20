@@ -112,7 +112,7 @@ class VideoRelayServerTest {
         byte[] chunk = MediaPacket.videoChunk(callId, 1, 0, 1, new byte[10], 0, 10);
         assertNull(MediaPacket.readVideoChunk(chunk, 0, MediaPacket.VIDEO_HEADER_LENGTH - 1));
         chunk[MediaPacket.CALL_ID_LENGTH + 4] = 0;
-        chunk[MediaPacket.CALL_ID_LENGTH + 5] = 5; // chunkIndex 5 >= chunkCount 1
+        chunk[MediaPacket.CALL_ID_LENGTH + 5] = 5;
         assertNull(MediaPacket.readVideoChunk(chunk, 0, chunk.length));
     }
 

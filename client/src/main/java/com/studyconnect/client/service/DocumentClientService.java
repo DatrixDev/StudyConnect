@@ -39,7 +39,7 @@ public class DocumentClientService {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_DOCUMENT_LIBRARY);
     }
 
-    /** Server có thống kê đóng góp và bảng xếp hạng (giao thức v3, migration V12 hoặc chế độ tương thích). */
+
     public boolean isStatsAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_DOCUMENT_STATS);
     }

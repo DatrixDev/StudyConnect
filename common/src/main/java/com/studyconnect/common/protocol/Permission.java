@@ -4,11 +4,11 @@ import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Danh mục quyền của StudyConnect. Mã ({@link #name()}) khớp cột {@code permissions.code}
- * trong migration V10. Server là nơi quyết định quyền; Client chỉ dùng danh sách này để
- * ẩn/hiện giao diện.
- */
+
+
+
+
+
 public enum Permission {
     PROFILE_UPDATE(Category.USER, "Sửa hồ sơ cá nhân và ảnh đại diện"),
     USER_FOLLOW(Category.USER, "Theo dõi người dùng khác"),
@@ -57,7 +57,7 @@ public enum Permission {
     SECURITY_MANAGE(Category.SYSTEM, "Quản lý bảo mật cấp cao"),
     AUDIT_LOG_VIEW(Category.SYSTEM, "Xem nhật ký kiểm toán");
 
-    /** Nhóm quyền, khớp cột {@code permissions.category}. */
+
     public enum Category {
         USER("Người dùng"),
         MODERATION("Kiểm duyệt"),
@@ -91,7 +91,7 @@ public enum Permission {
         return description;
     }
 
-    /** Trả về null khi mã không thuộc danh mục (ví dụ quyền do Server mới hơn thêm vào). */
+
     public static Permission fromCode(String code) {
         if (code == null || code.isBlank()) return null;
         try {

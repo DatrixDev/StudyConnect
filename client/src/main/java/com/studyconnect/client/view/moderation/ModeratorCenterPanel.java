@@ -22,10 +22,10 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 
-/**
- * Moderator Center trong Client: hàng chờ báo cáo vi phạm, hạn chế quyền và lịch sử kiểm duyệt.
- * Chỉ hiện với người có quyền REPORT_VIEW hoặc CONTENT_MODERATE; Server kiểm tra lại mọi thao tác.
- */
+
+
+
+
 public class ModeratorCenterPanel extends JPanel {
     public interface Actions {
         void loadReports(ModerationCommandDTO filter);
@@ -36,11 +36,11 @@ public class ModeratorCenterPanel extends JPanel {
         void restrictOwner(ReportDTO report);
         void liftRestriction(RestrictionDTO restriction);
 
-        /** Giai đoạn 6: tải đề xuất của Nexora cho báo cáo (khi Server bật AI_MODERATION). */
+
         default void loadAiReviews(ReportDTO report) {
         }
 
-        /** Giai đoạn 6: yêu cầu Nexora phân tích báo cáo; kết quả về qua sự kiện MODERATION_AI_UPDATED. */
+
         default void analyzeReport(ReportDTO report) {
         }
     }
@@ -117,7 +117,7 @@ public class ModeratorCenterPanel extends JPanel {
         this.actions = actions;
     }
 
-    /** Ẩn/hiện tab và nút theo quyền hiện tại (Server vẫn kiểm tra lại). */
+
     public void applyPermissions() {
         boolean history = CurrentUser.has(Permission.MODERATION_HISTORY_VIEW);
         tabs.setEnabledAt(1, history);
@@ -129,7 +129,7 @@ public class ModeratorCenterPanel extends JPanel {
         showRestriction(restrictions.list.getSelectedValue());
     }
 
-    /** Gọi khi trang được mở hoặc cần tải lại. */
+
     public void refreshSelectedTab() {
         switch (tabs.getSelectedIndex()) {
             case 1 -> reloadRestrictions(restrictions.page);
@@ -168,7 +168,7 @@ public class ModeratorCenterPanel extends JPanel {
         return tabs.getSelectedIndex();
     }
 
-    // ===== Bố cục =====
+
 
     private JComponent createHeader() {
         JPanel header = new JPanel(new BorderLayout(12, 0));
@@ -326,7 +326,7 @@ public class ModeratorCenterPanel extends JPanel {
         return area;
     }
 
-    // ===== Tải dữ liệu =====
+
 
     private void reloadReports(int page) {
         if (actions == null || !CurrentUser.has(Permission.REPORT_VIEW)) {
@@ -365,7 +365,7 @@ public class ModeratorCenterPanel extends JPanel {
         if (report != null && actions != null) actions.updateReport(report, operation, contentStatus);
     }
 
-    // ===== Chi tiết =====
+
 
     private void showReport(ReportDTO report) {
         boolean handle = CurrentUser.has(Permission.REPORT_HANDLE);
@@ -396,9 +396,9 @@ public class ModeratorCenterPanel extends JPanel {
         restrictButton.setEnabled(CurrentUser.has(Permission.USER_RESTRICT) && hasOwner);
     }
 
-    // ===== Nexora gợi ý =====
 
-    /** Server có bật AI_MODERATION không (Controller đặt theo tính năng Server báo khi kết nối). */
+
+
     public void setAiAvailable(boolean available) {
         aiAvailable = available;
         aiReportId = 0;
@@ -413,7 +413,7 @@ public class ModeratorCenterPanel extends JPanel {
             aiReviews = List.of();
             return;
         }
-        // Tải lại khi đổi báo cáo hoặc báo cáo đổi trạng thái (để thấy quyết định cuối cùng).
+
         boolean changed = report.getId() != aiReportId || !java.util.Objects.equals(report.getStatus(), aiReportStatus);
         aiReportId = report.getId();
         aiReportStatus = report.getStatus();
@@ -436,7 +436,7 @@ public class ModeratorCenterPanel extends JPanel {
                 : report != null && !report.isOpen() ? "Báo cáo đã đóng" : pending ? "Nexora đang phân tích" : null);
     }
 
-    /** Đề xuất của một báo cáo (mới nhất trước); bỏ qua nếu người dùng đã chọn báo cáo khác. */
+
     public void showAiReviews(long reportId, List<AiReviewDTO> reviews) {
         if (reportId != aiReportId) return;
         aiReviews = reviews == null ? List.of() : List.copyOf(reviews);
@@ -444,7 +444,7 @@ public class ModeratorCenterPanel extends JPanel {
         updateAnalyzeButton(reports.list.getSelectedValue());
     }
 
-    /** Một đề xuất vừa đổi trạng thái (yêu cầu mới hoặc sự kiện MODERATION_AI_UPDATED). */
+
     public void showAiReview(AiReviewDTO review) {
         if (review == null || review.getReportId() != aiReportId) return;
         java.util.List<AiReviewDTO> merged = new java.util.ArrayList<>();
@@ -462,7 +462,7 @@ public class ModeratorCenterPanel extends JPanel {
     }
 
     boolean aiCardVisible() { return aiCard.isVisible(); }
-    /** Dùng trong test (kể cả test của Controller): nội dung thẻ Nexora gợi ý. */
+
     public String aiCardText() { return aiCard.bodyText(); }
     String aiCardStatus() { return aiCard.statusText(); }
     JButton aiAnalyzeButton() { return aiCard.analyzeButton(); }
@@ -559,7 +559,7 @@ public class ModeratorCenterPanel extends JPanel {
         return text == null || text.isBlank() ? "--" : text;
     }
 
-    // ===== Danh sách có phân trang =====
+
 
     private static final class PagedList<T> {
         final DefaultListModel<T> model = new DefaultListModel<>();
@@ -611,7 +611,7 @@ public class ModeratorCenterPanel extends JPanel {
             cards.show(host, "message");
         }
 
-        /** Lỗi tải: xóa danh sách; {@code retry} = có nút "Thử lại" tải lại trang đang xem (không có khi thiếu quyền). */
+
         void showError(String text, boolean retry) {
             state.showError(text, retry ? () -> pageLoader.accept(page) : null);
             cards.show(host, "message");
@@ -659,7 +659,7 @@ public class ModeratorCenterPanel extends JPanel {
         }
     }
 
-    // ===== Hiển thị dòng =====
+
 
     private abstract static class RowRenderer<T> extends JPanel implements ListCellRenderer<T> {
         final JLabel badge = new JLabel("", SwingConstants.CENTER);
@@ -744,12 +744,12 @@ public class ModeratorCenterPanel extends JPanel {
         }
     }
 
-    /** Dùng trong test: các nút đang bật cho báo cáo đang chọn. */
+
     List<String> enabledReportButtons() {
         return java.util.Arrays.stream(reportButtons()).filter(JButton::isEnabled).map(JButton::getText).toList();
     }
 
-    /** Dùng trong test (kể cả test của Controller): chọn một báo cáo như khi người dùng bấm vào danh sách. */
+
     public void selectReportForTest(ReportDTO report) {
         reports.model.clear();
         reports.model.addElement(report);

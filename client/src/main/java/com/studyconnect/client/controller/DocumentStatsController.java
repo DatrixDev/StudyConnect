@@ -14,9 +14,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-/** Tab "Đóng góp của tôi" và "Bảng xếp hạng" của trang Tài liệu: tải nền, bỏ kết quả cũ, làm mới khi có thay đổi. */
+
 public class DocumentStatsController implements AutoCloseable {
-    /** Bảng xếp hạng được Server giữ 60 giây; Client không hỏi lại sớm hơn khi chỉ chuyển tab. */
+
     static final long LEADERBOARD_REFRESH_MILLIS = 60_000L;
 
     private final DocumentsPage page;
@@ -47,7 +47,7 @@ public class DocumentStatsController implements AutoCloseable {
         tcpClient.addServerEventListener(ServerEventType.DOCUMENT_UPDATED, documentListener);
     }
 
-    /** Gọi khi mở trang Tài liệu. */
+
     public void onPageShown() {
         if (closed) return;
         page.setStatsAvailable(service.isAvailable() && service.isStatsAvailable());
@@ -142,7 +142,7 @@ public class DocumentStatsController implements AutoCloseable {
         tcpClient.removeServerEventListener(ServerEventType.DOCUMENT_UPDATED, documentListener);
     }
 
-    /** Test: số lần đã yêu cầu thống kê và bảng xếp hạng. */
+
     int statsRequests() {
         return statsGeneration;
     }

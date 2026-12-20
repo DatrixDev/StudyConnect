@@ -21,7 +21,7 @@
     </properties>
 
     <profiles>
-        <!-- Verify/package without replacing classes used by a running IDE application. -->
+
         <profile>
             <id>isolated-build</id>
             <build>

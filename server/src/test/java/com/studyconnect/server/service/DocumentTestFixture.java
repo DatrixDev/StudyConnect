@@ -82,7 +82,7 @@ public final class DocumentTestFixture {
         return documents.saveUpload(plan, UUID.randomUUID() + "." + plan.format().extension(), sha(meta.getRequestId()));
     }
 
-    /** SHA-256 giả lập khác nhau cho mỗi lần tải lên (test chống trùng dùng hàm này với cùng nội dung). */
+
     public static String sha(String content) throws Exception {
         byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
                 .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));

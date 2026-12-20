@@ -2,13 +2,13 @@ package com.studyconnect.server.security;
 
 import java.util.function.LongSupplier;
 
-/**
- * Phiên đăng nhập quản trị trên GUI Server. Chỉ nằm trong bộ nhớ của tiến trình Server, không phải session
- * token của Client. Tự hết hạn sau {@link #IDLE_TIMEOUT_MILLIS} không thao tác.
- */
+
+
+
+
 public final class AdminSession {
     public static final long IDLE_TIMEOUT_MILLIS = 30L * 60 * 1000;
-    /** Ghi vào cột source_ip của nhật ký để phân biệt thao tác từ GUI Server. */
+
     public static final String SOURCE = "server-gui";
 
     private final long userId;
@@ -39,7 +39,7 @@ public final class AdminSession {
         return startedAt;
     }
 
-    /** Quyền đọc được lần gần nhất; chỉ dùng để hiển thị. Mọi thao tác đều kiểm tra lại qua AdminConsoleService. */
+
     public UserAccess lastKnownAccess() {
         return access;
     }

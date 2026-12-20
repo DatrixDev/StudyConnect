@@ -717,7 +717,7 @@ public class MessagesPanel extends JPanel {
                 new EmptyBorder(8, 14, 8, 14)));
         composer.setLineWrap(true);
         composer.setWrapStyleWord(true);
-        // Match message rendering and allow fallback to the system's emoji fonts.
+
         composer.setFont(new Font(Font.DIALOG, Font.PLAIN, 14));
         composer.setBorder(new EmptyBorder(6, 10, 6, 10));
         composer.setToolTipText("Nhập tin nhắn (Enter để gửi, Shift+Enter để xuống dòng)");

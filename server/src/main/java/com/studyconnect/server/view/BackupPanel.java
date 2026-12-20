@@ -7,10 +7,10 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Map;
 
-/**
- * Trang "Sao lưu &amp; khôi phục" (spec §27–28): danh sách bản sao lưu đọc từ thư mục sao lưu, trạng thái kiểm tra
- * khôi phục, lịch tự động, lịch sử khôi phục. Mọi thao tác chạy phía Server và cần quyền BACKUP_MANAGE.
- */
+
+
+
+
 public class BackupPanel extends JPanel {
     private final InfoCardPanel status = new InfoCardPanel("Trạng thái sao lưu");
     private final DataTablePanel<BackupRecord> backups = new DataTablePanel<>(
@@ -133,7 +133,7 @@ public class BackupPanel extends JPanel {
         return status;
     }
 
-    /** Thời gian ISO-8601 trong bản ghi sao lưu → giờ địa phương. */
+
     public static String time(String iso) {
         if (iso == null || iso.isBlank()) return "--";
         try {

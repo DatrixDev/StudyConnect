@@ -1,4 +1,4 @@
-// Grant lập chỉ mục phải đúng mục đích INDEX và đúng tài liệu được yêu cầu.
+
 const request = $('Validate Ingest').first().json;
 const auth = $input.first().json;
 const grant = auth.body ?? {};

@@ -2,7 +2,7 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/** Một cột trong biểu đồ theo thời gian (ngày, tuần hoặc tháng theo giờ của Server). */
+
 public class StatsPointDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

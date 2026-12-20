@@ -23,14 +23,14 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.Locale;
 
-/**
- * TLS cho TCP Server và File Server trên chính cổng đang dùng (không đổi port).
- *
- * <p>Bản ghi TLS luôn bắt đầu bằng byte 0x16 (handshake), còn khung giao thức cũ bắt đầu bằng độ dài
- * {@code writeUTF} (byte đầu 0x00). Server đọc byte đầu tiên để biết Client có dùng TLS hay không:
- * {@code optional} nhận cả hai (để chuyển dần Client cũ), {@code required} chỉ nhận TLS.
- * Chỉ bật TLS 1.3/1.2 với bộ mã mặc định của JDK; không tự viết thuật toán mã hóa.</p>
- */
+
+
+
+
+
+
+
+
 public final class ServerTls {
     public enum Mode { OFF, OPTIONAL, REQUIRED }
 
@@ -42,11 +42,11 @@ public final class ServerTls {
     private final SSLSocketFactory factory;
     private final Status status;
 
-    /** Kết nối đã qua bước nhận biết TLS: đọc từ {@code input}, ghi vào {@code socket}. */
+
     public record Opened(Socket socket, InputStream input, boolean encrypted) {
     }
 
-    /** Trạng thái hiển thị ở Trung tâm bảo mật; không chứa mật khẩu keystore. */
+
     public record Status(Mode mode, boolean ready, String detail, String subject, String fingerprint,
                          long notAfter) {
         public String modeLabel() {
@@ -79,10 +79,10 @@ public final class ServerTls {
         };
     }
 
-    /**
-     * Tạo theo cấu hình. Keystore PKCS12 hỏng hoặc thiếu mật khẩu: {@code required} ném lỗi (không chạy dạng rõ khi
-     * quản trị viên đã yêu cầu TLS), {@code optional} chạy như cũ và báo lỗi ở Trung tâm bảo mật.
-     */
+
+
+
+
     public static ServerTls create(String modeText, String keystorePath, char[] password) {
         Mode mode = parseMode(modeText);
         if (mode == Mode.OFF) return disabled();
@@ -128,10 +128,10 @@ public final class ServerTls {
         return mode;
     }
 
-    /**
-     * Nhận biết và bắt tay TLS nếu cần. Đọc dùng timeout hiện có của socket (Client cũ có thể chưa gửi gì ngay),
-     * riêng bước bắt tay TLS giới hạn {@code handshakeTimeoutMillis}.
-     */
+
+
+
+
     public Opened open(Socket raw, int handshakeTimeoutMillis) throws IOException {
         if (mode == Mode.OFF) return new Opened(raw, raw.getInputStream(), false);
         InputStream in = raw.getInputStream();
@@ -171,7 +171,7 @@ public final class ServerTls {
         throw new GeneralSecurityException("keystore không có khóa riêng kèm chứng chỉ X.509");
     }
 
-    /** Dấu vân tay SHA-256 của chứng chỉ, dạng AB:CD:..., dùng để ghim ở Client. */
+
     public static String fingerprint(X509Certificate certificate) throws GeneralSecurityException {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
         return HexFormat.ofDelimiter(":").withUpperCase().formatHex(digest);

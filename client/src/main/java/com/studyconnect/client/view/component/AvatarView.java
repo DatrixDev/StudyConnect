@@ -111,7 +111,7 @@ public class AvatarView extends JComponent {
         }
         service.load(ownerId, url, image -> {
             if (!url.equals(avatarSource)) {
-                return; // avatar đã được đổi sang nguồn khác trong lúc tải
+                return;
             }
             if (image != null) {
                 avatarImage = image;

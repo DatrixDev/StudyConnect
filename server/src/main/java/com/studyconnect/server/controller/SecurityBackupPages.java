@@ -45,10 +45,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-/**
- * Trang "Trung tâm bảo mật" và "Sao lưu &amp; khôi phục" của GUI Server. Mọi thao tác kiểm quyền phía Server
- * ({@link ServerController#runPrivileged}) và ghi audit; không hiển thị mật khẩu, token hay khóa API.
- */
+
+
+
+
 final class SecurityBackupPages {
     private static final String[] LOGIN_TYPES = {"LOGIN_FAILED"};
     private static final String[] BLOCKED_TYPES = {"LOGIN_RATE_LIMITED", "REGISTER_RATE_LIMITED"};
@@ -69,9 +69,9 @@ final class SecurityBackupPages {
         this.owner = owner;
     }
 
-    // ------------------------------------------------------------------ khởi tạo
 
-    /** Tạo dịch vụ sao lưu và lịch tự động. Lỗi cấu hình chỉ làm trang Sao lưu báo lỗi, không chặn GUI. */
+
+
     void startBackups() {
         try {
             ServerConfig config = ServerConfig.current();
@@ -100,7 +100,7 @@ final class SecurityBackupPages {
 
                 @Override
                 public void backupFailed(BackupService.Kind kind, String error) {
-                    // Thông báo thất bại (spec §27): nhật ký lỗi + sự kiện bảo mật mức Cao hiện ở Trung tâm bảo mật.
+
                     ServerLog.getInstance().error(ServerLog.Category.ERROR, "Sao lưu thất bại: " + error);
                     owner.auditService.securityEvent("BACKUP_FAILED", AuditService.SEVERITY_HIGH, null, null, null,
                             BackupRecord.kindLabel(kind.name()) + ": " + error);
@@ -210,7 +210,7 @@ final class SecurityBackupPages {
                 BackupPanel.historyDetail(row)));
     }
 
-    // ------------------------------------------------------------------ Trung tâm bảo mật
+
 
     private UserAccess access() {
         AdminSession session = owner.adminSession;
@@ -462,7 +462,7 @@ final class SecurityBackupPages {
         }, this::refreshRestrictions);
     }
 
-    // ------------------------------------------------------------------ Sao lưu & khôi phục
+
 
     private BackupService requireService() {
         BackupService service = backups;
@@ -612,7 +612,7 @@ final class SecurityBackupPages {
         ServerTheme.showDetail(owner.view, title, (result.ok() ? "Đạt.\n\n" : "KHÔNG ĐẠT.\n\n") + result.detail());
     }
 
-    /** Khôi phục thật: dừng TCP Server, xem kế hoạch, gõ tên bản sao lưu, nhập lại mật khẩu (spec §28, §30). */
+
     private void restore(BackupRecord row) {
         BackupService service = requireService();
         if (service == null) return;
@@ -763,7 +763,7 @@ final class SecurityBackupPages {
         }, this::refreshBackups);
     }
 
-    // ------------------------------------------------------------------ tiện ích
+
 
     private static long sum(Map<String, Long> counts, String... types) {
         long total = 0;

@@ -5,15 +5,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/**
- * Đọc phiên bản schema từ bảng schema_migrations (có từ V10). Chỉ để cảnh báo lúc khởi động: Server vẫn chạy
- * ở chế độ tương thích khi database cũ hơn, không tự chạy migration.
- */
+
+
+
+
 public final class SchemaStatus {
-    /** Phiên bản migration mà mã hiện tại cần để bật đầy đủ các chức năng. */
+
     public static final int REQUIRED_VERSION = 15;
 
-    /** Chức năng mỗi migration bật thêm; thiếu migration nào thì chức năng đó chạy chế độ tương thích. */
+
     private static final java.util.Map<Integer, String> FEATURES = java.util.Map.of(
             10, "phân quyền RBAC và nhật ký kiểm toán",
             11, "báo cáo vi phạm, kiểm duyệt và hạn chế quyền",

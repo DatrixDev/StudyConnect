@@ -50,7 +50,7 @@ public class DocumentService {
         return dao;
     }
 
-    /** Bật quota, đếm lượt tải/xem chống tự tăng và bảng xếp hạng (Giai đoạn 3). */
+
     public void useStats(DocumentStatsService stats) {
         this.stats = stats;
         if (stats != null) {
@@ -110,7 +110,7 @@ public class DocumentService {
 
     public Saved saveUpload(UploadPlan plan, String storedName, String sha256) throws SQLException {
         requireTarget(plan.uploaderId(), plan.visibility(), plan.studyGroupId() == null ? 0 : plan.studyGroupId());
-        // Chống spam: một người không tải lại đúng tệp mình đã chia sẻ (tải lại cùng yêu cầu vẫn được, do Client thử lại).
+
         Optional<DocumentDTO> duplicate = dao.findOwnDuplicate(plan.uploaderId(), sha256, plan.requestId());
         if (duplicate.isPresent()) {
             throw new IllegalStateException("Bạn đã chia sẻ tệp này trong tài liệu \"" + duplicate.get().getTitle()
@@ -166,7 +166,7 @@ public class DocumentService {
         return new Readable(document, storedName);
     }
 
-    /** Ghi lượt tải; người tải lên tự tải tài liệu của mình không được tính. */
+
     public void recordDownload(long userId, DocumentDTO document) {
         if (document == null) return;
         DocumentStatsService counter = stats;
@@ -178,11 +178,11 @@ public class DocumentService {
         try {
             dao.incrementDownloads(document.getId());
         } catch (SQLException ignored) {
-            // Lượt tải không được tính không làm hỏng việc tải tệp.
+
         }
     }
 
-    /** Ghi lượt xem (mở chi tiết hoặc xem trước); chỉ có từ V12. */
+
     public void recordView(long userId, DocumentDTO document) {
         DocumentStatsService counter = stats;
         if (counter != null) counter.recordView(userId, document);

@@ -53,7 +53,7 @@ async def extract(file: UploadFile = File(...), x_extractor_key: str = Header(de
         return result
     except extractor_core.ExtractionError as error:
         return _error(error.status, error.code, str(error))
-    except Exception:  # không trả chi tiết nội bộ cho client
+    except Exception:
         return _error(500, "EXTRACT_FAILED", "Không trích xuất được nội dung tệp")
 
 

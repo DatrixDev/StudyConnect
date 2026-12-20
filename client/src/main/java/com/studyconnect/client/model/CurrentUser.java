@@ -19,9 +19,9 @@ public final class CurrentUser {
     private static volatile String role;
     private static volatile Set<Permission> permissions = Set.of();
     private static volatile List<String> roles = List.of();
-    /** Hạn chế quyền đang hiệu lực (kiểm duyệt viên đặt); quyền tự khôi phục khi hết hạn. */
+
     private static volatile List<RestrictionDTO> restrictions = List.of();
-    /** False khi Server cũ (giao thức &lt; 3) không gửi danh sách quyền. */
+
     private static volatile boolean accessKnown;
 
     private CurrentUser() {
@@ -39,7 +39,7 @@ public final class CurrentUser {
         applyAccess(authResponse.getAccess());
     }
 
-    /** Cập nhật quyền khi Server gửi PERMISSIONS_CHANGED hoặc trả lời GET_MY_PERMISSIONS. */
+
     public static void setAccess(AccessDTO access) {
         if (access != null) applyAccess(access);
     }
@@ -58,13 +58,13 @@ public final class CurrentUser {
         accessKnown = true;
     }
 
-    /** Các hạn chế còn hiệu lực tại thời điểm hiện tại. */
+
     public static List<RestrictionDTO> activeRestrictions() {
         long now = System.currentTimeMillis();
         return restrictions.stream().filter(restriction -> restriction.isActiveAt(now)).toList();
     }
 
-    /** Hạn chế đang chặn quyền này (hạn chế kéo dài nhất), nếu có. */
+
     public static Optional<RestrictionDTO> restriction(Permission permission) {
         if (permission == null) return Optional.empty();
         long now = System.currentTimeMillis();
@@ -79,17 +79,17 @@ public final class CurrentUser {
         return Optional.ofNullable(longest);
     }
 
-    /** Câu giải thích khi quyền bị hạn chế, hoặc null. */
+
     public static String restrictionMessage(Permission permission) {
         return restriction(permission).map(restriction -> restriction.message(System.currentTimeMillis()))
                 .orElse(null);
     }
 
-    /**
-     * Quyền của tài khoản hiện tại, chỉ dùng để ẩn/hiện giao diện; Server luôn kiểm tra lại.
-     * Với Server cũ không có phân quyền: mọi người có quyền nhóm người dùng, tài khoản ADMIN cũ có thêm
-     * quyền kiểm duyệt và quản trị (không có quyền hệ thống).
-     */
+
+
+
+
+
     public static boolean has(Permission permission) {
         if (permission == null) return false;
         if (accessKnown) return permissions.contains(permission) && restriction(permission).isEmpty();
@@ -109,7 +109,7 @@ public final class CurrentUser {
         return roles;
     }
 
-    /** Tên vai trò hiển thị, ví dụ "Kiểm duyệt viên, Thành viên". */
+
     public static String rolesText() {
         if (!accessKnown) return isAdmin() ? "Quản trị viên" : "Thành viên";
         List<String> labels = new ArrayList<>();
@@ -152,7 +152,7 @@ public final class CurrentUser {
         role = newRole;
     }
 
-    /** Vai trò cũ (cột users.role) lấy từ hồ sơ; chỉ dùng khi Server không gửi danh sách quyền. */
+
     public static boolean isAdmin() {
         return "ADMIN".equalsIgnoreCase(role);
     }

@@ -22,10 +22,10 @@ import java.util.Set;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Trang "Tài khoản": dùng bảng chung {@link DataTablePanel} (tìm kiếm, bộ lọc, sắp xếp, phân trang, nhấp đúp hoặc Enter để
- * xem chi tiết, menu chuột phải, trạng thái đang tải / trống / lỗi). Thao tác trên tài khoản cần chọn một dòng.
- */
+
+
+
+
 public class UserManagementPanel extends JPanel {
     private static final DateTimeFormatter DATE_TIME =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
@@ -55,7 +55,7 @@ public class UserManagementPanel extends JPanel {
         for (String role : DefaultRoles.SYSTEM_CODES) {
             table.addFilter("Tất cả vai trò", role, user -> role.equalsIgnoreCase(user.role()));
         }
-        // Hành vi do ServerController gắn qua add...Listener; nút cần dòng được chọn cũng có trong menu chuột phải.
+
         refreshButton = table.addAction("Làm mới", false, false, ignored -> { });
         detailButton = table.addAction("Xem chi tiết", false, true, ignored -> { });
         roleButton = table.addAction("Vai trò…", false, true, ignored -> { });
@@ -74,7 +74,7 @@ public class UserManagementPanel extends JPanel {
         return table.getSelected();
     }
 
-    /** Bảng bên trong, dùng cho test. */
+
     DataTablePanel<AdminUserDTO> table() {
         return table;
     }

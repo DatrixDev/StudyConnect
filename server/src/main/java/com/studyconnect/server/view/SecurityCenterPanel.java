@@ -8,17 +8,17 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Map;
 
-/**
- * Trung tâm bảo mật (spec §33): tổng quan theo khoảng thời gian, sự kiện bảo mật tìm phía Server,
- * IP/tài khoản đang bị chặn, phân tích theo luật và báo cáo Nexora. Chỉ hiển thị số liệu đo được;
- * không hiện mật khẩu, token hay nội dung riêng tư.
- */
+
+
+
+
+
 public class SecurityCenterPanel extends JPanel {
-    /** Cảnh báo tổng hợp ở tab Tổng quan. */
+
     public record Alert(String severity, String title, String detail) {
     }
 
-    /** Một mục đang bị hạn chế: từ bộ chống dò mật khẩu hoặc từ giới hạn kết nối. */
+
     public record Restriction(String source, String kind, String subject, String state, String detail, String key) {
         public boolean removable() {
             return key != null;
@@ -161,7 +161,7 @@ public class SecurityCenterPanel extends JPanel {
         return WINDOW_HOURS[index < 0 ? 2 : index];
     }
 
-    /** Khoảng tìm sự kiện, 0 = mọi lúc. */
+
     public int eventHours() {
         int index = eventWindow.getSelectedIndex();
         return index < 0 ? 24 : index >= WINDOW_HOURS.length ? 0 : WINDOW_HOURS[index];

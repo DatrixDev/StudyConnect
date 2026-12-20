@@ -293,7 +293,7 @@ public class ServerFrame extends JFrame {
         addMenu(upper, "Nhật ký hệ thống", "audit", LOGS_PAGE, false);
         addMenu(upper, "Cài đặt Server", "settings", SETTINGS_PAGE, false);
 
-        // 11 mục menu: cho phép cuộn khi cửa sổ thấp (1280x720) thay vì cắt mất mục cuối.
+
         JPanel upperHolder = new JPanel(new BorderLayout());
         upperHolder.setOpaque(false);
         upperHolder.add(upper, BorderLayout.NORTH);
@@ -676,12 +676,12 @@ public class ServerFrame extends JFrame {
     public BackupPanel getBackupPanel() { return backupPanel; }
     public ModerationPanel getModerationPanel() { return moderationPanel; }
 
-    /** Trang bị chặn khi guard trả về false (ví dụ chưa đăng nhập quản trị hoặc thiếu quyền). */
+
     public void setPageGuard(java.util.function.Predicate<String> guard) {
         pageGuard = guard == null ? page -> true : guard;
     }
 
-    /** Mở trang như khi bấm menu (vẫn đi qua guard). */
+
     public void openPage(String page) {
         for (JButton button : menuButtons) {
             if (page.equals(button.getClientProperty("page"))) {
@@ -691,7 +691,7 @@ public class ServerFrame extends JFrame {
         }
     }
 
-    /** Mở trang bỏ qua guard; chỉ dùng sau khi đã kiểm tra quyền. */
+
     public void openPageUnchecked(String page) {
         java.util.function.Predicate<String> guard = pageGuard;
         pageGuard = ignored -> true;

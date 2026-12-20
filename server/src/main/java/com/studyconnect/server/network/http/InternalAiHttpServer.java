@@ -31,26 +31,26 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * HTTP nội bộ cho workflow n8n của Nexora AI. Mọi endpoint (trừ /health) cần header
- * {@code X-StudyConnect-Internal-Secret}. Endpoint này KHÔNG được mở ra Internet: production bind vào
- * IP Tailscale/LAN của máy chủ (cấu hình {@code ai.http.bind.host}, {@code ai.http.port}).
- *
- * <ul>
- *   <li>{@code GET /internal/ai/health}</li>
- *   <li>{@code GET /internal/ai/auth-check}</li>
- *   <li>{@code POST /internal/ai/rag/authorize} — body {@code {"sessionToken": "<grant>"}}: chỉ nhận grant token
- *       ngắn hạn do Server cấp cho từng câu hỏi (trường giữ tên cũ để workflow hiện tại không phải sửa).</li>
- *   <li>{@code GET /internal/ai/attachments/{id}/metadata|content} — tệp đính kèm bài viết đang hiển thị.</li>
- *   <li>{@code GET /internal/ai/ai-attachments/{id}/metadata|content} — tệp người dùng tải lên riêng cho AI;
- *       cần thêm header {@code X-StudyConnect-AI-Grant} là grant của đúng câu hỏi đang xử lý tệp đó.</li>
- *   <li>{@code POST /internal/ai/rag/filter} — body {@code {"grantToken": "...", "candidates": [{"sourceType", "id"}]}}:
- *       Server trả về các nguồn người hỏi được phép xem (kèm tên lấy từ database). Workflow phải gọi bước này
- *       với kết quả tìm kiếm Qdrant trước khi đưa đoạn tài liệu cho model.</li>
- *   <li>{@code GET /internal/ai/documents/{id}/metadata|content} — tài liệu thư viện đang hiển thị; cần header
- *       {@code X-StudyConnect-AI-Grant} là grant cấp cho đúng tài liệu đó (nạp tài liệu hoặc hỏi về tài liệu).</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class InternalAiHttpServer {
     public static final String SECRET_ENV = "STUDYCONNECT_AI_INTERNAL_SECRET";
     static final String SECRET_HEADER = "X-StudyConnect-Internal-Secret";
@@ -59,7 +59,7 @@ public class InternalAiHttpServer {
     static final int MAX_FILTER_BODY = 64 * 1024;
     static final int MAX_FILTER_CANDIDATES = 50;
 
-    /** Nguồn dữ liệu tệp; tách ra để kiểm thử không cần MySQL. */
+
     public interface AttachmentSource {
         Optional<PostAttachmentDAO.AiDocumentMetadata> postMetadata(long id) throws SQLException;
 
@@ -78,7 +78,7 @@ public class InternalAiHttpServer {
                                         Long documentId, String purpose, boolean openScope) {
     }
 
-    /** Tài liệu thư viện cho workflow nạp tài liệu; tách ra để kiểm thử không cần MySQL. */
+
     public interface LibrarySource {
         Optional<DocumentDTO> document(long id) throws SQLException;
 
@@ -127,15 +127,15 @@ public class InternalAiHttpServer {
     private HttpServer server;
     private ExecutorService executor;
 
-    /** Cấu hình từ server.properties, secret từ biến môi trường. */
+
     public InternalAiHttpServer(ServerConfig config) {
         this(config, null, null);
     }
 
-    /**
-     * @param access  kiểm tra quyền nguồn tài liệu (null: chưa bật lọc RAG, endpoint trả 503)
-     * @param library tài liệu thư viện (null: endpoint tài liệu trả 404)
-     */
+
+
+
+
     public InternalAiHttpServer(ServerConfig config, AiAccess access, LibrarySource library) {
         this(config.getAiHttpBindHost(), config.getAiHttpPort(), System.getenv(SECRET_ENV),
                 Paths.get(config.getUploadDirectory()), Paths.get(config.getAiUploadDirectory()),
@@ -260,7 +260,7 @@ public class InternalAiHttpServer {
                 return;
             }
             if (com.studyconnect.server.backup.MaintenanceMode.getDefault().enabled()) {
-                // Đang bảo trì (có thể đang thay thư mục tệp khi khôi phục): n8n nhận 503 và tự thử lại sau.
+
                 exchange.sendResponseHeaders(503, -1);
                 return;
             }
@@ -315,7 +315,7 @@ public class InternalAiHttpServer {
             exchange.sendResponseHeaders(400, -1);
             return;
         }
-        // Chỉ chấp nhận grant ngắn hạn; session token đăng nhập không còn được gửi ra ngoài và bị từ chối.
+
         Optional<AiRequestGrants.Grant> grant = grants.find(request.token());
         if (grant.isEmpty()) {
             sendJson(exchange, 401, new RagAuthorizeResponse(false, 0, null, null, null, null, false));
@@ -326,7 +326,7 @@ public class InternalAiHttpServer {
                 value.aiAttachmentId(), value.documentId(), value.purpose(), value.openScope()));
     }
 
-    /** Giữ lại các nguồn người hỏi được phép xem, theo phạm vi của grant. */
+
     private void filter(HttpExchange exchange) throws IOException, SQLException {
         if (access == null) {
             exchange.sendResponseHeaders(503, -1);
@@ -370,7 +370,7 @@ public class InternalAiHttpServer {
         sendJson(exchange, 200, new FilterResponse(allowed));
     }
 
-    /** Grant gắn với một tệp chỉ cho phép đúng tệp đó; grant mở cho phép mọi nguồn người hỏi có quyền xem. */
+
     static boolean withinScope(AiRequestGrants.Grant grant, String type, long id) {
         if (grant.openScope()) return !AiCommandDTO.SOURCE_AI_ATTACHMENT.equals(type);
         return switch (type) {
@@ -470,7 +470,7 @@ public class InternalAiHttpServer {
         sendFile(exchange, aiDirectory, attachment.storagePath(), attachment.mimeType(), attachment.originalName());
     }
 
-    /** Đường dẫn dạng {prefix}{id}/metadata hoặc {prefix}{id}/content; null nếu sai định dạng. */
+
     static Target parse(String path, String prefix) {
         if (path == null || !path.startsWith(prefix)) return null;
         String rest = path.substring(prefix.length());
@@ -506,7 +506,7 @@ public class InternalAiHttpServer {
         }
         exchange.getResponseHeaders().set("Content-Type",
                 mimeType == null || mimeType.isBlank() ? "application/octet-stream" : mimeType);
-        // Bộ tách văn bản (ai-document-extractor) nhận dạng định dạng theo đuôi tên tệp.
+
         exchange.getResponseHeaders().set("Content-Disposition", contentDisposition(fileName));
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.sendResponseHeaders(200, size);
@@ -515,7 +515,7 @@ public class InternalAiHttpServer {
         }
     }
 
-    /** Tên tệp ASCII an toàn cho header, kèm filename* UTF-8 (RFC 6266) để giữ tên tiếng Việt. */
+
     static String contentDisposition(String fileName) {
         String name = fileName == null ? "" : fileName.replaceAll("[\\r\\n\"\\\\/;]", "_").strip();
         if (name.isEmpty()) return "attachment";
@@ -530,7 +530,7 @@ public class InternalAiHttpServer {
         try {
             exchange.sendResponseHeaders(status, -1);
         } catch (IOException | RuntimeException ignored) {
-            // Header đã được gửi trước đó; chỉ cần đóng kết nối.
+
         }
     }
 

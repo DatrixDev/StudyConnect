@@ -8,17 +8,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Định dạng tệp Nexora AI đọc được. Đây là danh sách gốc: Client dùng cho hộp chọn tệp, Server dùng để kiểm tra
- * tệp tải lên, và {@code ai-document-extractor/formats.py} phải khớp (test Python đối chiếu với tệp này).
- *
- * <ul>
- *   <li>{@link #GROUP_OFFICE}: PDF và Office mới, đọc trực tiếp; trang PDF không có chữ thì OCR.</li>
- *   <li>{@link #GROUP_LEGACY_OFFICE}: Office cũ, đổi định dạng bằng LibreOffice headless trong thư mục tạm cô lập.</li>
- *   <li>{@link #GROUP_TEXT}, {@link #GROUP_CODE}: văn bản UTF-8; mã nguồn chỉ được đọc, không bao giờ chạy.</li>
- *   <li>{@link #GROUP_IMAGE}: OCR lấy chữ; nếu model có Vision thì gửi thêm ảnh để AI mô tả nội dung hình.</li>
- * </ul>
- */
+
+
+
+
+
+
+
+
+
+
+
 public final class AiFormats {
     public static final String GROUP_OFFICE = "OFFICE";
     public static final String GROUP_LEGACY_OFFICE = "LEGACY_OFFICE";
@@ -31,7 +31,7 @@ public final class AiFormats {
             return GROUP_IMAGE.equals(group);
         }
 
-        /** Tệp văn bản thuần: Server kiểm tra UTF-8 thay cho chữ ký nhị phân. */
+
         public boolean plainText() {
             return GROUP_TEXT.equals(group) || GROUP_CODE.equals(group);
         }

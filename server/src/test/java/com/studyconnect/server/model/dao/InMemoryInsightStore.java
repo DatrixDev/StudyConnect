@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
-/** InsightStore trong bộ nhớ cho test: dữ liệu bằng chứng và số liệu sự kiện do test đặt sẵn. */
+
 public class InMemoryInsightStore implements InsightStore {
     private final LongSupplier clock;
     private final AtomicLong ids = new AtomicLong();
@@ -24,7 +24,7 @@ public class InMemoryInsightStore implements InsightStore {
     private final Map<Long, Review> reviews = new LinkedHashMap<>();
     private final Map<Long, SecurityReport> securityReports = new LinkedHashMap<>();
 
-    // Số liệu sự kiện: khóa là danh sách loại sự kiện nối bằng dấu phẩy.
+
     public final Map<String, List<SourceCount>> byIp = new HashMap<>();
     public final Map<String, List<SourceCount>> byLogin = new HashMap<>();
     public final Map<String, List<SourceCount>> byUser = new HashMap<>();
@@ -32,7 +32,7 @@ public class InMemoryInsightStore implements InsightStore {
     public final List<SourceCount> successAfterFailures = new ArrayList<>();
     public final List<NewIpLogin> newIpLogins = new ArrayList<>();
     public final List<EventCount> eventCounts = new ArrayList<>();
-    /** Ghi lại ngưỡng tối thiểu được hỏi cho từng truy vấn (để kiểm tra luật dùng đúng ngưỡng). */
+
     public final Map<String, Integer> minimums = new HashMap<>();
     public volatile long lastSince;
 
@@ -44,7 +44,7 @@ public class InMemoryInsightStore implements InsightStore {
         return String.join(",", types);
     }
 
-    // ------------------------------------------------------------------ bằng chứng
+
 
     @Override
     public synchronized Optional<ReportContext> report(long reportId) {
@@ -77,7 +77,7 @@ public class InMemoryInsightStore implements InsightStore {
         return list.size() > limit ? list.subList(0, limit) : list;
     }
 
-    // ------------------------------------------------------------------ đề xuất
+
 
     @Override
     public synchronized long createReview(NewReview review) {
@@ -149,7 +149,7 @@ public class InMemoryInsightStore implements InsightStore {
                 .count();
     }
 
-    // ------------------------------------------------------------------ bảo mật
+
 
     @Override
     public synchronized List<EventCount> eventCounts(long sinceMillis) {
@@ -260,7 +260,7 @@ public class InMemoryInsightStore implements InsightStore {
         return null;
     }
 
-    /** Thêm một đề xuất có sẵn (ví dụ đề xuất PENDING của lần chạy trước). */
+
     public synchronized long seedPendingReview(long reportId, long requestedBy, long createdAt) {
         long id = ids.incrementAndGet();
         reviews.put(id, new Review(id, reportId, "POST", 1, requestedBy, "user" + requestedBy, PENDING, null, null,

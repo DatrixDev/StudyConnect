@@ -1,4 +1,4 @@
-// Kết quả Qdrant (từng đoạn) -> điểm cao nhất của mỗi tài liệu. Server lọc lại theo quyền xem.
+
 const request = $('Validate Request').first().json;
 const embed = $('Embed Profile').first().json;
 const search = $input.first().json;
@@ -10,7 +10,7 @@ if (embed.statusCode !== 200 || !Array.isArray(embed.body?.embeddings?.[0])) {
   return reply(503, { success: false, error: { code: 'EMBEDDING_UNAVAILABLE', message: 'Máy AI chưa tạo được embedding' } });
 }
 if (search.statusCode === 404) {
-  // Chưa có tài liệu nào được lập chỉ mục: không phải lỗi, chỉ là chưa có gợi ý theo nội dung.
+
   return reply(200, { success: true, documents: [], note: 'NO_INDEX' });
 }
 if (search.statusCode !== 200) {

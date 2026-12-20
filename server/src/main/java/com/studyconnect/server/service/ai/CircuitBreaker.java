@@ -2,11 +2,11 @@ package com.studyconnect.server.service.ai;
 
 import java.util.function.LongSupplier;
 
-/**
- * Ngắt mạch cho một dịch vụ phía sau: sau {@code failureThreshold} lỗi liên tiếp thì từ chối ngay mọi yêu cầu trong
- * {@code openMillis}; hết thời gian đó cho đúng một yêu cầu thử (HALF_OPEN). Yêu cầu thử thành công thì đóng lại,
- * thất bại thì ngắt tiếp. Nhờ vậy khi n8n/Ollama sập, người dùng nhận lỗi ngay thay vì chờ hết timeout.
- */
+
+
+
+
+
 public final class CircuitBreaker {
     public enum State { CLOSED, OPEN, HALF_OPEN }
 
@@ -33,7 +33,7 @@ public final class CircuitBreaker {
         return name;
     }
 
-    /** true: được phép gọi; phải báo lại bằng onSuccess/onFailure/release. */
+
     public synchronized boolean tryAcquire() {
         switch (state) {
             case CLOSED -> {
@@ -69,7 +69,7 @@ public final class CircuitBreaker {
         if (state == State.CLOSED && consecutiveFailures >= failureThreshold) open();
     }
 
-    /** Yêu cầu kết thúc mà không nói lên tình trạng dịch vụ (ví dụ người dùng hủy). */
+
     public synchronized void release() {
         if (state == State.HALF_OPEN) trialInFlight = false;
     }
@@ -85,7 +85,7 @@ public final class CircuitBreaker {
         return state;
     }
 
-    /** Số mili giây còn lại trước khi cho yêu cầu thử; 0 nếu không ngắt. */
+
     public synchronized long retryAfterMillis() {
         if (state != State.OPEN) return 0;
         return Math.max(0, openedAt + openMillis - clock.getAsLong());

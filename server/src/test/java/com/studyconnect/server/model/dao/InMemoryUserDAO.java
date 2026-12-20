@@ -24,7 +24,7 @@ public class InMemoryUserDAO extends UserDAO {
 
     private final Map<Long, String> passwordHashes = new ConcurrentHashMap<>();
 
-    /** Đặt mật khẩu (băm PBKDF2 như thật) để kiểm thử đăng nhập. */
+
     public void setPassword(long id, String password) {
         passwordHashes.put(id, com.studyconnect.server.util.PasswordUtils.hash(password));
     }

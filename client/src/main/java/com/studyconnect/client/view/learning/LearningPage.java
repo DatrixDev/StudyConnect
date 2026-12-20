@@ -14,10 +14,10 @@ import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Trang "Học tập với Nexora": Tóm tắt, Trắc nghiệm, Thẻ ghi nhớ, Gợi ý tài liệu, Thống kê.
- * Trang chỉ hiển thị; mọi thao tác đi qua {@link Actions} (controller gọi Server ở luồng nền rồi gọi lại panel).
- */
+
+
+
+
 public class LearningPage extends JPanel {
     public static final int TAB_SUMMARY = 0;
     public static final int TAB_QUIZ = 1;
@@ -25,11 +25,11 @@ public class LearningPage extends JPanel {
     public static final int TAB_RECOMMEND = 3;
     public static final int TAB_STATS = 4;
 
-    /** Thao tác của trang; controller thực hiện ở luồng nền. */
+
     public interface Actions {
         void tabShown(int tab);
 
-        /** kind = LearningCommandDTO.KIND_SUMMARY/QUIZ/FLASHCARD; upload != null: tải tệp lên làm nguồn trước. */
+
         void generate(String kind, LearningCommandDTO command, File upload);
 
         void cancel(String kind, long id);
@@ -87,7 +87,7 @@ public class LearningPage extends JPanel {
     private final LearningStatsPanel stats = new LearningStatsPanel();
     private Actions actions;
     private LearningStatusDTO status;
-    /** Yêu cầu mở hộp thoại trước khi có trạng thái Server: mở ngay khi trạng thái về. */
+
     private String pendingKind;
     private LearningSourceDTO pendingSource;
     private final Timer noticeTimer = new Timer(6000, event -> notice.setText(" "));
@@ -166,7 +166,7 @@ public class LearningPage extends JPanel {
         return stats;
     }
 
-    /** Trạng thái Server: tính năng nào đã cấu hình, số lượt AI đã dùng hôm nay. */
+
     public void showStatus(LearningStatusDTO value) {
         status = value;
         if (value == null) {
@@ -206,7 +206,7 @@ public class LearningPage extends JPanel {
         return quota.getText();
     }
 
-    /** Mở hộp thoại tạo nội dung (có thể kèm nguồn chọn sẵn, ví dụ tài liệu thư viện hoặc cuộc trò chuyện). */
+
     public void openGenerator(String kind, LearningSourceDTO preset) {
         selectTab(LearningCommandDTO.KIND_SUMMARY.equals(kind) ? TAB_SUMMARY
                 : LearningCommandDTO.KIND_QUIZ.equals(kind) ? TAB_QUIZ : TAB_FLASHCARD);

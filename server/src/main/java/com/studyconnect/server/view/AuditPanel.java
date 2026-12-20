@@ -7,10 +7,10 @@ import com.studyconnect.server.service.insight.SecuritySignals;
 import javax.swing.*;
 import java.awt.*;
 
-/**
- * Trang "Nhật ký kiểm toán": thao tác quản trị (chỉ ghi thêm). Sự kiện bảo mật và phân tích bảo mật nằm ở
- * {@link SecurityCenterPanel}; các hàm định dạng dùng chung vẫn ở đây.
- */
+
+
+
+
 public class AuditPanel extends JPanel {
     private final DataTablePanel<AuditLogDAO.Row> auditLogs = new DataTablePanel<>(
             new String[]{"Thời gian", "Người thực hiện", "Loại", "Hành động", "Đối tượng", "Kết quả", "Nguồn"},

@@ -20,26 +20,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
-/**
- * Cổng duy nhất để Server gọi Nexora AI (n8n).
- *
- * <ul>
- *   <li>Ba làn xử lý có giới hạn: {@link Lane#INTERACTIVE} cho câu hỏi của người dùng (số luồng và hàng đợi theo
- *       cấu hình), {@link Lane#LEARNING} cho tóm tắt/tạo trắc nghiệm/thẻ ghi nhớ (việc dài, mặc định một luồng) và
- *       {@link Lane#BACKGROUND} một luồng cho nạp tài liệu và gợi ý, để việc dài không chiếm chỗ của người đang hỏi.</li>
- *   <li>Mỗi người chỉ có tối đa {@code maxPendingPerUser} yêu cầu chưa xong.</li>
- *   <li>Mỗi lần gọi có timeout; lỗi tạm thời (mất kết nối, timeout, 429/502/503/504) được thử lại tối đa
- *       {@code maxRetries} lần, lỗi nghiệp vụ thì không.</li>
- *   <li>Circuit breaker riêng cho từng workflow: lỗi liên tiếp thì từ chối ngay trong một khoảng thời gian.</li>
- *   <li>Hủy được cả khi đang chờ trong hàng đợi lẫn khi đang chờ n8n trả lời.</li>
- * </ul>
- *
- * Gateway không ghi database; dịch vụ gọi nó lưu trạng thái trong {@link Job#started()} và {@link Job#finished}.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class AiGateway {
     public enum Lane { INTERACTIVE, LEARNING, BACKGROUND }
 
-    /** Workflow được gọi; mỗi loại có circuit breaker riêng. */
+
     public enum Target { CHAT, INGEST, LEARNING, RECOMMEND, INSIGHT }
 
     public static final int DEFAULT_LEARNING_THREADS = 1;
@@ -51,7 +51,7 @@ public final class AiGateway {
     static final int MAX_RECENT_ERRORS = 50;
     static final long RETRY_BACKOFF_MILLIS = 750;
 
-    /** Một yêu cầu AI. {@link #finished} được gọi đúng một lần, kể cả khi bị hủy trước khi chạy. */
+
     public interface Job {
         default void started() {
         }
@@ -74,7 +74,7 @@ public final class AiGateway {
                            List<ErrorEntry> recentErrors) {
     }
 
-    /** Ngữ cảnh của một yêu cầu đang chạy: mọi lời gọi ra ngoài phải đi qua {@link #post}. */
+
     public final class Call {
         private final Entry entry;
         private int attempts;
@@ -119,7 +119,7 @@ public final class AiGateway {
                             breaker.release();
                             throw exception;
                         }
-                        // Dịch vụ vẫn trả lời được: không tính là sự cố kết nối.
+
                         case REJECTED -> breaker.onSuccess();
                         default -> breaker.onFailure();
                     }
@@ -139,7 +139,7 @@ public final class AiGateway {
         final Job job;
         final Cancellation cancellation = new Cancellation();
         final AtomicBoolean finished = new AtomicBoolean();
-        /** 0 = đang chờ, 1 = đang chạy, 2 = bị hủy trước khi chạy. */
+
         final AtomicInteger phase = new AtomicInteger();
         volatile boolean started;
         volatile Future<?> future;
@@ -213,7 +213,7 @@ public final class AiGateway {
         return settings;
     }
 
-    /** Có thể nhận thêm yêu cầu của người này không (kiểm tra trước khi ghi database). */
+
     public boolean canAccept(long userId) {
         return !shutdown && pendingFor(userId) < settings.maxPendingPerUser();
     }
@@ -227,11 +227,11 @@ public final class AiGateway {
         return entries.containsKey(correlationId);
     }
 
-    /**
-     * Đưa yêu cầu vào hàng đợi.
-     *
-     * @throws AiException {@link AiException.Code#BUSY} khi hàng đợi đầy hoặc người dùng có quá nhiều yêu cầu chờ
-     */
+
+
+
+
+
     public void submit(Lane lane, Long userId, String correlationId, Job job) throws AiException {
         if (shutdown) throw new AiException(AiException.Code.BUSY, "Server đang dừng Nexora AI");
         Entry entry = new Entry(correlationId, lane, userId, job);
@@ -271,13 +271,13 @@ public final class AiGateway {
         };
     }
 
-    /** @return false nếu không còn yêu cầu này (đã xong hoặc chưa từng có) */
+
     public boolean cancel(String correlationId) {
         Entry entry = entries.get(correlationId);
         if (entry == null) return false;
         entry.cancellation.cancel();
         if (entry.phase.compareAndSet(0, 2)) {
-            // Chưa chạy: bỏ khỏi hàng đợi và kết thúc ngay. Đang chạy thì cờ hủy làm lời gọi n8n dừng lại.
+
             Future<?> future = entry.future;
             if (future != null) future.cancel(false);
             finish(entry, Status.CANCELLED, new AiException(AiException.Code.CANCELLED, "Đã hủy"));
@@ -379,7 +379,7 @@ public final class AiGateway {
                 count == 0 ? 0 : latencyTotal.get() / count, lastLatency.get(), circuits, retryAfter, errors);
     }
 
-    /** Dừng Server: hủy mọi yêu cầu đang chờ/đang chạy (kết quả được lưu là CANCELLED). */
+
     public void shutdown() {
         shutdown = true;
         for (Entry entry : new ArrayList<>(entries.values())) cancel(entry.correlationId);

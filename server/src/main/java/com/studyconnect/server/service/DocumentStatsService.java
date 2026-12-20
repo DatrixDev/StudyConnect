@@ -19,14 +19,14 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
-/**
- * Thống kê tài liệu (Giai đoạn 3): quota tải lên, đếm lượt tải/xem chống tự tăng, thống kê đóng góp, bảng xếp hạng.
- */
+
+
+
 public class DocumentStatsService {
     public static final int MAX_QUOTA_MB = 102_400;
     public static final int MAX_DAILY_UPLOADS = 1_000;
     public static final int MAX_NOTE_LENGTH = 500;
-    /** Mỗi người tối đa ngần này lượt tải (và lượt xem) được tính trong 24 giờ, để hạn chế bot. */
+
     public static final int DAILY_COUNTED_ACCESS_CAP = 300;
     static final int TIMELINE_MONTHS = 12;
     static final int RECENT_DOCUMENTS = 20;
@@ -46,7 +46,7 @@ public class DocumentStatsService {
                                  Optional<DocumentStatsStore.Quota> override) {
     }
 
-    /** Đọc thông tin tài liệu cho thống kê đóng góp (lịch sử tải lên của chính mình). */
+
     public interface OwnDocuments {
         List<DocumentDTO> recent(long userId, int limit) throws SQLException;
     }
@@ -94,7 +94,7 @@ public class DocumentStatsService {
         this.ownDocuments = ownDocuments;
     }
 
-    // ---- Quota ---------------------------------------------------------------------------------------------
+
 
     public EffectiveQuota quota(long userId) throws SQLException {
         Optional<DocumentStatsStore.Quota> override = store.findQuota(userId);
@@ -104,7 +104,7 @@ public class DocumentStatsService {
         return new EffectiveQuota(bytes, daily, override.isPresent(), override);
     }
 
-    /** Gọi trước khi nhận tệp: quota dung lượng, số lần tải lên trong 24 giờ, dung lượng trống của Server. */
+
     public void checkUpload(long userId, long length) throws SQLException {
         EffectiveQuota quota = quota(userId);
         DocumentStatsStore.Usage usage = store.usage(userId);
@@ -124,7 +124,7 @@ public class DocumentStatsService {
         }
     }
 
-    /** Dung lượng trống của ổ chứa thư viện; -1 nếu không đọc được. */
+
     public long usableSpace() {
         Path storage = settings.storage();
         if (storage == null) return -1L;
@@ -149,7 +149,7 @@ public class DocumentStatsService {
         }
     }
 
-    /** Đặt quota riêng (null = dùng mặc định cho mục đó). Chỉ gọi từ GUI Server sau khi đã kiểm quyền. */
+
     public void setQuota(long userId, Integer maxTotalMb, Integer maxDailyUploads, String note, long actorId)
             throws SQLException {
         if (userId <= 0) throw new IllegalArgumentException("Mã người dùng không hợp lệ");
@@ -170,7 +170,7 @@ public class DocumentStatsService {
         store.saveQuota(userId, maxTotalMb, maxDailyUploads, cleanNote, actorId);
     }
 
-    // ---- Lượt tải/xem --------------------------------------------------------------------------------------
+
 
     public boolean recordDownload(long userId, DocumentDTO document) {
         return record(DocumentStatsStore.Kind.DOWNLOAD, userId, document);
@@ -186,14 +186,14 @@ public class DocumentStatsService {
             return store.recordAccess(kind, document.getId(), document.getUploaderId(), userId,
                     DAILY_COUNTED_ACCESS_CAP);
         } catch (SQLException | RuntimeException exception) {
-            // Thống kê không được làm hỏng lượt tải/xem của người dùng.
+
             System.err.println("[DOCUMENT] Không ghi được lượt " + (kind == DocumentStatsStore.Kind.VIEW ? "xem" : "tải")
                     + " tài liệu #" + document.getId() + ": " + exception.getMessage());
             return false;
         }
     }
 
-    // ---- Thống kê đóng góp ----------------------------------------------------------------------------------
+
 
     public ContributionStatsDTO myStats(long userId) throws SQLException {
         long now = clock.getAsLong();
@@ -224,7 +224,7 @@ public class DocumentStatsService {
         return stats;
     }
 
-    /** Biểu đồ tải lên/lượt tải/lượt xem; uploaderId = 0 là toàn hệ thống. */
+
     public List<StatsPointDTO> timeline(StatsTimeline.Granularity granularity, int count, long uploaderId)
             throws SQLException {
         long now = clock.getAsLong();
@@ -244,7 +244,7 @@ public class DocumentStatsService {
         return points;
     }
 
-    // ---- Bảng xếp hạng ---------------------------------------------------------------------------------------
+
 
     public LeaderboardDTO leaderboard(String period) throws SQLException {
         String value = period == null || period.isBlank() ? LeaderboardDTO.WEEK : period;
@@ -265,18 +265,18 @@ public class DocumentStatsService {
         return board;
     }
 
-    /** Sau khi ẩn/xóa tài liệu, bảng xếp hạng phải phản ánh ngay. */
+
     public void invalidateLeaderboards() {
         leaderboards.clear();
     }
 
-    /** Quota mặc định và thư mục thư viện lấy từ server.properties. */
+
     public static Settings settingsFrom(com.studyconnect.server.util.ServerConfig config) {
         return new Settings(config.getLibraryQuotaMb() * 1024L * 1024L, config.getLibraryDailyUploads(),
                 config.getLibraryMinFreeMb() * 1024L * 1024L, Path.of(config.getLibraryDirectory()));
     }
 
-    /** Lịch sử đóng góp lấy từ thư viện (phạm vi "Tôi tải lên"). */
+
     public static OwnDocuments fromLibrary(DocumentService documents) {
         return (userId, limit) -> {
             DocumentCommandDTO query = new DocumentCommandDTO();

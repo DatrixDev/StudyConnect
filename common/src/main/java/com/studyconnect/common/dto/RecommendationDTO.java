@@ -4,20 +4,20 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Danh sách tài liệu gợi ý. Mọi tài liệu đều đã được Server kiểm tra quyền xem. {@link #semanticState} cho biết phần
- * gợi ý theo ngữ nghĩa (Qdrant) có trong kết quả hay chưa; phần còn lại tính bằng SQL.
- */
+
+
+
+
 public class RecommendationDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Có kết quả theo ngữ nghĩa mới. */
+
     public static final String SEMANTIC_READY = "READY";
-    /** Đang tính phần ngữ nghĩa; Server gửi LEARNING_UPDATED khi xong. */
+
     public static final String SEMANTIC_PENDING = "PENDING";
-    /** Máy AI không phục vụ được; chỉ có gợi ý bằng SQL. */
+
     public static final String SEMANTIC_UNAVAILABLE = "UNAVAILABLE";
-    /** Chưa cấu hình workflow gợi ý hoặc chưa đủ dữ liệu sở thích. */
+
     public static final String SEMANTIC_OFF = "OFF";
 
     public static final String REASON_SIMILAR = "SIMILAR";

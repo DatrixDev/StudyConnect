@@ -18,11 +18,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** MySQL cho {@link InsightStore}. Mốc thời gian so với cột MySQL tự ghi đều đi qua {@link DatabaseTime}. */
+
 public class InsightDAO implements InsightStore {
     private static final int EXCERPT_CHARS = 400;
 
-    /** Thao tác kiểm duyệt được coi là quyết định cuối cùng, theo thứ tự ưu tiên khi có nhiều thao tác. */
+
     private static final String DECISIVE = "'CONTENT_DELETE', 'CONTENT_HIDE', 'USER_RESTRICT', 'USER_WARN',"
             + " 'REPORT_DISMISS', 'REPORT_RESOLVE'";
 
@@ -50,7 +50,7 @@ public class InsightDAO implements InsightStore {
             + " findings_json, finding_count, risk_level, content, model, error_message, job_id, created_at, completed_at"
             + " FROM ai_security_reports";
 
-    // ------------------------------------------------------------------ bằng chứng kiểm duyệt
+
 
     @Override
     public Optional<ReportContext> report(long reportId) throws SQLException {
@@ -95,7 +95,7 @@ public class InsightDAO implements InsightStore {
 
     @Override
     public Optional<OwnerProfile> owner(long userId) throws SQLException {
-        // Không đọc email, mật khẩu hay ảnh đại diện: các trường này không cần cho kiểm duyệt.
+
         String sql = "SELECT id, username, full_name, status, created_at FROM users WHERE id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -234,7 +234,7 @@ public class InsightDAO implements InsightStore {
         return items;
     }
 
-    // ------------------------------------------------------------------ đề xuất kiểm duyệt
+
 
     @Override
     public long createReview(NewReview review) throws SQLException {
@@ -348,10 +348,10 @@ public class InsightDAO implements InsightStore {
                 time(rows, "created_at"), timeOrNull(rows, "completed_at"), decision(rows));
     }
 
-    /**
-     * Quyết định chỉ có khi báo cáo đã đóng. Ưu tiên thao tác mạnh nhất ghi sau thời điểm yêu cầu đề xuất; báo cáo được
-     * đóng gián tiếp (nội dung bị ẩn qua báo cáo khác) vẫn khớp nhờ điều kiện cùng nội dung.
-     */
+
+
+
+
     static Decision decision(ResultSet rows) throws SQLException {
         String reportStatus = rows.getString("report_status");
         if (!"RESOLVED".equals(reportStatus) && !"DISMISSED".equals(reportStatus)) return null;
@@ -374,7 +374,7 @@ public class InsightDAO implements InsightStore {
                 timeOrNull(rows, "resolved_at"));
     }
 
-    // ------------------------------------------------------------------ phân tích bảo mật
+
 
     @Override
     public List<EventCount> eventCounts(long sinceMillis) throws SQLException {
@@ -591,7 +591,7 @@ public class InsightDAO implements InsightStore {
         return result;
     }
 
-    // ------------------------------------------------------------------ chung
+
 
     @Override
     public int failInterrupted(String message, long createdBeforeMillis) throws SQLException {
@@ -629,7 +629,7 @@ public class InsightDAO implements InsightStore {
         }
     }
 
-    // ------------------------------------------------------------------ tiện ích
+
 
     private static int[] counts(Connection connection, String sql, long id, int columns) throws SQLException {
         int[] values = new int[columns];

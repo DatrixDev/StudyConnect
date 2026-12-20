@@ -11,21 +11,21 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Mã hóa media UDP (spec §31) bằng AES-256-GCM chuẩn của JDK, không tự chế thuật toán.
- *
- * <ul>
- *   <li>Khóa 32 byte ngẫu nhiên cho mỗi cuộc gọi, do Server tạo và gửi qua kênh TCP (nên bật TLS để khóa không đi dạng rõ).</li>
- *   <li>Gói mã hóa: {@code tiền tố dạng rõ || nonce(12) || bản mã || tag(16)}. Tiền tố là phần relay cần đọc (callId
- *       của cuộc gọi 1–1, header của gói nhóm) và được xác thực bằng AAD cùng với kênh (thoại/video), nên không thể
- *       sửa tiền tố hay chuyển gói thoại sang kênh video.</li>
- *   <li>Nonce = 4 byte ngẫu nhiên của luồng gửi || bộ đếm 8 byte tăng dần: không lặp nonce với cùng khóa, kể cả khi
- *       một người rời rồi vào lại cuộc gọi (luồng mới có 4 byte ngẫu nhiên mới).</li>
- *   <li>Chống replay: bên nhận giữ cửa sổ trượt {@value #REPLAY_WINDOW} gói cho từng luồng gửi; gói trùng hoặc quá cũ
- *       bị bỏ. Chỉ ghi nhận số thứ tự sau khi tag hợp lệ, nên gói giả không làm hỏng cửa sổ.</li>
- * </ul>
- * Một đối tượng dùng cho một kênh của một người tham gia; mã hóa và giải mã an toàn khi gọi từ hai luồng khác nhau.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class MediaCrypto {
     public static final int KEY_BYTES = 32;
     public static final int NONCE_BYTES = 12;
@@ -55,14 +55,14 @@ public final class MediaCrypto {
         this.salt = RANDOM.nextInt();
     }
 
-    /** Khóa mới cho một cuộc gọi, dạng Base64 để đặt vào DTO. */
+
     public static String newKey() {
         byte[] key = new byte[KEY_BYTES];
         RANDOM.nextBytes(key);
         return Base64.getEncoder().encodeToString(key);
     }
 
-    /** {@code null} khi cuộc gọi không mã hóa (Server cũ hoặc có người dùng Client cũ). */
+
     public static MediaCrypto fromKey(String base64Key) {
         if (base64Key == null || base64Key.isBlank()) return null;
         byte[] key;
@@ -75,7 +75,7 @@ public final class MediaCrypto {
         return new MediaCrypto(key);
     }
 
-    /** AAD mặc định: tiền tố của gói và kênh. */
+
     public static byte[] aad(byte[] packet, int offset, int prefixLength, byte channel) {
         byte[] aad = new byte[prefixLength + 1];
         System.arraycopy(packet, offset, aad, 0, prefixLength);
@@ -83,11 +83,11 @@ public final class MediaCrypto {
         return aad;
     }
 
-    /**
-     * Mã hóa {@code packet[prefixLength, length)}; tiền tố giữ dạng rõ để relay đọc được.
-     *
-     * @return gói mới {@code tiền tố || nonce || bản mã || tag}
-     */
+
+
+
+
+
     public byte[] seal(byte[] packet, int length, int prefixLength, byte[] aad) {
         if (prefixLength < 0 || length < prefixLength || length > packet.length) {
             throw new IllegalArgumentException("Gói media không hợp lệ");
@@ -107,12 +107,12 @@ public final class MediaCrypto {
         return sealed;
     }
 
-    /**
-     * Giải mã gói do {@link #seal} tạo.
-     *
-     * @param stream định danh người gửi (0 cho cuộc gọi 1–1, userId cho cuộc gọi nhóm)
-     * @return {@code tiền tố || bản rõ}, hoặc {@code null} nếu gói sai tag, sai AAD, trùng hoặc quá cũ
-     */
+
+
+
+
+
+
     public byte[] open(long stream, byte[] data, int offset, int length, int prefixLength, byte[] aad) {
         if (length < prefixLength + OVERHEAD) return null;
         ByteBuffer nonceView = ByteBuffer.wrap(data, offset + prefixLength, NONCE_BYTES);
@@ -154,7 +154,7 @@ public final class MediaCrypto {
     private record StreamKey(long stream, int salt) {
     }
 
-    /** Cửa sổ trượt kiểu IPsec/DTLS: nhận gói mới hơn, hoặc gói trễ trong cửa sổ chưa từng nhận. */
+
     static final class ReplayWindow {
         private final boolean[] seen = new boolean[REPLAY_WINDOW];
         private long highest = -1;

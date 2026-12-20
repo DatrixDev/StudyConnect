@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Một hạn chế quyền có thời hạn của người dùng (protocol v3). expiresAt = 0 nghĩa là vô thời hạn. */
+
 public class RestrictionDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -15,7 +15,7 @@ public class RestrictionDTO implements Serializable {
     public static final String LIFTED = "LIFTED";
     public static final String EXPIRED = "EXPIRED";
 
-    /** Thời hạn gợi ý trên giao diện (phút → nhãn); 0 = vô thời hạn (cần quyền USER_LOCK). */
+
     public static final Map<Long, String> DURATIONS;
 
     static {
@@ -30,7 +30,7 @@ public class RestrictionDTO implements Serializable {
         DURATIONS = java.util.Collections.unmodifiableMap(durations);
     }
 
-    /** Chỉ quyền nhóm "Người dùng" mới hạn chế được (đăng bài, bình luận, nhắn tin, gọi, AI...). */
+
     public static List<Permission> restrictablePermissions() {
         return java.util.Arrays.stream(Permission.values())
                 .filter(permission -> permission.getCategory() == Permission.Category.USER).toList();
@@ -44,7 +44,7 @@ public class RestrictionDTO implements Serializable {
         }
     }
 
-    /** Câu báo hạn chế dùng chung cho Server (FORBIDDEN) và Client (banner). */
+
     public static String message(String permissionDescription, String reason, long expiresAt, long now) {
         StringBuilder message = new StringBuilder("Bạn đang bị hạn chế quyền “").append(permissionDescription)
                 .append("”");
@@ -67,7 +67,7 @@ public class RestrictionDTO implements Serializable {
         return message(permissionLabel(permission), reason, expiresAt, now);
     }
 
-    /** "Đến 14:30 20/12/2026" hoặc "Vô thời hạn". */
+
     public String expiryText() {
         if (isIndefinite()) return "Vô thời hạn";
         return new java.text.SimpleDateFormat("HH:mm dd/MM/yyyy").format(new java.util.Date(expiresAt));
@@ -99,7 +99,7 @@ public class RestrictionDTO implements Serializable {
         this.status = ACTIVE;
     }
 
-    /** Còn hiệu lực tại thời điểm {@code now} (mili giây). */
+
     public boolean isActiveAt(long now) {
         return ACTIVE.equals(status) && (expiresAt <= 0 || expiresAt > now);
     }
@@ -116,7 +116,7 @@ public class RestrictionDTO implements Serializable {
         };
     }
 
-    /** "2 ngày 3 giờ", "45 phút"... cho thông báo thời gian còn lại. */
+
     public static String remainingText(long millis) {
         if (millis <= 0) return "dưới 1 phút";
         long minutes = (millis + 59_999) / 60_000;

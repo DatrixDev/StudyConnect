@@ -14,15 +14,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/**
- * Nạp tệp .sql do {@link MySqlDumper} tạo vào một database. Chỉ chạy các loại câu lệnh mà bản sao lưu được phép
- * chứa (tạo/xóa bảng, view, trigger, INSERT và vài lệnh SET của phiên); câu lệnh khác (GRANT, DROP DATABASE, ...)
- * bị từ chối để tệp sao lưu bị sửa không thể làm gì ngoài phạm vi database đích.
- */
+
+
+
+
+
 public final class MySqlRestorer {
     private static final Pattern SESSION_SET = Pattern.compile(
             "(?is)SET\\s+(FOREIGN_KEY_CHECKS|UNIQUE_CHECKS|SQL_MODE|time_zone)\\s*=\\s*('[^';]*'|\\d+)");
-    /** INSERT chỉ được chứa giá trị hằng (sau khi đã thu gọn chuỗi): không truy vấn con, không gọi hàm. */
+
     private static final Pattern INSERT = Pattern.compile("(?is)INSERT\\s++INTO\\s++``\\s*+\\(\\s*+``(?:\\s*+,\\s*+``)*+"
             + "\\s*+\\)\\s*+VALUES\\s*+\\(" + Values.ROW + "\\)(?:\\s*+,\\s*+\\(" + Values.ROW + "\\))*+\\s*+");
     private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(TABLE|VIEW)\\s+IF\\s+EXISTS\\s+``");
@@ -37,12 +37,12 @@ public final class MySqlRestorer {
         static final String ROW = VALUE + "(?:," + VALUE + ")*+";
     }
 
-    /** Tiến độ: số câu lệnh đã chạy (gọi thưa, không ảnh hưởng tốc độ). */
+
     public interface Progress {
         void statements(long executed);
     }
 
-    /** Đặt phiên về chế độ khôi phục: tắt kiểm tra khóa ngoại, múi giờ +00:00, sql_mode như lúc sao lưu. */
+
     public static void prepareSession(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute("SET SESSION FOREIGN_KEY_CHECKS = 0");
@@ -52,7 +52,7 @@ public final class MySqlRestorer {
         }
     }
 
-    /** Xóa mọi bảng và view của database hiện tại (trigger bị xóa theo bảng). Chỉ dùng ngay trước khi nạp lại. */
+
     public static int dropAll(Connection connection) throws SQLException {
         List<String> views = new ArrayList<>();
         List<String> tables = new ArrayList<>();
@@ -74,14 +74,14 @@ public final class MySqlRestorer {
         return views.size() + tables.size();
     }
 
-    /** Chạy toàn bộ tệp .sql; trả về số câu lệnh đã chạy. Dừng ở câu lệnh lỗi đầu tiên. */
+
     public long execute(Connection connection, Reader sql, Progress progress) throws SQLException, IOException {
         prepareSession(connection);
         long executed = 0;
         try (SqlScriptReader reader = new SqlScriptReader(sql); Statement statement = connection.createStatement()) {
             String next;
             while ((next = reader.next()) != null) {
-                if (isSetNames(next)) continue; // Connector/J tự quản lý bộ mã; SET NAMES qua JDBC gây sai ký tự.
+                if (isSetNames(next)) continue;
                 requireAllowed(next);
                 try {
                     statement.execute(next);
@@ -101,7 +101,7 @@ public final class MySqlRestorer {
         return executed;
     }
 
-    /** Đếm số dòng từng bảng của database hiện tại (để so với manifest sau khi khôi phục). */
+
     public static Map<String, Long> rowCounts(Connection connection) throws SQLException {
         List<String> tables = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement("""
@@ -125,8 +125,8 @@ public final class MySqlRestorer {
 
     static void requireAllowed(String statement) throws SQLException {
         String text = statement.strip();
-        // Kiểm tra trên "khung" câu lệnh: nội dung chuỗi và tên trong `...` đã bị thu gọn, nên bài viết có chữ
-        // "INTO OUTFILE" vẫn khôi phục được, còn câu lệnh thật sự nguy hiểm thì không lọt qua.
+
+
         String skeleton = skeleton(text);
         boolean allowed = SESSION_SET.matcher(text).matches() || INSERT.matcher(skeleton).matches()
                 || DROP.matcher(skeleton).matches()
@@ -134,7 +134,7 @@ public final class MySqlRestorer {
         if (!allowed) throw new SQLException("Bản sao lưu chứa câu lệnh không được phép: " + preview(text));
     }
 
-    /** Thay nội dung '...', "..." và `...` bằng cặp dấu rỗng; giữ nguyên phần còn lại. */
+
     static String skeleton(String text) {
         StringBuilder result = new StringBuilder(Math.min(text.length(), 4096));
         int i = 0;
@@ -150,7 +150,7 @@ public final class MySqlRestorer {
                     }
                     if (current == ch) {
                         if (j + 1 < text.length() && text.charAt(j + 1) == ch) {
-                            j += 2; // dấu nháy kép đôi bên trong chuỗi
+                            j += 2;
                             continue;
                         }
                         break;

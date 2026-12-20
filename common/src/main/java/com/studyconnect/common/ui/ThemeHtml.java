@@ -11,13 +11,13 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Màu trong chuỗi HTML của nhãn Swing ({@code <span style='color:...'>}). Swing chép màu CSS vào nhãn lúc gán chữ, nên
- * View lấy mã màu bằng {@link #css(Color)} thay vì viết cứng, và khi đổi chế độ {@link #retint(Component, Mode, Mode)}
- * đổi các mã màu chữ của chế độ cũ sang chế độ mới.
- */
+
+
+
+
+
 public final class ThemeHtml {
-    /** Token dùng làm màu chữ trong HTML. Mã màu của chúng không trùng nhau trong cùng một chế độ (có test). */
+
     static final Token[] TEXT_TOKENS = {Token.TEXT, Token.TEXT_MUTED, Token.HEADING, Token.PRIMARY,
             Token.PRIMARY_STRONG, Token.DANGER, Token.SUCCESS, Token.WARNING, Token.INFO, Token.PLACEHOLDER,
             Token.DISABLED};
@@ -26,7 +26,7 @@ public final class ThemeHtml {
     private ThemeHtml() {
     }
 
-    /** Mã CSS {@code #rrggbb} của màu theo chế độ hiện tại. */
+
     public static String css(Color color) {
         return String.format("#%06x", color.getRGB() & 0xFFFFFF);
     }
@@ -35,7 +35,7 @@ public final class ThemeHtml {
         return css(DesignTokens.color(token));
     }
 
-    /** Đổi mã màu chữ của chế độ {@code from} sang {@code to}; mã màu khác giữ nguyên. */
+
     public static String retint(String html, Mode from, Mode to) {
         if (html == null || from == to || !html.regionMatches(true, 0, "<html", 0, 5)) return html;
         Map<String, String> mapping = new HashMap<>();
@@ -60,7 +60,7 @@ public final class ThemeHtml {
         return result.toString();
     }
 
-    /** Đổi màu HTML của mọi nhãn, nút và chú thích (tooltip) trong cây thành phần. */
+
     public static void retint(Component root, Mode from, Mode to) {
         if (root == null || from == to) return;
         if (root instanceof JLabel label) {

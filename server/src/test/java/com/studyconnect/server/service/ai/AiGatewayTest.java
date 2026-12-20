@@ -34,7 +34,7 @@ class AiGatewayTest {
         if (gateway != null) gateway.shutdown();
     }
 
-    /** Job ghi lại kết quả; run gọi workflow CHAT một lần. */
+
     static final class Recorder implements AiGateway.Job {
         final CountDownLatch done = new CountDownLatch(1);
         final List<AiGateway.Outcome> outcomes = new CopyOnWriteArrayList<>();

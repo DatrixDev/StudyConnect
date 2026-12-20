@@ -28,12 +28,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Sao lưu/khôi phục trên MySQL thật. Chỉ chạy với MySQL nháp trên máy (cùng cờ với các test MySQL khác):
- * {@code -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect?...}. Test tạo hai database
- * riêng {@code sc_backup_src_test}, {@code sc_backup_restore_test} và xóa chúng khi xong; database studyconnect chỉ
- * được ĐỌC (sao lưu rồi khôi phục thử sang database riêng).
- */
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class BackupMySqlTest {
     private static final String SOURCE = "sc_backup_src_test";
@@ -217,7 +217,7 @@ class BackupMySqlTest {
         assertEquals(0, tableCount(TARGET), "dữ liệu khôi phục thử được xóa sau khi kiểm tra");
         List<String> atBackup = snapshot(SOURCE);
 
-        // Dữ liệu thay đổi sau khi sao lưu.
+
         try (Connection connection = open(urlFor(SOURCE)); Statement statement = connection.createStatement()) {
             statement.executeUpdate("INSERT INTO kitchen (name) VALUES ('thêm sau sao lưu')");
             statement.executeUpdate("DELETE FROM child WHERE kitchen_id = 0");
@@ -242,7 +242,7 @@ class BackupMySqlTest {
                 && "PRE_RESTORE".equals(r.kind())));
         assertEquals("SUCCESS", service.history(1).get(0).result());
 
-        // Bản sao lưu có câu lệnh lỗi: khôi phục thất bại thì database tự quay về bản "trước khôi phục".
+
         MySqlDumper broken = new MySqlDumper() {
             @Override
             public Result dump(Connection connection, Writer out) throws SQLException, IOException {
@@ -276,7 +276,7 @@ class BackupMySqlTest {
         BackupService.CheckResult tested = service.testRestore(record.name());
         assertTrue(tested.ok(), tested.detail());
 
-        // Công cụ dòng lệnh khôi phục thử cùng bản đó vào database riêng (không cần database đang chạy).
+
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         int exit = BackupTool.run(new String[]{"restore-test", temp.resolve("backups").resolve(record.name()).toString(),
                         urlFor(TARGET), System.getProperty("studyconnect.test.mysql.rbac.user", "root")},

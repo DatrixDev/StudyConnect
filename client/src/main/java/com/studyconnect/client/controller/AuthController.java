@@ -65,7 +65,7 @@ public class AuthController {
     private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
-    /** Server chờ n8n tối đa 60 giây (mặc định, cấu hình ai.rag.timeout.seconds) cộng thời gian xếp hàng. */
+
     private static final long AI_REQUEST_TIMEOUT_SECONDS = 120;
 
     public AuthController(
@@ -391,7 +391,7 @@ public class AuthController {
                             body.addProperty("sourceType", sourceType);
                         }
                         Request<String> request = new Request<>(ActionType.AI_RAG_QUERY,CurrentUser.getToken(),body.toString());
-                        // Server xử lý câu hỏi AI ở luồng nền và chờ n8n tối đa 60 giây (mặc định) cộng thời gian xếp hàng.
+
                         Response<String> response = tcpClient.sendRequest(request, AI_REQUEST_TIMEOUT_SECONDS);
                          System.out.println("[NEXORA][CLIENT] TCP response success=" + response.isSuccess());
 
@@ -525,8 +525,8 @@ public class AuthController {
         updateModerationAccess();
         mainFrame.refreshRestrictionBanner();
 
-        // Server có lịch sử Nexora AI (giao thức v3, đã chạy V13): dùng lịch sử lưu ở Server;
-        // Server cũ: giữ luồng hỏi đáp cũ ở trên.
+
+
         NexoraClientService nexoraService = new NexoraClientService(tcpClient, fileTransferClient, CurrentUser.getToken());
         NexoraController nexora = new NexoraController(mainFrame.getNexoraPanel(), nexoraService, tcpClient);
         if (nexora.start()) {
@@ -538,7 +538,7 @@ public class AuthController {
             nexora.close();
         }
 
-        // Học tập với Nexora (giao thức v3, database đã chạy V14): menu chỉ hiện khi Server bật tính năng.
+
         LearningPage learningPage = new LearningPage();
         LearningController learning = new LearningController(mainFrame, learningPage,
                 new LearningClientService(tcpClient, fileTransferClient, CurrentUser.getToken()), documentService,
@@ -627,7 +627,7 @@ public class AuthController {
         if (moderation != null) moderation.close();
     }
 
-    /** Hiện/ẩn Moderator Center theo quyền hiện tại; lấy số báo cáo đang mở cho huy hiệu. */
+
     private void updateModerationAccess() {
         if (mainFrame == null) return;
         ModerationController moderation = activeModerationController;
@@ -723,7 +723,7 @@ public class AuthController {
     }
 
     
-    /** Server báo quyền thay đổi (gán/thu hồi vai trò, sửa vai trò): cập nhật giao diện ngay. */
+
     private void applyPermissionsChanged(AccessDTO access) {
         if (mainFrame == null || !CurrentUser.isLoggedIn()) return;
         if (access.getUserId() > 0 && access.getUserId() != CurrentUser.getUserId()) return;

@@ -1,4 +1,4 @@
-// Kiểm tra yêu cầu tóm tắt tài liệu (LearningGenerator.summarize, phiên bản 3).
+
 const body = $input.first().json.body ?? {};
 const MODES = ['SHORT', 'DETAILED', 'CHAPTERS', 'PAGES', 'KEY_POINTS', 'KEYWORDS', 'FORMULAS', 'OUTLINE'];
 

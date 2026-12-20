@@ -60,7 +60,7 @@ public class VideoTransport implements AutoCloseable {
         this(relayHost, relayPort, callId, frameSource, frameListener, null);
     }
 
-    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+
     public VideoTransport(String relayHost, int relayPort, String callId,
                           Supplier<BufferedImage> frameSource, Consumer<BufferedImage> frameListener,
                           String mediaKey) {
@@ -165,7 +165,7 @@ public class VideoTransport implements AutoCloseable {
                 int offset = packet.getOffset();
                 int length = packet.getLength();
                 if (crypto != null) {
-                    // Gói giữ kết nối và gói dạng rõ không mở được: bỏ.
+
                     if (!MediaPacket.hasCallId(data, offset, length, callIdBytes)) continue;
                     byte[] plain = MediaEncryption.openDirect(crypto, data, offset, length, MediaCrypto.CHANNEL_VIDEO);
                     if (plain == null) continue;

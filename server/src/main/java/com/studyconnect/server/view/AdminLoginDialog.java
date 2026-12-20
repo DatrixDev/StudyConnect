@@ -7,19 +7,19 @@ import javax.swing.event.AncestorListener;
 import java.awt.*;
 import java.util.Arrays;
 
-/** Hộp thoại nhập tài khoản và mật khẩu quản trị trên GUI Server. */
+
 public final class AdminLoginDialog {
-    /** Kết quả; mảng mật khẩu do người nhận xóa trắng sau khi dùng. */
+
     public record Credentials(String account, char[] password, boolean bootstrap) {
     }
 
     private AdminLoginDialog() {
     }
 
-    /**
-     * @param offerBootstrap hiện nút thiết lập SUPER_ADMIN đầu tiên (chỉ khi hệ thống chưa có SUPER_ADMIN)
-     * @return null khi người dùng hủy
-     */
+
+
+
+
     public static Credentials show(Component parent, String title, String message, String error,
                                    boolean offerBootstrap) {
         JTextField account = new JTextField(22);

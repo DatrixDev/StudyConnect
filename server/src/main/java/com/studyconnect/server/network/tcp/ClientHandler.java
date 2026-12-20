@@ -81,7 +81,7 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try {
-            // Nhận biết TLS trên cùng cổng (server.tls.mode); bắt tay TLS tối đa 15 giây.
+
             com.studyconnect.server.network.guard.ServerTls.Opened opened = tls.open(socket, 15_000);
             encrypted = opened.encrypted();
             input = new DataInputStream(
@@ -339,7 +339,7 @@ public class ClientHandler implements Runnable {
     }
 
     public String getConnectionId() { return connectionId; }
-    /** Kết nối đã bắt tay TLS. */
+
     public boolean isEncrypted() { return encrypted; }
     public int getProtocolVersion() { return protocolVersion; }
     public void setProtocolVersion(int protocolVersion) {

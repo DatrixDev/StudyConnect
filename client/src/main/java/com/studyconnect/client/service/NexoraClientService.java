@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Gọi các lệnh Nexora AI (lịch sử hội thoại lưu ở Server, giao thức v3). */
+
 public class NexoraClientService {
     private final TCPClient tcpClient;
     private final FileTransferClient fileClient;
@@ -32,7 +32,7 @@ public class NexoraClientService {
         this.authToken = authToken;
     }
 
-    /** Server có lịch sử hội thoại Nexora AI (giao thức v3 và database đã chạy V13). */
+
     public boolean isAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_AI_CONVERSATIONS);
     }
@@ -85,7 +85,7 @@ public class NexoraClientService {
         return convert(send(ActionType.AI_CHAT_RETRY, command), AiJobEventDTO.class);
     }
 
-    /** Tải tệp đính kèm lên File Server, trả về mã tệp để gửi kèm câu hỏi (nguồn ai_attachment). */
+
     public long upload(File file, long maxBytes) throws IOException {
         return fileClient.uploadAiAttachment(file, authToken, maxBytes);
     }

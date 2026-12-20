@@ -13,7 +13,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Bảng xếp hạng đóng góp tài liệu theo tuần, tháng hoặc toàn thời gian (Server tính và lọc). */
+
 public class LeaderboardPanel extends JPanel {
     private static final String CARD_CONTENT = "content";
     private static final String CARD_STATE = "state";
@@ -78,7 +78,7 @@ public class LeaderboardPanel extends JPanel {
         showState();
     }
 
-    /** Tải lại kỳ đang chọn (nút "Làm mới" và "Thử lại" dùng chung). */
+
     private void reload() {
         if (periodListener != null) periodListener.accept(period);
     }
@@ -111,7 +111,7 @@ public class LeaderboardPanel extends JPanel {
         }
     }
 
-    /** Nút chọn kỳ dạng viên thuốc: đang chọn tô TEAL như nút chính, còn lại viền nhạt (cùng phong cách MainTheme). */
+
     private static JToggleButton periodButton(String text) {
         JToggleButton button = new JToggleButton(text) {
             @Override
@@ -188,7 +188,7 @@ public class LeaderboardPanel extends JPanel {
         return board;
     }
 
-    /** Test: các dòng đang hiển thị của một bảng (0 = người chia sẻ, 1 = tài liệu, 2 = lượt tải theo người). */
+
     public List<String> rows(int table) {
         RankList list = switch (table) {
             case 1 -> documents;
@@ -207,7 +207,7 @@ public class LeaderboardPanel extends JPanel {
     private static final class RankList {
         final JComponent card;
         final DefaultListModel<LeaderboardDTO.Entry> model = new DefaultListModel<>();
-        /** Luôn khớp bề rộng khung nhìn để tên dài bị rút gọn thay vì đẩy cột điểm ra ngoài. */
+
         private final JList<LeaderboardDTO.Entry> list = new JList<>(model) {
             @Override
             public boolean getScrollableTracksViewportWidth() {

@@ -27,14 +27,14 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Kiểm tra SQL của ModerationDAO trên MySQL thật đã chạy V10 + V11 (ghi rồi xóa dữ liệu thử).
- * Chỉ chạy khi chỉ định rõ database localhost, giống {@link RbacMySqlTest}:
- * <pre>
- * mvn test -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/studyconnect
- *          -Dtest=ModerationMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
- * </pre>
- */
+
+
+
+
+
+
+
+
 @EnabledIfSystemProperty(named = "studyconnect.test.mysql.rbac.url", matches = "jdbc:mysql://(127\\.0\\.0\\.1|localhost)[:/].*")
 class ModerationMySqlTest {
     private static final List<Long> created = new ArrayList<>();

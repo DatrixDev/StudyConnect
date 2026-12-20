@@ -53,14 +53,14 @@ public class DocumentDAO {
               LEFT JOIN study_groups s ON s.id = d.study_group_id
               LEFT JOIN chat_groups g ON g.id = s.chat_group_id
             """;
-    /**
-     * Từ V11 báo cáo tài liệu nằm trong content_reports (đã chép dữ liệu cũ); trước V11 vẫn đọc document_reports.
-     */
+
+
+
     static boolean useContentReports() {
         return SchemaFeatures.contentReports();
     }
 
-    /** Từ V12 có documents.view_count; trước V12 lượt xem luôn là 0. */
+
     static String viewCountColumn() {
         return SchemaFeatures.documentStats() ? "d.view_count" : "0";
     }
@@ -379,7 +379,7 @@ public class DocumentDAO {
         }
     }
 
-    /** Tài liệu chưa xóa của một người, nhiều lượt tải nhất trước (thống kê đóng góp). */
+
     public List<DocumentDTO> findTopByUploader(long uploaderId, int limit) throws SQLException {
         String sql = columns() + " WHERE d.uploader_id = ? AND d.status <> 'DELETED'"
                 + " ORDER BY d.download_count DESC, d.id DESC LIMIT ?";
@@ -396,7 +396,7 @@ public class DocumentDAO {
         return rows;
     }
 
-    /** Tài liệu chưa xóa của chính người tải lên có cùng SHA-256 (khác yêu cầu tải lên này). */
+
     public Optional<DocumentDTO> findOwnDuplicate(long uploaderId, String sha256, String requestId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement("""

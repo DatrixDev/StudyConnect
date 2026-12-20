@@ -3,10 +3,10 @@ package com.studyconnect.common.dto;
 import java.io.Serializable;
 import java.util.List;
 
-/**
- * Cuộc hội thoại Nexora AI. Danh sách (AI_CONVERSATION_LIST) không kèm tin nhắn;
- * AI_CONVERSATION_GET trả thêm {@link #getMessages()}.
- */
+
+
+
+
 public class AiConversationDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -14,7 +14,7 @@ public class AiConversationDTO implements Serializable {
     private String title;
     private int messageCount;
     private String lastPreview;
-    /** Tài liệu gắn với cuộc hội thoại (hỏi AI về một tài liệu), hoặc null. */
+
     private String contextType;
     private Long contextId;
     private String contextName;

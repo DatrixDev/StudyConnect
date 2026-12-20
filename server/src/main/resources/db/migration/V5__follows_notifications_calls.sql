@@ -1,6 +1,6 @@
--- V5: Theo dõi người dùng, thông báo và lịch sử cuộc gọi.
--- Chỉ tạo bảng mới (CREATE TABLE IF NOT EXISTS); không sửa/xóa bảng hoặc dữ liệu hiện có,
--- không chạm các bảng AI. Sao lưu database trước khi áp dụng.
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS user_follows (

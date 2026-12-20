@@ -1,4 +1,4 @@
-// Ghép prompt cho Ollama /api/chat từ nhánh đã chạy (trò chuyện, tệp, Vision, tìm kiếm tài liệu).
+
 const request = $('Validate Request').first().json;
 const ran = name => { try { return $(name).isExecuted; } catch (error) { return false; } };
 let step = { ok: true, context: '', analysis: 'CHAT', sources: [] };
@@ -10,7 +10,7 @@ else if (ran('Prepare File') && $('Prepare File').first().json.vision) {
   step = { ok: true, context: '', analysis: 'VISION', sources: [] };
 }
 
-// Đọc cả tệp (tệp riêng, tệp bài viết, tài liệu chưa lập chỉ mục) hoặc ảnh: nguồn là chính tệp đó.
+
 const wholeFile = ['FILE', 'OCR', 'VISION'].includes(step.analysis);
 const sources = request.source && wholeFile
   ? [{ sourceType: request.source.type, id: request.source.id, page: null, score: null }]

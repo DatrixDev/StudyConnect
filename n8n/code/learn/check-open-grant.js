@@ -1,4 +1,4 @@
-// Gợi ý theo nội dung dùng grant QUERY không gắn nguồn: chỉ để tìm, không đọc được tệp nào.
+
 const auth = $input.first().json;
 const grant = auth.body ?? {};
 if (auth.statusCode === 401) return [{ json: fail(422, 'GRANT_EXPIRED', 'Yêu cầu gợi ý đã hết hạn') }];

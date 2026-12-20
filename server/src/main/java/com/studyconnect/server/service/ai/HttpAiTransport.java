@@ -21,9 +21,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-/** Gọi webhook n8n bằng HTTP/1.1. Không ghi nội dung câu hỏi hay secret vào log. */
+
 public final class HttpAiTransport implements AiTransport {
-    /** Phản hồi lớn hơn mức này bị coi là lỗi (câu trả lời được giới hạn ở workflow và ở Server). */
+
     static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
     private final HttpClient client;
@@ -63,7 +63,7 @@ public final class HttpAiTransport implements AiTransport {
         cancellation.onCancel(abort);
         HttpResponse<InputStream> response;
         try {
-            // Chờ thêm một chút so với timeout của request để lỗi timeout đến từ HttpClient (rõ ràng hơn).
+
             response = future.get(timeout.toMillis() + 2_000, TimeUnit.MILLISECONDS);
         } catch (CancellationException exception) {
             throw new AiException(AiException.Code.CANCELLED, "Đã hủy", exception);
@@ -134,7 +134,7 @@ public final class HttpAiTransport implements AiTransport {
             JsonElement element = JsonParser.parseString(text);
             if (element.isJsonArray() && element.getAsJsonArray().size() == 1
                     && element.getAsJsonArray().get(0).isJsonObject()) {
-                // "Respond to Webhook" của n8n có thể bọc kết quả trong mảng một phần tử.
+
                 return element.getAsJsonArray().get(0).getAsJsonObject();
             }
             return element.isJsonObject() ? element.getAsJsonObject() : null;
@@ -143,7 +143,7 @@ public final class HttpAiTransport implements AiTransport {
         }
     }
 
-    /** Thông báo lỗi nghiệp vụ do workflow trả về ({@code error.message}), giới hạn độ dài. */
+
     public static String workflowMessage(JsonObject json) {
         if (json == null) return "";
         try {
@@ -166,7 +166,7 @@ public final class HttpAiTransport implements AiTransport {
         try {
             input.close();
         } catch (IOException ignored) {
-            // Không cần đọc phản hồi của yêu cầu đã hủy.
+
         }
     }
 }

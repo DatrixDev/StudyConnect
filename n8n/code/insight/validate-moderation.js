@@ -1,5 +1,5 @@
-// Kiểm tra yêu cầu gợi ý kiểm duyệt (InsightService.analyzeReport, phiên bản 3). Bằng chứng do Server chuẩn bị
-// (đã che bí mật); workflow chỉ đọc thêm trích đoạn tài liệu đã lập chỉ mục và không ghi gì vào hệ thống.
+
+
 const body = $input.first().json.body ?? {};
 const TARGETS = ['POST', 'COMMENT', 'DOCUMENT', 'USER'];
 const REASONS = ['SPAM', 'INAPPROPRIATE', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'MALWARE', 'MISINFORMATION', 'OTHER'];

@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Thống kê học tập của chính người dùng, tính bằng SQL trên dữ liệu đã lưu (không dùng AI). */
+
 public class LearningStatsDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -22,7 +22,7 @@ public class LearningStatsDTO implements Serializable {
     private int activeDaysStreak;
     private List<Day> days = new ArrayList<>();
 
-    /** Hoạt động một ngày (theo giờ của Server). */
+
     public static class Day implements Serializable {
         private static final long serialVersionUID = 1L;
 

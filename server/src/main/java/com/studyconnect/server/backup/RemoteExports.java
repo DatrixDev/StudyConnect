@@ -16,17 +16,17 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
-/**
- * Sao lưu các thành phần ở máy AI qua API chính thức: snapshot collection Qdrant và danh sách workflow n8n. Khóa API
- * chỉ đi trong header, không ghi vào log hay bản sao lưu. Credential của n8n không xuất ra (API công khai của n8n
- * không trả dữ liệu credential).
- */
+
+
+
+
+
 public interface RemoteExports {
 
-    /** Ghi snapshot collection Qdrant vào {@code out}; trả về mô tả ngắn (tên snapshot, kích thước). */
+
     String qdrantSnapshot(BackupSettings settings, OutputStream out) throws IOException, InterruptedException;
 
-    /** Ghi mảng JSON các workflow n8n vào {@code out}; trả về mô tả ngắn (số workflow). */
+
     String n8nWorkflows(BackupSettings settings, OutputStream out) throws IOException, InterruptedException;
 
     static RemoteExports http() {
@@ -62,12 +62,12 @@ public interface RemoteExports {
                     bytes = body.transferTo(out);
                 }
             } finally {
-                // Snapshot tạm do chính lần sao lưu này tạo; xóa để không chiếm đĩa máy AI. Không đụng tới dữ liệu vector.
+
                 try {
                     client.send(qdrant(settings, base + "/" + encodedName).DELETE().build(),
                             HttpResponse.BodyHandlers.discarding());
                 } catch (IOException ignored) {
-                    // Không xóa được snapshot tạm thì chỉ tốn đĩa máy AI; bản sao lưu vẫn đúng.
+
                 }
             }
             return "Snapshot " + name + " (" + bytes + " byte) của collection " + settings.qdrantCollection();

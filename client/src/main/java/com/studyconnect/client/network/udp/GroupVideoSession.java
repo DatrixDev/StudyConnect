@@ -47,7 +47,7 @@ public class GroupVideoSession implements AutoCloseable {
         this(relayHost, relayPort, mediaToken, selfUserId, maxSenders, frameSource, frameListener, null);
     }
 
-    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+
     public GroupVideoSession(String relayHost, int relayPort, long mediaToken, long selfUserId, int maxSenders,
                              Supplier<BufferedImage> frameSource, BiConsumer<Long, BufferedImage> frameListener,
                              String mediaKey) {

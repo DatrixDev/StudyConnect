@@ -33,10 +33,10 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-/**
- * Trang Học tập: gọi Server ở luồng nền rồi cập nhật panel; nhận sự kiện LEARNING_UPDATED khi Nexora tạo xong
- * bản tóm tắt / đề / bộ thẻ. Kết quả của yêu cầu cũ (người dùng đã mở mục khác) bị bỏ qua.
- */
+
+
+
+
 public class LearningController implements LearningPage.Actions, AutoCloseable {
     static final int PAGE_SIZE = 50;
     private static final int SEMANTIC_RETRIES = 3;
@@ -81,14 +81,14 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         tcpClient.addServerEventListener(ServerEventType.LEARNING_UPDATED, listener);
     }
 
-    /** Server có tính năng học tập: gắn thao tác cho trang. */
+
     public boolean start() {
         if (!service.isAvailable()) return false;
         page.setActions(this);
         return true;
     }
 
-    /** Gọi mỗi lần mở trang Học tập. */
+
     public void onPageShown() {
         if (closed || !service.isAvailable()) return;
         loadStatus();
@@ -113,12 +113,12 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         }
     }
 
-    // ------------------------------------------------------------------ sự kiện
+
 
     void onEvent(LearningEventDTO event) {
         if (closed) return;
         if (LearningCommandDTO.KIND_RECOMMENDATION.equals(event.getKind())) {
-            // Phần tìm theo nội dung tương tự đã xong ở Server: tải lại nếu người dùng đang xem tab Gợi ý.
+
             semanticRetry.stop();
             if (page.getSelectedTab() == LearningPage.TAB_RECOMMEND) loadRecommendations(false);
             return;
@@ -158,7 +158,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         if (finished) loadStatus();
     }
 
-    // ------------------------------------------------------------------ tạo nội dung
+
 
     @Override
     public void generate(String kind, LearningCommandDTO command, File upload) {
@@ -211,7 +211,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         }, error -> page.showNotice(error, true));
     }
 
-    // ------------------------------------------------------------------ tóm tắt
+
 
     private void loadSummaries() {
         int generation = ++summaryGeneration;
@@ -246,7 +246,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         }, error -> page.showNotice(error, true));
     }
 
-    // ------------------------------------------------------------------ trắc nghiệm
+
 
     private void loadQuizzes() {
         int generation = ++quizGeneration;
@@ -338,7 +338,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         }, error -> page.showNotice(error, true));
     }
 
-    // ------------------------------------------------------------------ thẻ ghi nhớ
+
 
     private void loadDecks() {
         int generation = ++deckGeneration;
@@ -433,7 +433,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
         }, page.flashcards()::reviewFailed);
     }
 
-    // ------------------------------------------------------------------ gợi ý & thống kê
+
 
     @Override
     public void loadRecommendations() {
@@ -450,7 +450,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
             }
             RecommendationDTO value = response.getData();
             page.recommendations().setRecommendations(value);
-            // Phần tìm theo nội dung chạy nền trên Server: tải lại vài lần trong lúc chờ, không lặp vô hạn.
+
             if (RecommendationDTO.SEMANTIC_PENDING.equals(value.getSemanticState()) && semanticAttempts++ < SEMANTIC_RETRIES) {
                 semanticRetry.restart();
             }
@@ -527,7 +527,7 @@ public class LearningController implements LearningPage.Actions, AutoCloseable {
                 error -> target.accept(List.of()));
     }
 
-    // ------------------------------------------------------------------ nội bộ
+
 
     static boolean ok(Response<?> response) {
         return response != null && response.isSuccess();

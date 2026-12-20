@@ -301,7 +301,7 @@ public class DashboardPanel extends JPanel {
     private JComponent createServiceStrip() {
         JPanel panel = ServerTheme.card(new BorderLayout());
         serviceStrip.setOpaque(false);
-        // Trước lần làm mới đầu tiên vẫn có nội dung để dải không trống.
+
         serviceStrip.add(chip("Đang tải trạng thái dịch vụ…", null));
         panel.add(serviceStrip, BorderLayout.CENTER);
         return panel;
@@ -414,7 +414,7 @@ public class DashboardPanel extends JPanel {
         JPanel card = ServerTheme.card(
                 new BorderLayout(8, 0)
         );
-        // Lề trong hẹp hơn thẻ thường để 5 thẻ vừa một hàng ở cửa sổ tối thiểu 1280 px (spec §38: không cắt chữ).
+
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(ServerTheme.BORDER),
                 new EmptyBorder(12, 12, 12, 10)
@@ -436,7 +436,7 @@ public class DashboardPanel extends JPanel {
                 new Dimension(34, 52)
         );
 
-        // BorderLayout: chú thích luôn rộng bằng thẻ; nếu vẫn thiếu chỗ thì hiện "…" kèm tooltip đầy đủ thay vì bị xén.
+
         JPanel text = new JPanel(new BorderLayout(0, 5));
         text.setOpaque(false);
 
@@ -1075,7 +1075,7 @@ public class DashboardPanel extends JPanel {
             );
 
             if (samples.isEmpty()) {
-                // Chưa có số liệu thì chỉ hiện thông báo ở giữa, không vẽ trục rỗng.
+
                 String text = "Chưa có dữ liệu hoạt động";
                 FontMetrics metrics = g.getFontMetrics();
                 g.setColor(ServerTheme.MUTED);
@@ -1085,7 +1085,7 @@ public class DashboardPanel extends JPanel {
                 return;
             }
 
-            // Số vạch chia theo chiều cao thật để nhãn trục không chồng lên nhau khi cửa sổ thấp.
+
             int steps = Math.max(1, Math.min(4, height / 22));
             for (int i = 0; i <= steps; i++) {
                 int y =

@@ -120,7 +120,7 @@ class InsightServiceTest {
         return json;
     }
 
-    // ------------------------------------------------------------------ gợi ý kiểm duyệt
+
 
     @Test
     void analyzeReportSendsRedactedEvidenceAndStoresSuggestionOnly() throws Exception {
@@ -283,7 +283,7 @@ class InsightServiceTest {
         assertEquals("NONE", clean.getSuggestedAction(), "Không vi phạm thì không đề xuất xử lý");
     }
 
-    // ------------------------------------------------------------------ phân tích bảo mật
+
 
     @Test
     void securityReportUsesRuleRiskAndRedactedEvidence() throws Exception {

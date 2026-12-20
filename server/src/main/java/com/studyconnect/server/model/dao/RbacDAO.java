@@ -20,13 +20,13 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Truy cập các bảng RBAC của migration V10 (roles, permissions, role_permissions, user_roles).
- * Mọi thay đổi vai trò của người dùng đồng bộ lại cột cũ {@code users.role} trong cùng transaction.
- */
+
+
+
+
 public class RbacDAO {
 
-    /** Một vai trò kèm quyền và số người dùng đang giữ. */
+
     public record RoleRow(long id, String code, String name, String description, int rankLevel, boolean system,
                           String status, Set<Permission> permissions, int memberCount) {
         public boolean active() {
@@ -34,16 +34,16 @@ public class RbacDAO {
         }
     }
 
-    /** Dữ liệu RBAC của một người dùng; {@code roles} chỉ gồm vai trò ACTIVE. */
+
     public record AccessRow(List<String> roles, int maxRank, Set<Permission> permissions) {
     }
 
-    /** Người dùng có ít nhất một vai trò khác USER. */
+
     public record ElevatedUserRow(long userId, String username, String fullName, String accountStatus,
                                   List<String> roles) {
     }
 
-    /** True khi lỗi là do chưa chạy migration V10 (bảng không tồn tại). */
+
     public static boolean isMissingTable(SQLException exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sql
@@ -55,10 +55,10 @@ public class RbacDAO {
         return false;
     }
 
-    /**
-     * Vai trò và quyền của người dùng. Rỗng khi người dùng chưa có dòng user_roles nào
-     * (khi đó PermissionService dùng cột cũ users.role).
-     */
+
+
+
+
     public Optional<AccessRow> findAccess(long userId) throws SQLException {
         String sql = """
                 SELECT r.code, r.rank_level, r.status, p.code AS permission_code
@@ -140,7 +140,7 @@ public class RbacDAO {
         }
     }
 
-    /** Mã mọi vai trò (kể cả DISABLED) mà người dùng đang được gán. */
+
     public List<String> findRoleCodes(long userId) throws SQLException {
         String sql = """
                 SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id
@@ -190,7 +190,7 @@ public class RbacDAO {
         }
     }
 
-    /** Số tài khoản ACTIVE đang giữ vai trò (vai trò phải ACTIVE). */
+
     public int countActiveHolders(String roleCode) throws SQLException {
         String sql = """
                 SELECT COUNT(*) FROM user_roles ur
@@ -220,7 +220,7 @@ public class RbacDAO {
         }
     }
 
-    /** Gán vai trò mặc định USER cho tài khoản mới; không làm gì nếu đã có vai trò. */
+
     public void ensureDefaultRole(long userId) throws SQLException {
         String sql = """
                 INSERT INTO user_roles (user_id, role_id)
@@ -236,12 +236,12 @@ public class RbacDAO {
         }
     }
 
-    /**
-     * Gán vai trò. Nếu người dùng chưa có dòng user_roles nào thì trước tiên ghi vai trò suy ra từ
-     * users.role để không làm mất quyền cũ.
-     *
-     * @return false nếu người dùng đã có vai trò này
-     */
+
+
+
+
+
+
     public boolean assignRole(long userId, String roleCode, Long assignedBy) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
@@ -267,13 +267,13 @@ public class RbacDAO {
         }
     }
 
-    /**
-     * Thu hồi vai trò trong một transaction có khóa dòng.
-     *
-     * @param keepActiveSuperAdmin nếu true, từ chối khi thao tác làm hệ thống không còn SUPER_ADMIN ACTIVE
-     * @return false nếu người dùng không có vai trò này
-     * @throws IllegalStateException khi vi phạm ràng buộc (vai trò cuối cùng, SUPER_ADMIN cuối cùng)
-     */
+
+
+
+
+
+
+
     public boolean revokeRole(long userId, String roleCode, boolean keepActiveSuperAdmin) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
@@ -316,7 +316,7 @@ public class RbacDAO {
         }
     }
 
-    /** Số SUPER_ADMIN ACTIVE khác {@code excludedUserId}, có khóa dòng để tránh hai thao tác đồng thời. */
+
     private int countOtherActiveSuperAdmins(Connection connection, long excludedUserId) throws SQLException {
         String sql = """
                 SELECT ur.user_id FROM user_roles ur
@@ -375,7 +375,7 @@ public class RbacDAO {
         }
     }
 
-    /** Thay toàn bộ quyền của vai trò trong một transaction. */
+
     public void replaceRolePermissions(String roleCode, Set<Permission> permissions, Long grantedBy)
             throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {

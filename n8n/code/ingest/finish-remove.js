@@ -1,4 +1,4 @@
-// Gỡ chỉ mục: xóa mọi điểm của tài liệu. Collection chưa tồn tại cũng tính là đã gỡ.
+
 const request = $('Validate Ingest').first().json;
 const response = $input.first().json;
 if (response.statusCode !== 200 && response.statusCode !== 404) {

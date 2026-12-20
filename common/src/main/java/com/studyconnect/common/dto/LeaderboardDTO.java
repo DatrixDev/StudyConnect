@@ -4,10 +4,10 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Bảng xếp hạng đóng góp tài liệu công khai (DOCUMENT_LEADERBOARD).
- * Chỉ tính tài liệu công khai đang hiển thị của tài khoản đang hoạt động; tài liệu nhóm, bị ẩn hoặc đã xóa không được tính.
- */
+
+
+
+
 public class LeaderboardDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -18,7 +18,7 @@ public class LeaderboardDTO implements Serializable {
 
     private String period;
     private long generatedAt;
-    /** false khi database chưa có V12: bảng tuần/tháng của lượt tải chưa có dữ liệu. */
+
     private boolean downloadsAvailable = true;
     private List<Entry> topUploaders = new ArrayList<>();
     private List<Entry> topDocuments = new ArrayList<>();
@@ -32,7 +32,7 @@ public class LeaderboardDTO implements Serializable {
         return periods().contains(value);
     }
 
-    /** Khoảng thời gian tính bằng giây; 0 = toàn thời gian. */
+
     public static long periodSeconds(String period) {
         if (WEEK.equals(period)) return 7L * 24 * 3600;
         if (MONTH.equals(period)) return 30L * 24 * 3600;
@@ -65,7 +65,7 @@ public class LeaderboardDTO implements Serializable {
         return value == null ? new ArrayList<>() : value;
     }
 
-    /** Một dòng xếp hạng: người dùng (documentId = 0) hoặc tài liệu. */
+
     public static class Entry implements Serializable {
         private static final long serialVersionUID = 1L;
 

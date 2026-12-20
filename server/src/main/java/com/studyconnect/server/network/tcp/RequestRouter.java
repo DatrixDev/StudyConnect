@@ -82,7 +82,7 @@ public class RequestRouter {
 
     private volatile PermissionService permissionService;
     private final AuditService auditService;
-    /** Người gọi đã được xác minh ở bước kiểm tra quyền, để handler không truy vấn database lần nữa. */
+
     private final ThreadLocal<VerifiedCaller> verifiedCaller = new ThreadLocal<>();
 
     private record VerifiedCaller(String token, long userId) {
@@ -91,7 +91,7 @@ public class RequestRouter {
     private final java.util.function.BiConsumer<Collection<Long>, String> permissionListener =
             this::pushPermissionsChanged;
 
-    /** Phản hồi sẽ được gửi sau (câu hỏi AI chạy nền); ClientHandler không gửi đối tượng này. */
+
     public static final Response<String> DEFERRED = Response.success(null, "DEFERRED", null);
     static final String AI_SOURCE_POST_ATTACHMENT = "post_attachment";
     static final String AI_SOURCE_AI_ATTACHMENT = "ai_attachment";
@@ -103,25 +103,25 @@ public class RequestRouter {
             new java.util.concurrent.ConcurrentHashMap<>();
     private java.util.concurrent.ExecutorService aiExecutor;
     private volatile AiBackend aiBackend = AiBackend.defaultBackend();
-    /** Giai đoạn 4: hội thoại Nexora AI có lịch sử (null khi chạy không có database). */
+
     private volatile com.studyconnect.server.service.ai.AiChatService aiChatService;
     private volatile com.studyconnect.server.service.ai.AiIndexingService aiIndexingService;
     private volatile com.studyconnect.server.service.ai.AiAccess aiAccess;
-    /** Database đã có V13 chưa; test dùng bộ nhớ thì luôn có. */
+
     private volatile java.util.function.BooleanSupplier aiSchemaReady =
             com.studyconnect.server.model.database.SchemaFeatures::nexoraAi;
-    /** Giai đoạn 5: học tập với Nexora AI (null khi chạy không có database). */
+
     private volatile com.studyconnect.server.service.learning.LearningService learningService;
-    /** Database đã có V14 chưa; test dùng bộ nhớ thì luôn có. */
+
     private volatile java.util.function.BooleanSupplier learningSchemaReady =
             com.studyconnect.server.model.database.SchemaFeatures::aiLearning;
-    /** Giai đoạn 6: Nexora gợi ý kiểm duyệt và phân tích bảo mật (null khi chạy không có database). */
+
     private volatile com.studyconnect.server.service.insight.InsightService insightService;
-    /** Database đã có V15 chưa; test dùng bộ nhớ thì luôn có. */
+
     private volatile java.util.function.BooleanSupplier insightSchemaReady =
             com.studyconnect.server.model.database.SchemaFeatures::aiInsight;
 
-    /** Phần gọi ra ngoài của Nexora AI (n8n + database), tách ra để kiểm thử. */
+
     public interface AiBackend {
         String ask(NexoraRagService.Query query) throws IOException;
 
@@ -159,7 +159,7 @@ public class RequestRouter {
         }
     }
 
-    /** Thay phần gọi n8n/database của Nexora AI (dùng trong test). */
+
     public void useAiBackend(AiBackend backend) {
         this.aiBackend = Objects.requireNonNull(backend, "backend");
     }
@@ -359,12 +359,12 @@ public class RequestRouter {
         }
     }
 
-    /** Dựng Nexora AI với MySQL, n8n thật và kiểm tra sức khỏe dịch vụ định kỳ. */
+
     private void startNexora(ServerConfig config) {
         com.studyconnect.server.service.ai.AiSettings settings = com.studyconnect.server.service.ai.AiSettings.from(config);
         com.studyconnect.server.service.learning.LearningSettings learning =
                 com.studyconnect.server.service.learning.LearningSettings.from(config);
-        // Một hàng đợi chung cho hội thoại và học tập: giới hạn yêu cầu đang chờ của mỗi người dùng tính gộp.
+
         com.studyconnect.server.service.ai.AiGateway gateway = new com.studyconnect.server.service.ai.AiGateway(settings,
                 new com.studyconnect.server.service.ai.HttpAiTransport(settings.authHeader(), settings.authValue()),
                 System::currentTimeMillis, learning.threads(), learning.queueCapacity());
@@ -400,7 +400,7 @@ public class RequestRouter {
         System.out.println("[NEXORA] " + insightService.settings());
     }
 
-    /** Bật Nexora hỗ trợ quản trị với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+
     public void useInsightService(com.studyconnect.server.service.insight.InsightService service) {
         insightService = service;
         insightSchemaReady = () -> true;
@@ -411,7 +411,7 @@ public class RequestRouter {
         return insightService;
     }
 
-    /** GUI Server: dịch vụ chỉ dùng được khi database đã có V15. */
+
     public boolean insightReady() {
         return insightService != null && insightSchemaReady.getAsBoolean();
     }
@@ -421,7 +421,7 @@ public class RequestRouter {
         connectionManager.sendToUser(userId, event);
     }
 
-    /** Bật học tập với Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+
     public void useLearningService(com.studyconnect.server.service.learning.LearningService service) {
         learningService = service;
         learningSchemaReady = () -> true;
@@ -437,7 +437,7 @@ public class RequestRouter {
         connectionManager.sendToUser(userId, event);
     }
 
-    /** Bật hội thoại Nexora AI với dịch vụ cho trước (test dùng kho dữ liệu trong bộ nhớ). */
+
     public void useAiChatService(com.studyconnect.server.service.ai.AiChatService service,
                                  com.studyconnect.server.service.ai.AiAccess access) {
         com.studyconnect.server.service.ai.AiChatService previous = aiChatService;
@@ -463,7 +463,7 @@ public class RequestRouter {
         return aiIndexingService;
     }
 
-    /** Kiểm tra quyền nguồn tài liệu cho HTTP nội bộ của n8n; null khi chưa bật Nexora AI. */
+
     public com.studyconnect.server.service.ai.AiAccess getAiAccess() {
         return aiAccess;
     }
@@ -473,7 +473,7 @@ public class RequestRouter {
         connectionManager.sendToUser(userId, event);
     }
 
-    /** Bật báo cáo vi phạm/kiểm duyệt với nguồn dữ liệu cho trước (test dùng bản trong bộ nhớ). */
+
     public void useModerationStore(ModerationStore store) {
         ModerationService previous = moderationService;
         if (previous != null) previous.stopExpirySweeper();
@@ -486,7 +486,7 @@ public class RequestRouter {
         return moderationService;
     }
 
-    /** Nội dung cho kiểm duyệt: đổi trạng thái qua moderatePost/Comment/Document để phát sự kiện và báo tác giả. */
+
     public ModerationService.ContentGateway moderationContentGateway() {
         return new ModerationContentGateway(new PostDAO(), commentDAO, documentService == null ? null : new DocumentDAO(),
                 documentService, userDAO, (type, id, status, note) -> {
@@ -519,7 +519,7 @@ public class RequestRouter {
                 : new com.studyconnect.server.service.LegacyDocumentReports(documentService, new DocumentDAO());
     }
 
-    /** Báo số báo cáo đang mở cho người có quyền REPORT_VIEW đang online (Client v3). */
+
     private void pushModerationQueue() {
         ModerationService service = moderationService;
         if (service == null) return;
@@ -577,12 +577,12 @@ public class RequestRouter {
         }
     }
 
-    /** Hành động vẫn được phục vụ khi bảo trì: Client biết Server còn sống và đọc được thông báo. */
+
     private static final java.util.Set<ActionType> MAINTENANCE_ALLOWED =
             java.util.EnumSet.of(ActionType.PING, ActionType.CLIENT_HELLO, ActionType.LOGOUT);
     private volatile MaintenanceMode maintenance = MaintenanceMode.getDefault();
 
-    /** Dùng trong test để không phụ thuộc tệp trạng thái bảo trì của máy chạy test. */
+
     public void setMaintenanceMode(MaintenanceMode maintenance) {
         this.maintenance = maintenance == null ? MaintenanceMode.getDefault() : maintenance;
     }
@@ -632,7 +632,7 @@ public class RequestRouter {
         }
         MaintenanceMode.State maintenanceState = maintenance.state();
         if (maintenanceState.enabled() && !MAINTENANCE_ALLOWED.contains(request.getAction())) {
-            // Chế độ bảo trì (spec §28): chỉ cho bắt tay, ping và đăng xuất; GUI Server vẫn quản trị bình thường.
+
             return Response.error(request.getRequestId(), StatusCode.SERVER_ERROR, maintenanceState.userMessage());
         }
 
@@ -807,7 +807,7 @@ public class RequestRouter {
         }
     }
 
-    /** Thay PermissionService (test dùng để giả lập người dùng thiếu quyền). */
+
     public void usePermissionService(PermissionService service) {
         PermissionService previous = this.permissionService;
         if (previous != null) previous.clearChangeListener(permissionListener);
@@ -861,7 +861,7 @@ public class RequestRouter {
                 JsonUtils.toJson(permissionService.getAccess(userId).toDTO()));
     }
 
-    /** Đẩy PERMISSIONS_CHANGED tới các kết nối protocol v3 của người dùng. */
+
     private void pushPermissionsChanged(Collection<Long> userIds, String reason) {
         for (Long userId : userIds) {
             if (userId == null) continue;
@@ -1560,7 +1560,7 @@ public class RequestRouter {
         Long aiAttachmentId = null;
         if (requestedId != null) {
             if (AI_SOURCE_AI_ATTACHMENT.equals(sourceType)) {
-                // Tệp tải lên riêng cho AI: chỉ chủ sở hữu được hỏi về tệp này.
+
                 if (!aiBackend.ownsAiAttachment(requestedId, userId)) {
                     throw new PermissionDeniedException("Bạn không có quyền sử dụng tệp AI này");
                 }
@@ -1594,7 +1594,7 @@ public class RequestRouter {
             }
         }
 
-        // Gọi n8n trên luồng riêng: kết nối của người dùng vẫn nhận/gửi tin nhắn trong lúc chờ AI.
+
         AtomicInteger running = aiRequestsPerUser.computeIfAbsent(userId, id -> new AtomicInteger());
         if (running.incrementAndGet() > MAX_AI_REQUESTS_PER_USER) {
             running.decrementAndGet();
@@ -1661,7 +1661,7 @@ public class RequestRouter {
         return aiExecutor;
     }
 
-    /** Dừng luồng chờ Nexora AI khi tắt Server. */
+
     public synchronized void shutdownAi() {
         if (aiExecutor != null) {
             aiExecutor.shutdownNow();
@@ -1782,7 +1782,7 @@ public class RequestRouter {
             );
         };
         if("ACCEPT".equals(decision)){
-            // Mã hóa media khi mọi kết nối của cả hai người đều là Client biết giải mã; nếu không giữ dạng rõ như cũ.
+
             boolean mediaCrypto = connectionManager.allConnectionsAtLeast(call.getCallerId(),
                     ProtocolInfo.VERSION_MEDIA_CRYPTO)
                     && connectionManager.allConnectionsAtLeast(call.getCalleeId(), ProtocolInfo.VERSION_MEDIA_CRYPTO);
@@ -1931,15 +1931,15 @@ public class RequestRouter {
             if (documentService != null && documentService.getStats() != null) {
                 features.add(ProtocolInfo.FEATURE_DOCUMENT_STATS);
             }
-            // Chỉ bật khi đã có workflow v3 và V13: nếu không, Client giữ luồng AI_RAG_QUERY đang chạy.
+
             if (aiChatService != null && aiChatService.configured() && aiSchemaReady.getAsBoolean()) {
                 features.add(ProtocolInfo.FEATURE_AI_CONVERSATIONS);
             }
-            // Học tập (xem, làm bài, ôn thẻ, gợi ý) chạy được cả khi chưa cấu hình workflow tạo nội dung.
+
             if (learningService != null && learningSchemaReady.getAsBoolean()) {
                 features.add(ProtocolInfo.FEATURE_AI_LEARNING);
             }
-            // Gợi ý kiểm duyệt: cần V15 và workflow; Client chỉ hiện nút khi người dùng có quyền xem báo cáo.
+
             if (insightService != null && insightService.settings().moderationConfigured()
                     && insightSchemaReady.getAsBoolean()) {
                 features.add(ProtocolInfo.FEATURE_AI_MODERATION);
@@ -2586,7 +2586,7 @@ public class RequestRouter {
         if (update == null || update.call() == null) return;
         GroupCallDTO call = update.call();
         call.setMediaToken(0);
-        call.setMediaKey(null); // khóa chỉ đi trong phản hồi riêng cho người tham gia, không phát cho cả nhóm
+        call.setMediaKey(null);
         Set<Long> recipients = new HashSet<>();
         try {
             recipients.addAll(groupChatService.activeMemberIds(call.getGroupId()));
@@ -2636,7 +2636,7 @@ public class RequestRouter {
         return response;
     }
 
-    /** Quyền để gửi kèm phản hồi đăng nhập; lỗi database không làm hỏng đăng nhập (Client hỏi lại sau). */
+
     private AccessDTO accessOrNull(long userId) {
         try {
             return permissionService.getAccess(userId).toDTO();

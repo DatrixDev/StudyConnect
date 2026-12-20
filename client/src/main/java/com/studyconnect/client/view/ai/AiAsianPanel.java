@@ -32,13 +32,13 @@ import java.util.concurrent.CompletableFuture;
 
 import static java.util.UUID.randomUUID;
 
-/**
- * Trang Nexora AI.
- *
- * <p>Có hai chế độ: với Server hỗ trợ {@code AI_CONVERSATIONS}, lịch sử hội thoại được lưu và tải từ Server
- * ({@link #enableServerHistory(ServerActions)}); với Server cũ, panel giữ luồng hỏi đáp cũ và lịch sử chỉ nằm
- * trong phiên làm việc này.
- */
+
+
+
+
+
+
+
 public class AiAsianPanel extends JPanel {
     private static final Color BG = MainTheme.BACKGROUND;
     private static final Color TINT = MainTheme.MINT;
@@ -49,7 +49,7 @@ public class AiAsianPanel extends JPanel {
 
     private final List<DraftConversation> drafts = new ArrayList<>();
     private final JPanel historyList = new JPanel();
-    /** Trạng thái trống của danh sách lịch sử (cột hẹp nên thu gọn chữ). */
+
     private final StateView historyState = new StateView();
     private final JPanel chatCard = new JPanel(new CardLayout());
     private final JTextField search = new JTextField();
@@ -62,15 +62,15 @@ public class AiAsianPanel extends JPanel {
 
     private DraftConversation active;
     private PostAttachmentDTO selectedDocument;
-    /** Nguồn đang chọn cho cuộc hội thoại mới ở chế độ lưu trên Server (bài viết hoặc thư viện). */
+
     private ContextSource selectedSource;
 
-    /** Chế độ lịch sử lưu ở Server. */
+
     private ServerActions serverActions;
     private java.util.function.BiConsumer<AiConversationDTO, String> learningHandler;
-    /** Trạng thái hàng đợi mới nhất của từng câu trả lời đang chờ (theo sự kiện AI_JOB_UPDATED). */
+
     private final Map<Long, String> jobProgress = new HashMap<>();
-    /** Mã các job đã có sự kiện kết thúc (giữ {@link #FINISHED_JOBS_KEPT} mã gần nhất), để nhận ra phản hồi chờ đến muộn. */
+
     private final Set<Long> finishedJobs = new LinkedHashSet<>();
     private static final int FINISHED_JOBS_KEPT = 200;
     private final AiMessageView.Actions messageActions = new AiMessageView.Actions() {
@@ -104,7 +104,7 @@ public class AiAsianPanel extends JPanel {
         void send(String conversationId, String question, Long attachmentId, String sourceType);
     }
 
-    /** Thao tác trên lịch sử lưu ở Server; controller thực hiện ở luồng nền rồi gọi lại panel. */
+
     public interface ServerActions extends AiMessageView.Actions {
         void search(String query);
 
@@ -117,10 +117,10 @@ public class AiAsianPanel extends JPanel {
         void send(Long conversationId, String question, File file, ContextSource source);
     }
 
-    /**
-     * Nguồn tài liệu gắn với câu hỏi đầu tiên của cuộc hội thoại mới: tệp đính kèm bài viết
-     * ({@code post_attachment}) hoặc tài liệu thư viện ({@code document}). Server kiểm tra lại quyền xem.
-     */
+
+
+
+
     public record ContextSource(String type, long id, String name) {
         public static ContextSource of(PostAttachmentDTO attachment) {
             return new ContextSource(AiCommandDTO.SOURCE_POST_ATTACHMENT,
@@ -267,9 +267,9 @@ public class AiAsianPanel extends JPanel {
         redrawHistory();
     }
 
-    // ---------------------------------------------------------------- chế độ lịch sử lưu ở Server
 
-    /** Bật lịch sử lưu ở Server. Gọi trên EDT, trước khi người dùng gửi câu hỏi. */
+
+
     public void enableServerHistory(ServerActions actions) {
         serverActions = actions;
         drafts.clear();
@@ -313,7 +313,7 @@ public class AiAsianPanel extends JPanel {
         return search;
     }
 
-    /** Hiện nội dung một cuộc hội thoại tải từ Server. */
+
     public void showServerConversation(AiConversationDTO conversation) {
         if (conversation == null) return;
         if (conversation.getMessages() == null) conversation.setMessages(new ArrayList<>());
@@ -325,11 +325,11 @@ public class AiAsianPanel extends JPanel {
         redrawHistory();
     }
 
-    /** Cập nhật từ sự kiện AI_JOB_UPDATED hoặc kết quả gửi/tạo lại/hủy. */
+
     public void applyJobEvent(AiJobEventDTO event) {
         if (event == null) return;
-        // Phản hồi QUEUED/RUNNING có thể đến sau sự kiện kết thúc của cùng job (ví dụ job lỗi ngay khi n8n đang bị ngắt
-        // mạch). Bỏ trạng thái chờ cũ đó, nếu không câu trả lời kẹt ở "đang chờ" và nút gửi bị khóa.
+
+
         boolean stale = staleProgress(event);
         if (event.getMessage() != null && event.getStatus() != null && !stale) {
             if (AiJobEventDTO.QUEUED.equals(event.getStatus()) || AiJobEventDTO.RUNNING.equals(event.getStatus())) {
@@ -355,7 +355,7 @@ public class AiAsianPanel extends JPanel {
             if (!stale) {
                 mergeMessage(event.getMessage());
             } else if (!knownFinished(event.getMessage()) && serverActions != null) {
-                // Sự kiện kết thúc đến khi cuộc hội thoại chưa mở: tải lại bản cuối từ Server thay vì hiện "đang chờ".
+
                 serverActions.open(conversationId);
             }
             renderServer(bottom, bottom ? -1 : oldValue);
@@ -383,7 +383,7 @@ public class AiAsianPanel extends JPanel {
                 .anyMatch(known -> known.getId() == message.getId() && !known.isPending());
     }
 
-    /** Câu hỏi đã được Server nhận: xóa ô nhập và mở cuộc hội thoại (mới tạo hoặc đang mở). */
+
     public void questionAccepted(AiJobEventDTO event) {
         chatPanel.clearInput();
         chatPanel.clearFiles();
@@ -398,7 +398,7 @@ public class AiAsianPanel extends JPanel {
         renderServer(true, -1);
     }
 
-    /** Gửi thất bại: giữ nguyên câu hỏi để người dùng sửa và gửi lại. */
+
     public void questionRejected(String message) {
         updateSendState();
         showError(message);
@@ -545,7 +545,7 @@ public class AiAsianPanel extends JPanel {
         else redrawHistory();
     }
 
-    // ---------------------------------------------------------------- dùng chung
+
 
     private void newChat() {
         active = null;
@@ -747,7 +747,7 @@ public class AiAsianPanel extends JPanel {
         return menu;
     }
 
-    /** Thêm mục tạo thẻ/đề từ cuộc trò chuyện vào menu lịch sử (null = ẩn khi Server chưa có tính năng học tập). */
+
     public void setLearningHandler(java.util.function.BiConsumer<AiConversationDTO, String> handler) {
         learningHandler = handler;
     }
@@ -767,7 +767,7 @@ public class AiAsianPanel extends JPanel {
         }
     }
 
-    /** Trạng thái trống gọn ở đầu danh sách lịch sử (không giãn hết chiều cao cột). */
+
     private StateView historyEmpty(String title) {
         historyState.showEmpty(title, null);
         historyState.setMaximumSize(new Dimension(Integer.MAX_VALUE, historyState.getPreferredSize().height));
@@ -850,10 +850,10 @@ public class AiAsianPanel extends JPanel {
         chatSubtitle.setText(subtitleForContext());
     }
 
-    /**
-     * Cuộc hội thoại mới về một tài liệu thư viện. Chỉ có ở chế độ lưu trên Server (luồng cũ không đọc được thư viện);
-     * trả về false nếu không mở được.
-     */
+
+
+
+
     public boolean openLibraryDocumentChat(long documentId, String title) {
         if (serverActions == null || documentId <= 0) return false;
         newChat();

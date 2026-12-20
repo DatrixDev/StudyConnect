@@ -4,20 +4,20 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Trạng thái Nexora AI mà Client cần để hiển thị (AI_STATUS). Chỉ gồm số liệu đo được, không có địa chỉ nội bộ. */
+
 public class AiStatusDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Sẵn sàng. */
+
     public static final String READY = "READY";
-    /** Đang lỗi tạm thời (circuit breaker mở); thử lại sau. */
+
     public static final String UNAVAILABLE = "UNAVAILABLE";
-    /** Server chưa cấu hình địa chỉ workflow. */
+
     public static final String NOT_CONFIGURED = "NOT_CONFIGURED";
 
     private String state;
     private String message;
-    /** null: chưa kiểm tra được; true/false: đo từ thông tin model của Ollama. */
+
     private Boolean visionAvailable;
     private Boolean ocrAvailable;
     private Boolean legacyOfficeAvailable;

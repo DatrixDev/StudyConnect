@@ -167,7 +167,7 @@ class GroupCallServiceTest {
     void participantWithoutMediaIsRemovedAfterThirtySeconds() throws Exception {
         String callId = calls.start(1, groupId, "AUDIO").call().getCallId();
         long tokenBinh = calls.join(2, callId).call().getMediaToken();
-        long tokenAn = calls.start(1, groupId, "AUDIO").call().getMediaToken(); // tham gia lại: mã mới
+        long tokenAn = calls.start(1, groupId, "AUDIO").call().getMediaToken();
         calls.join(3, callId);
         now.addAndGet(20_000);
         keepAlive(tokenAn);

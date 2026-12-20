@@ -60,7 +60,7 @@ public final class GroupAudioMixer {
             }
             if (!buffer.playing && buffer.frames.size() < START_FRAMES
                     && now - buffer.lastReceivedAt < 60) {
-                continue; // chờ đủ khung đệm, trừ khi người đó đã ngừng gửi
+                continue;
             }
             buffer.playing = true;
             frames.add(buffer.frames.removeFirst());

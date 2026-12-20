@@ -14,7 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-/** Hội thoại Nexora AI trong MySQL (bảng ai_conversations, ai_messages của V13). */
+
 public class AiConversationDAO implements AiConversationStore {
     static final int PREVIEW_LENGTH = 200;
 

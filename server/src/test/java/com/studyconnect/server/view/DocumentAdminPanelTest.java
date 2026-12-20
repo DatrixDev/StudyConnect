@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Bảng tài liệu quản trị: trạng thái đang tải / trống / lỗi có "Thử lại" và menu chuột phải theo nút thao tác. */
+
 class DocumentAdminPanelTest {
 
     @Test

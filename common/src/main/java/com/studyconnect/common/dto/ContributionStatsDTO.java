@@ -4,15 +4,15 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Thống kê đóng góp tài liệu của chính người đang đăng nhập (DOCUMENT_MY_STATS). */
+
 public class ContributionStatsDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Tài liệu chưa bị xóa (đang hiển thị + đang bị ẩn). */
+
     private long totalDocuments;
     private long activeDocuments;
     private long hiddenDocuments;
-    /** Tài liệu đang hiển thị nhưng có báo cáo vi phạm chưa xử lý. */
+
     private long underReviewDocuments;
     private long deletedDocuments;
     private long totalDownloads;
@@ -24,7 +24,7 @@ public class ContributionStatsDTO implements Serializable {
     private long uploadsLast24Hours;
     private int dailyUploadLimit;
     private long maxFileBytes;
-    /** false khi database chưa có V12: lượt xem và số liệu theo thời gian của lượt tải chưa có. */
+
     private boolean detailedStats;
     private long generatedAt;
     private List<StatsPointDTO> timeline = new ArrayList<>();

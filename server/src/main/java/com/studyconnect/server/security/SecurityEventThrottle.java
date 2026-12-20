@@ -5,11 +5,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
-/**
- * Giới hạn số sự kiện bảo mật ghi vào database cho cùng một khóa (loại sự kiện + IP/người dùng). Khi bị dội yêu cầu,
- * Server chỉ ghi lần đầu trong mỗi khoảng, các lần sau được đếm và cộng vào mô tả của lần ghi kế tiếp, nên số liệu
- * không mất mà database không bị ghi ồ ạt. Lượt bị gộp cuối cùng chỉ hiện khi có lần ghi kế tiếp cho cùng khóa.
- */
+
+
+
+
+
 public final class SecurityEventThrottle {
     private static final int MAX_KEYS = 10_000;
 
@@ -22,7 +22,7 @@ public final class SecurityEventThrottle {
         int suppressed;
     }
 
-    /** Kết quả: ghi hay bỏ qua; suppressed là số lần đã gộp từ lần ghi trước. */
+
     public record Decision(boolean record, int suppressed) {
     }
 
@@ -55,7 +55,7 @@ public final class SecurityEventThrottle {
         }
     }
 
-    /** Thêm số lần đã gộp vào mô tả sự kiện. */
+
     public static String withSuppressed(String detail, int suppressed) {
         if (suppressed <= 0) return detail;
         String suffix = " (+" + suppressed + " lần tương tự trước đó chưa ghi riêng)";

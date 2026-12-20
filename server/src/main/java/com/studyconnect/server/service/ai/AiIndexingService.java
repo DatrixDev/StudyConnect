@@ -13,23 +13,23 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Đồng bộ tài liệu thư viện với Qdrant qua workflow "Document Ingestion & OCR".
- *
- * <ul>
- *   <li>Tài liệu ACTIVE chưa có chỉ mục: nạp (workflow tải nội dung từ Server bằng grant chỉ đọc được đúng tài liệu
- *       đó, tách chữ/OCR, cắt đoạn, tạo embedding và lưu vào Qdrant).</li>
- *   <li>Tài liệu bị xóa: gỡ vector của tài liệu đó.</li>
- *   <li>Tài liệu bị ẩn hoặc đổi quyền xem: không cần làm gì, vì mỗi câu hỏi đều được Server lọc quyền
- *       ({@code /internal/ai/rag/filter}) trước khi đưa đoạn tài liệu cho model.</li>
- * </ul>
- * Chưa cấu hình URL workflow nạp tài liệu thì dịch vụ không làm gì và không ghi trạng thái giả.
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public final class AiIndexingService {
     public static final String SOURCE_DOCUMENT = AiCommandDTO.SOURCE_DOCUMENT;
     static final int BACKFILL_BATCH = 200;
 
-    /** Thông tin tài liệu cần cho việc nạp; tách ra để test không cần MySQL. */
+
     public interface DocumentLookup {
         Optional<DocumentDTO> find(long documentId) throws SQLException;
     }
@@ -53,7 +53,7 @@ public final class AiIndexingService {
         return settings.ingestConfigured();
     }
 
-    /** Gọi sau mọi thay đổi tài liệu (tạo, sửa, ẩn, xóa). Lỗi chỉ ghi log, không ảnh hưởng thao tác của người dùng. */
+
     public void documentChanged(long documentId) {
         if (!configured() || documentId <= 0) return;
         try {
@@ -75,7 +75,7 @@ public final class AiIndexingService {
         }
     }
 
-    /** Nạp lại tài liệu (người quản trị yêu cầu), kể cả khi đã có chỉ mục. */
+
     public void reindex(long documentId) throws SQLException, AiException {
         if (!configured()) throw new IllegalStateException("Chưa cấu hình URL workflow nạp tài liệu");
         DocumentDTO document = documents.find(documentId)
@@ -88,7 +88,7 @@ public final class AiIndexingService {
         enqueue(documentId, document, false);
     }
 
-    /** Đưa các tài liệu ACTIVE chưa có chỉ mục (hoặc lần trước lỗi) vào hàng đợi; trả về số tài liệu đã đưa vào. */
+
     public int backfill() throws SQLException {
         if (!configured()) throw new IllegalStateException("Chưa cấu hình URL workflow nạp tài liệu");
         List<Long> ids = jobs.documentsNeedingIndex(BACKFILL_BATCH);
@@ -106,10 +106,10 @@ public final class AiIndexingService {
         return queued;
     }
 
-    /**
-     * Thư viện nhận vài định dạng mà extractor của máy AI không đọc (ví dụ GIF). Không gửi những tệp đó đi để rồi nhận
-     * lỗi UNSUPPORTED_FORMAT: danh sách {@link AiFormats} đồng bộ với {@code ai-document-extractor/formats.py}.
-     */
+
+
+
+
     static boolean readable(DocumentDTO document) {
         return AiFormats.forFileName(document.getOriginalName()).isPresent();
     }

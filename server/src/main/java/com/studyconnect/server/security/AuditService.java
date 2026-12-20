@@ -7,10 +7,10 @@ import com.studyconnect.server.util.ServerLog;
 
 import java.sql.SQLException;
 
-/**
- * Ghi nhật ký kiểm toán và sự kiện bảo mật. Ghi "best-effort": lỗi database không làm hỏng thao tác
- * chính, nhưng luôn được ghi vào ServerLog. Không bao giờ nhận mật khẩu, token hay secret.
- */
+
+
+
+
 public class AuditService {
     public static final String SEVERITY_INFO = "INFO";
     public static final String SEVERITY_LOW = "LOW";
@@ -28,7 +28,7 @@ public class AuditService {
     private final SecurityEventDAO securityEventDAO;
     private volatile boolean tablesMissingLogged;
 
-    /** Người thực hiện. OPERATOR là người vận hành GUI Server chưa đăng nhập quản trị. */
+
     public record Actor(Long userId, String type, String name, String sourceIp) {
         public static Actor user(long userId, String name, String sourceIp) {
             return new Actor(userId, "USER", name, sourceIp);
@@ -63,7 +63,7 @@ public class AuditService {
         return current;
     }
 
-    /** Dùng trong test: không ghi database, chỉ ghi ServerLog. */
+
     public static AuditService logOnly() {
         return new AuditService(null, null);
     }
@@ -119,7 +119,7 @@ public class AuditService {
                 "Không thể ghi " + table + ": " + exception.getMessage());
     }
 
-    /** Bỏ ký tự điều khiển (chống chèn dòng giả vào log) và cắt độ dài. */
+
     static String clean(String value, int maxLength) {
         if (value == null) return null;
         StringBuilder builder = new StringBuilder(Math.min(value.length(), maxLength));

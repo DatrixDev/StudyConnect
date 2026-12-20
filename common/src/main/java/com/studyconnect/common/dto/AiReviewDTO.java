@@ -6,11 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Đề xuất kiểm duyệt của Nexora cho một báo cáo vi phạm (Giai đoạn 6). AI chỉ gợi ý: Server không tự ẩn, xóa nội dung hay
- * hạn chế tài khoản theo đề xuất này. Quyết định cuối cùng là thao tác của kiểm duyệt viên trên báo cáo (lịch sử kiểm
- * duyệt), được đối chiếu lại ở các trường {@code decision*}.
- */
+
+
+
+
+
 public class AiReviewDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -19,7 +19,7 @@ public class AiReviewDTO implements Serializable {
     public static final String FAILED = "FAILED";
     public static final String CANCELLED = "CANCELLED";
 
-    /** Mức độ nội dung có trong tài liệu gửi cho AI. */
+
     public static final String COVERAGE_FULL = "FULL";
     public static final String COVERAGE_EXCERPT = "EXCERPT";
     public static final String COVERAGE_METADATA = "METADATA";
@@ -33,7 +33,7 @@ public class AiReviewDTO implements Serializable {
     public static final String ACTION_DELETE = "DELETE";
     public static final String ACTION_RESTRICT = "RESTRICT";
 
-    /** Quyết định của kiểm duyệt viên, suy ra từ lịch sử kiểm duyệt của báo cáo. */
+
     public static final String DECISION_DISMISS = "DISMISS";
     public static final String DECISION_RESOLVE = "RESOLVE";
     public static final String DECISION_HIDE = "HIDE";
@@ -87,7 +87,7 @@ public class AiReviewDTO implements Serializable {
     private String summary;
     private String explanation;
     private String suggestedAction;
-    /** Dấu hiệu do Server đếm bằng dữ liệu thật (số báo cáo, tần suất đăng...), không phải do AI đoán. */
+
     private List<String> signals = new ArrayList<>();
     private String coverage;
     private String model;
@@ -122,11 +122,11 @@ public class AiReviewDTO implements Serializable {
         return "";
     }
 
-    /**
-     * Quyết định của người kiểm duyệt có trùng đề xuất không; null khi chưa có quyết định hoặc chưa có đề xuất.
-     * "Đánh dấu đã xử lý" không kèm thao tác nào chỉ được coi là trùng khi AI cũng cho rằng có vi phạm nhưng không đề xuất
-     * xử lý cụ thể (hiếm), nên được tính là không trùng với mọi đề xuất khác.
-     */
+
+
+
+
+
     public Boolean agreed() {
         if (decision == null || !READY.equals(status) || suggestedAction == null) return null;
         return switch (suggestedAction) {

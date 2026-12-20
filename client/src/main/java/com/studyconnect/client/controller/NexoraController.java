@@ -21,11 +21,11 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-/**
- * Trang Nexora AI với lịch sử lưu ở Server: tải danh sách, gửi câu hỏi (kèm tệp nếu có), nhận câu trả lời
- * qua sự kiện AI_JOB_UPDATED. Mọi lệnh mạng chạy ở luồng nền; kết quả cũ (do người dùng đã mở cuộc hội thoại
- * khác) bị bỏ qua.
- */
+
+
+
+
+
 public class NexoraController implements AiAsianPanel.ServerActions, AutoCloseable {
     static final int PAGE_SIZE = 50;
 
@@ -58,7 +58,7 @@ public class NexoraController implements AiAsianPanel.ServerActions, AutoCloseab
         tcpClient.addServerEventListener(ServerEventType.AI_JOB_UPDATED, jobListener);
     }
 
-    /** Server hỗ trợ lịch sử lưu ở Server: chuyển panel sang chế độ này và tải dữ liệu. */
+
     public boolean start() {
         if (!service.isAvailable()) return false;
         panel.enableServerHistory(this);
@@ -66,7 +66,7 @@ public class NexoraController implements AiAsianPanel.ServerActions, AutoCloseab
         return true;
     }
 
-    /** Gọi mỗi lần mở trang: câu trả lời có thể đã xong trong lúc mất kết nối. */
+
     public void onPageShown() {
         if (closed || !panel.isServerMode()) return;
         loadStatus();

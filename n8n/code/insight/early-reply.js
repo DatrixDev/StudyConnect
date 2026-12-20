@@ -1,4 +1,4 @@
-// Phản hồi lỗi chung của workflow quản trị: cùng dạng JSON với các workflow v3 khác.
+
 const step = $input.first().json;
 let request = {};
 try { request = $('Validate Request').first().json; } catch (error) { request = {}; }

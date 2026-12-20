@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-/**
- * Chế độ bảo trì (spec §28): khi bật, Server từ chối mọi yêu cầu của người dùng (TCP và File Server) với thông báo
- * rõ ràng; GUI Server vẫn dùng được. Trạng thái được ghi ra tệp nên vẫn còn sau khi khởi động lại, ví dụ khi việc
- * khôi phục bị ngắt giữa chừng, Server không mở lại cho người dùng với dữ liệu dở dang.
- */
+
+
+
+
+
 public final class MaintenanceMode {
     public record State(boolean enabled, String reason, String since, String by) {
         public static State off() {
@@ -45,7 +45,7 @@ public final class MaintenanceMode {
         return DEFAULT;
     }
 
-    /** Chỉ dùng trong test: không đọc/ghi tệp. */
+
     public static MaintenanceMode inMemory() {
         return new MaintenanceMode(null);
     }
@@ -96,7 +96,7 @@ public final class MaintenanceMode {
             if (loaded == null) return State.off();
             return new State(true, loaded.reason(), loaded.since(), loaded.by());
         } catch (IOException | RuntimeException exception) {
-            // Tệp hỏng: an toàn nhất là coi như đang bảo trì để quản trị viên kiểm tra.
+
             return new State(true, "không đọc được tệp trạng thái bảo trì", null, null);
         }
     }

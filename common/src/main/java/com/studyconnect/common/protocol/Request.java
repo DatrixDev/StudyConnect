@@ -7,13 +7,13 @@ public class Request<T> implements Serializable {
 
     private String requestId;
     private ActionType action;
-    private String token; // Token của người dùng (nếu có)
-    private T data; // Payload dữ liệu
+    private String token;
+    private T data;
     private long timestamp;
 
     public Request() {
-        this.requestId = java.util.UUID.randomUUID().toString(); // tạo một UUID ngẫu nhiên cho requestId
-        this.timestamp = System.currentTimeMillis(); // ghi lại thời gian hiện tại
+        this.requestId = java.util.UUID.randomUUID().toString();
+        this.timestamp = System.currentTimeMillis();
     }
 
     public Request(ActionType action, T data) {

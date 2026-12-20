@@ -73,7 +73,7 @@ public class TCPServer {
                 config.getConnectionsPerMinutePerIp());
     }
 
-    /** Bật TLS (tạo bằng {@link com.studyconnect.server.network.guard.ServerTls#create}); gọi trước {@link #run()}. */
+
     public void setTls(com.studyconnect.server.network.guard.ServerTls tls) {
         this.tls = tls == null ? com.studyconnect.server.network.guard.ServerTls.disabled() : tls;
     }
@@ -90,7 +90,7 @@ public class TCPServer {
         return guard;
     }
 
-    /** Nhận (IP, lý do) mỗi khi một kết nối bị từ chối vì vượt giới hạn theo IP. */
+
     public void setConnectionRejectedListener(java.util.function.BiConsumer<String, String> listener) {
         this.connectionRejectedListener = listener;
     }

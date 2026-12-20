@@ -2,10 +2,10 @@ package com.studyconnect.common.dto;
 
 import java.io.Serializable;
 
-/**
- * Bản tóm tắt tài liệu. {@link #pagesCovered}/{@link #pagesTotal} cho biết phần tài liệu đã thực sự được tóm tắt:
- * tài liệu quá dài thì {@link #truncated} = true và giao diện phải ghi rõ, không tuyên bố đã tóm tắt toàn bộ.
- */
+
+
+
+
 public class AiSummaryDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

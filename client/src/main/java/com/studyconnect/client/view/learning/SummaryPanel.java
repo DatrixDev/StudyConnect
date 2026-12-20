@@ -15,7 +15,7 @@ import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tab "Tóm tắt": danh sách bản tóm tắt của người dùng và nội dung bản đang chọn, kèm phạm vi đã đọc thật. */
+
 public class SummaryPanel extends JPanel {
     private final LearningPage page;
     private final DefaultListModel<AiSummaryDTO> model = new DefaultListModel<>();
@@ -161,7 +161,7 @@ public class SummaryPanel extends JPanel {
         }
     }
 
-    /** "Thử lại": tải lại danh sách như khi mở tab Tóm tắt. */
+
     private void reload() {
         if (page.actions() != null) page.actions().tabShown(LearningPage.TAB_SUMMARY);
     }
@@ -198,7 +198,7 @@ public class SummaryPanel extends JPanel {
         }
     }
 
-    /** Bản tóm tắt mới tạo: thêm lên đầu danh sách và chọn. */
+
     public void summaryCreated(long id) {
         current = new AiSummaryDTO();
         current.setId(id);
@@ -307,7 +307,7 @@ public class SummaryPanel extends JPanel {
         detailCards.show(detailHost, "message");
     }
 
-    // Kiểm thử
+
     List<String> rows() {
         List<String> rows = new ArrayList<>();
         for (int i = 0; i < model.size(); i++) rows.add(describe(model.get(i)));

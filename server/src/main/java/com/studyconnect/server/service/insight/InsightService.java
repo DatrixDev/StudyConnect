@@ -29,13 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Nexora hỗ trợ quản trị (Giai đoạn 6): đề xuất kiểm duyệt cho một báo cáo vi phạm và báo cáo phân tích bảo mật.
- *
- * <p>AI chỉ đọc bằng chứng do Server chuẩn bị và trả lời bằng văn bản. Dịch vụ này không ẩn, xóa, cảnh báo, hạn chế
- * hay khóa gì: các thao tác đó vẫn chỉ đi qua ModerationService khi kiểm duyệt viên tự bấm. Bằng chứng gửi đi không có
- * email, mật khẩu hay token; mọi văn bản tự do đều qua {@link SecretRedactor}.
- */
+
+
+
+
+
+
+
 public final class InsightService {
     public static final int HOURLY_LIMIT = 30;
     static final int MAX_BODY_CHARS = 6_000;
@@ -44,7 +44,7 @@ public final class InsightService {
     private static final Pattern LINK = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
-    /** Báo cho người yêu cầu khi đề xuất đổi trạng thái. */
+
     public interface ReviewSink {
         void reviewUpdated(long userId, AiReviewDTO review);
     }
@@ -83,12 +83,12 @@ public final class InsightService {
         this.reviewSink = sink == null ? (userId, review) -> { } : sink;
     }
 
-    /** GUI Server làm mới danh sách khi một đề xuất hoặc báo cáo bảo mật kết thúc (gọi trên luồng của AiGateway). */
+
     public void setChangeListener(Runnable listener) {
         this.changeListener = listener == null ? () -> { } : listener;
     }
 
-    /** Một lần sau khi khởi động: yêu cầu PENDING của lần chạy trước không còn luồng xử lý. */
+
     public void recover() throws SQLException {
         if (!recovered.compareAndSet(false, true)) return;
         try {
@@ -100,7 +100,7 @@ public final class InsightService {
         }
     }
 
-    /** null nếu dùng được; nếu không, lý do hiển thị cho người dùng. */
+
     public String moderationUnavailableReason() {
         if (!settings.moderationConfigured()) return "Server chưa cấu hình workflow gợi ý kiểm duyệt (NEXORA_MODERATION_URL).";
         return circuitReason();
@@ -120,7 +120,7 @@ public final class InsightService {
         return null;
     }
 
-    // ------------------------------------------------------------------ kiểm duyệt
+
 
     public AiReviewDTO analyzeReport(UserAccess actor, AuditService.Actor who, long reportId) throws SQLException {
         requirePermission(actor, Permission.REPORT_HANDLE);
@@ -168,7 +168,7 @@ public final class InsightService {
         return result;
     }
 
-    /** Cho GUI Server (đã kiểm tra quyền REPORT_VIEW của phiên quản trị). */
+
     public List<AiReviewDTO> recentReviews(int limit) throws SQLException {
         List<AiReviewDTO> result = new ArrayList<>();
         for (InsightStore.Review review : store.recentReviews(limit)) result.add(toDTO(review));
@@ -280,7 +280,7 @@ public final class InsightService {
         return new Evidence(payload, signalList, coverage, indexed);
     }
 
-    /** Dấu hiệu đếm bằng dữ liệu thật; chỉ liệt kê điều có ý nghĩa để người kiểm duyệt đọc nhanh. */
+
     static List<String> signals(InsightStore.ReportContext report, InsightStore.ContentSnapshot content,
                                 InsightStore.ReportStats stats, InsightStore.OwnerProfile owner,
                                 InsightStore.OwnerActivity activity, long now) {
@@ -380,7 +380,7 @@ public final class InsightService {
             try {
                 InsightStore.ReviewResult stored = null;
                 if (result != null && outcome.status() == AiGateway.Status.COMPLETED) {
-                    // Với tài liệu, chỉ tin "đã đọc trích đoạn" khi tài liệu thật sự có trong chỉ mục.
+
                     String finalCoverage = ReportDTO.TARGET_DOCUMENT.equals(targetType)
                             ? (indexed && AiReviewDTO.COVERAGE_EXCERPT.equals(result.coverage())
                             ? AiReviewDTO.COVERAGE_EXCERPT : AiReviewDTO.COVERAGE_METADATA)
@@ -404,16 +404,16 @@ public final class InsightService {
         }
     }
 
-    // ------------------------------------------------------------------ bảo mật
+
 
     public SecuritySignals.Analysis analyzeSecurity(int windowHours) throws SQLException {
         return signals.analyze(windowHours);
     }
 
-    /**
-     * Tạo báo cáo phân tích bảo mật bằng Nexora từ các phát hiện theo luật trong cửa sổ thời gian. Gọi từ GUI Server
-     * sau khi phiên quản trị đã được kiểm tra quyền SECURITY_VIEW.
-     */
+
+
+
+
     public InsightStore.SecurityReport requestSecurityReport(AuditService.Actor who, int windowHours) throws SQLException {
         String unavailable = securityUnavailableReason();
         if (unavailable != null) throw new IllegalStateException(unavailable);
@@ -446,7 +446,7 @@ public final class InsightService {
         return store.securityReports(limit);
     }
 
-    /** Dữ liệu gửi cho model: chỉ số liệu đã gom và mô tả đã che bí mật, không có nội dung yêu cầu của người dùng. */
+
     static JsonObject securityEvidence(SecuritySignals.Analysis analysis) {
         JsonObject payload = new JsonObject();
         payload.addProperty("version", 3);
@@ -544,7 +544,7 @@ public final class InsightService {
                     : outcome.error() == null ? "Phân tích thất bại" : outcome.error().userMessage();
             try {
                 boolean ok = result != null && outcome.status() == AiGateway.Status.COMPLETED;
-                // Mức rủi ro luôn là mức tính theo luật, không lấy từ AI.
+
                 store.finishSecurityReport(reportId, status, ruleRisk, ok ? result.content() : null,
                         ok ? (result.model() == null ? (model.isEmpty() ? null : model) : result.model()) : null,
                         message);
@@ -557,7 +557,7 @@ public final class InsightService {
         }
     }
 
-    /** Báo cáo dạng Markdown để xuất file: phát hiện theo luật, và nội dung AI nếu có. */
+
     public static String markdown(InsightStore.SecurityReport report) {
         StringBuilder text = new StringBuilder();
         text.append("# Báo cáo phân tích bảo mật StudyConnect #").append(report.id()).append("\n\n");
@@ -591,7 +591,7 @@ public final class InsightService {
         return text.toString();
     }
 
-    // ------------------------------------------------------------------ tiện ích
+
 
     private static void requirePermission(UserAccess actor, Permission permission) {
         if (actor == null || !actor.has(permission)) throw new PermissionDeniedException(permission);
@@ -634,7 +634,7 @@ public final class InsightService {
                 if (element.isJsonPrimitive()) result.add(element.getAsString());
             }
         } catch (RuntimeException ignored) {
-            // Dữ liệu cũ hỏng: bỏ qua phần dấu hiệu, vẫn hiển thị đề xuất.
+
         }
         return result;
     }

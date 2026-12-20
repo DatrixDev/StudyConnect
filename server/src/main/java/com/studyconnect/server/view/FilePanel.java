@@ -134,7 +134,7 @@ public class FilePanel extends JPanel {
     }
 
     public DataTablePanel<FileRow> files() { return files; }
-    /** Chuyển sang tab Thư viện tài liệu (từ tab quota hoặc trùng lặp). */
+
     public void showLibraryTab() {
         tabs.setSelectedComponent(library);
     }
@@ -152,7 +152,7 @@ public class FilePanel extends JPanel {
     public DataTablePanel<DocumentAdminDAO.UserUsage> usage() { return usage; }
     public DataTablePanel<DocumentAdminDAO.DuplicateGroup> duplicates() { return duplicates; }
 
-    /** Quota mặc định trong cấu hình Server, để hiện cột Quota khi người dùng không có quota riêng. */
+
     public void setDefaultQuota(long quotaBytes, int dailyUploads) {
         this.defaultQuotaBytes = quotaBytes;
         this.defaultDailyUploads = dailyUploads;

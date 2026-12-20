@@ -1,4 +1,4 @@
-// Ghi vào Qdrant theo lô nhỏ để mỗi yêu cầu không quá lớn.
+
 const prepared = $('Build Points').first().json;
 const SIZE = 64;
 const items = [];

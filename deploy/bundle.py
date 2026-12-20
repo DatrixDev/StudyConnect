@@ -12,7 +12,7 @@ def build(target, output, revision):
     libraries = sorted((target / "lib").glob("*.jar"))
     if len(jars) != 1 or not any(p.name.startswith("common-") for p in libraries):
         raise RuntimeError("Build server with -Pdeploy-dist first; runtime/Common JAR is missing")
-    # Credentials on the runner must never replace the VPS database configuration.
+
     sanitized = io.BytesIO()
     with zipfile.ZipFile(jars[0]) as original, zipfile.ZipFile(sanitized, "w", zipfile.ZIP_DEFLATED) as jar:
         for member in original.infolist():

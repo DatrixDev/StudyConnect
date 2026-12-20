@@ -1,18 +1,18 @@
--- V12 (Giai đoạn 3): thống kê tài liệu, chống tự tăng lượt tải/xem, quota tải lên, phát hiện trùng SHA-256.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database rồi chạy thủ công, sau V11.
--- Server dùng cú pháp INSERT ... VALUES (...) AS alias cho quota (MySQL >= 8.0.19; VPS chạy 8.4). Chạy lại file này an toàn (CREATE ... IF NOT EXISTS; cột/index chỉ thêm khi chưa có).
---
--- Nguyên tắc:
---   * Chỉ thêm bảng, thêm một cột có giá trị mặc định (documents.view_count) và thêm index.
---     KHÔNG xóa hay sửa dữ liệu có sẵn. Server bản cũ vẫn chạy được (nó không đọc cột/bảng mới).
---   * document_downloads / document_views lưu từng lượt tải/xem. Cột counted = 1 nghĩa là lượt được tính:
---     không phải người tải lên, mỗi người chỉ được tính 1 lần cho mỗi tài liệu trong 24 giờ.
---     Thời điểm do MySQL ghi (DEFAULT CURRENT_TIMESTAMP) và so sánh bằng NOW() - INTERVAL,
---     nên không phụ thuộc múi giờ của JDBC.
---   * documents.download_count giữ nguyên giá trị cũ; từ V12 chỉ tăng khi lượt tải được tính.
---   * document_quotas chỉ lưu quota riêng của từng người; không có dòng nghĩa là dùng mặc định trong cấu hình Server.
---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS document_downloads (
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS document_quotas (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- documents.view_count: MySQL không có ADD COLUMN IF NOT EXISTS, nên kiểm tra information_schema trước.
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND COLUMN_NAME = 'view_count') = 0,
@@ -77,7 +77,7 @@ PREPARE studyconnect_v12_statement FROM @studyconnect_v12_sql;
 EXECUTE studyconnect_v12_statement;
 DEALLOCATE PREPARE studyconnect_v12_statement;
 
--- Tìm tài liệu trùng theo SHA-256.
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND INDEX_NAME = 'idx_documents_sha256') = 0,
@@ -87,7 +87,7 @@ PREPARE studyconnect_v12_statement FROM @studyconnect_v12_sql;
 EXECUTE studyconnect_v12_statement;
 DEALLOCATE PREPARE studyconnect_v12_statement;
 
--- Thống kê theo người tải lên (quota, bảng xếp hạng).
+
 SET @studyconnect_v12_sql = IF(
     (SELECT COUNT(*) FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND INDEX_NAME = 'idx_documents_uploader_stats') = 0,

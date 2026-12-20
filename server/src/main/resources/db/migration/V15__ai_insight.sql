@@ -1,15 +1,15 @@
--- V15 (Giai đoạn 6): Nexora hỗ trợ quản trị — đề xuất kiểm duyệt và báo cáo phân tích bảo mật.
---
--- CHƯA ÁP DỤNG TỰ ĐỘNG: chủ dự án sao lưu database rồi chạy thủ công, sau V14.
--- Chạy lại file này an toàn (CREATE TABLE IF NOT EXISTS; dòng schema_migrations dùng ON DUPLICATE KEY).
---
--- Nguyên tắc:
---   * Chỉ thêm bảng mới. KHÔNG sửa bảng hoặc dữ liệu có sẵn; Server bản cũ không đọc các bảng này.
---   * AI chỉ đề xuất. Quyết định của kiểm duyệt viên vẫn nằm ở content_reports / moderation_actions (V11) và được
---     đối chiếu với đề xuất theo report_id khi đọc; bảng này không thay thế lịch sử kiểm duyệt.
---   * ai_security_reports.findings_json là các phát hiện do Server tính bằng luật (đã che mọi chuỗi giống bí mật),
---     đúng dữ liệu đã gửi cho model, để đối chiếu báo cáo AI với số liệu thật.
---
+
+
+
+
+
+
+
+
+
+
+
+
 USE studyconnect;
 
 CREATE TABLE IF NOT EXISTS ai_moderation_reviews (

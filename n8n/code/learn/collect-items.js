@@ -1,5 +1,5 @@
-// Gom kết quả các lượt gọi model: đọc JSON (kể cả khi model bọc trong ```), chuẩn hóa, bỏ trùng, cắt đúng số lượng.
-// Server kiểm tra lại toàn bộ trước khi lưu (LearningContentValidator).
+
+
 const request = $('Validate Request').first().json;
 const parts = $('Pick Sections').all().map(item => item.json);
 const responses = $input.all().map(item => item.json);
@@ -15,7 +15,7 @@ const parseJson = raw => {
     const start = text.indexOf(open);
     const end = text.lastIndexOf(close);
     if (start < 0 || end <= start) continue;
-    try { return JSON.parse(text.slice(start, end + 1)); } catch (error) { /* thử dạng khác */ }
+    try { return JSON.parse(text.slice(start, end + 1)); } catch (error) {                          }
   }
   return null;
 };
@@ -46,7 +46,7 @@ responses.forEach((response, index) => {
       const question = str(raw.question, 1000);
       const options = Array.isArray(raw.options) ? raw.options.map(option => str(option, 300)).filter(Boolean) : [];
       let correctIndex = Number.isInteger(raw.correctIndex) ? raw.correctIndex : null;
-      // Một số model ghi đáp án dạng chữ cái hoặc nguyên văn lựa chọn.
+
       if (correctIndex == null && typeof raw.answer === 'string') {
         const letter = raw.answer.trim().toUpperCase();
         correctIndex = /^[A-F]$/.test(letter) ? letter.charCodeAt(0) - 65 : options.indexOf(raw.answer.trim());

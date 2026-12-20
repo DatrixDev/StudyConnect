@@ -26,14 +26,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/**
- * Báo cáo vi phạm, hàng chờ kiểm duyệt, ẩn/khôi phục nội dung, cảnh báo và hạn chế quyền theo thời hạn.
- * Dùng chung cho Moderator Center trong Client (qua TCP) và trang Kiểm duyệt của GUI Server.
- *
- * <p>Người gọi đã được kiểm tra quyền của action (ActionPermissions); lớp này kiểm tra thêm phạm vi:
- * không xử lý tài khoản có vai trò ngang hoặc cao hơn, không tự xử lý nội dung/tài khoản của mình,
- * hạn chế vô thời hạn cần USER_LOCK. Mọi thao tác ghi moderation_actions và audit_logs.</p>
- */
+
+
+
+
+
+
+
+
 public class ModerationService {
     public static final int MAX_REPORTS_PER_HOUR = 10;
     public static final int MAX_REPORTS_PER_DAY = 30;
@@ -47,30 +47,30 @@ public class ModerationService {
     public static final String MISSING_V11 = "Database chưa áp dụng migration V11 (báo cáo vi phạm và kiểm duyệt). "
             + "Xem docs/DATABASE_MIGRATION.md.";
 
-    /** Nội dung được báo cáo/kiểm duyệt. status theo bảng gốc (VISIBLE/HIDDEN/DELETED, ACTIVE/LOCKED...). */
+
     public record Target(String type, long id, long ownerId, String title, String status) {
     }
 
-    /** Truy cập và đổi trạng thái nội dung; bản thật do RequestRouter cung cấp (phát sự kiện, báo tác giả). */
+
     public interface ContentGateway {
-        /**
-         * @param viewerId người xem (người báo cáo); 0 = người kiểm duyệt, thấy cả nội dung đã ẩn
-         * @throws NoSuchElementException khi không tồn tại hoặc người xem không được thấy
-         */
+
+
+
+
         Target find(String type, long id, long viewerId) throws SQLException;
 
-        /** status: VISIBLE/HIDDEN/DELETED (tài liệu: ACTIVE thay cho VISIBLE). */
+
         void setStatus(String type, long id, String status, String note) throws SQLException;
     }
 
-    /** Gửi thông báo cho người dùng và báo hàng chờ thay đổi cho người kiểm duyệt đang online. */
+
     public interface Notifier {
         void notifyUser(long userId, String referenceType, String referenceId, String content);
 
         void queueChanged();
     }
 
-    /** Báo cáo tài liệu kiểu cũ (document_reports, V9) khi database chưa có V11. */
+
     public interface LegacyDocumentReports {
         void report(long reporterId, long documentId, String reason, String detail) throws SQLException;
 
@@ -106,9 +106,9 @@ public class ModerationService {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    // ===== Báo cáo của người dùng =====
 
-    /** Gửi báo cáo; trả id báo cáo mới (0 khi lưu theo bảng cũ document_reports). */
+
+
     public long report(long reporterId, ModerationCommandDTO command) throws SQLException {
         if (command == null) throw new IllegalArgumentException("Thiếu thông tin báo cáo");
         String type = targetType(command.getTargetType(), TARGETS);
@@ -145,7 +145,7 @@ public class ModerationService {
         }
     }
 
-    // ===== Hàng chờ báo cáo =====
+
 
     public ModerationPageDTO reports(ModerationCommandDTO command) throws SQLException {
         ModerationCommandDTO filter = command == null ? new ModerationCommandDTO() : command;
@@ -192,7 +192,7 @@ public class ModerationService {
         }
     }
 
-    /** CLAIM, RELEASE, RESOLVE (tùy chọn ẩn/xóa nội dung), DISMISS, REOPEN. */
+
     public String updateReport(UserAccess actor, AuditService.Actor who, ModerationCommandDTO command)
             throws SQLException {
         if (command == null || command.getReportId() <= 0) throw new IllegalArgumentException("Thiếu báo cáo");
@@ -288,7 +288,7 @@ public class ModerationService {
         return dismissed ? "Đã bỏ qua báo cáo" : "Đã đánh dấu báo cáo là đã xử lý";
     }
 
-    // ===== Nội dung =====
+
 
     public String setContentStatus(UserAccess actor, AuditService.Actor who, ModerationCommandDTO command)
             throws SQLException {
@@ -332,14 +332,14 @@ public class ModerationService {
         try {
             record(who, action, type, id, target.ownerId(), reportId, note, target.title());
         } catch (IllegalStateException missing) {
-            // Chưa có V11: thao tác vẫn có hiệu lực và vẫn được ghi audit_logs.
+
         }
         audit.success(who, action, type, id, ReportDTO.targetLabel(type) + " “" + shorten(target.title(), 80) + "”"
                 + noteSuffix(note));
         queueChanged();
     }
 
-    // ===== Người dùng =====
+
 
     public String warnUser(UserAccess actor, AuditService.Actor who, ModerationCommandDTO command) throws SQLException {
         if (command == null) throw new IllegalArgumentException("Thiếu người dùng");
@@ -461,9 +461,9 @@ public class ModerationService {
         }
     }
 
-    // ===== Hết hạn =====
 
-    /** Đánh dấu EXPIRED các hạn chế đã quá hạn, báo cho người dùng. Quyền đã tự khôi phục từ lúc hết hạn. */
+
+
     public int expireDueRestrictions() throws SQLException {
         List<RestrictionDTO> expired;
         try {
@@ -490,7 +490,7 @@ public class ModerationService {
         return expired.size();
     }
 
-    /** Chạy kiểm tra hết hạn mỗi phút (khi Server TCP chạy). */
+
     public synchronized void startExpirySweeper() {
         if (sweeper != null) return;
         sweeper = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -515,7 +515,7 @@ public class ModerationService {
         }
     }
 
-    // ===== Hỗ trợ =====
+
 
     private UserDTO requireTargetUser(UserAccess actor, long userId) throws SQLException {
         if (userId <= 0) throw new IllegalArgumentException("Thiếu người dùng");
@@ -600,7 +600,7 @@ public class ModerationService {
         };
     }
 
-    /** Lý do của action DOCUMENT_REPORT cũ → mã mới. */
+
     public static String fromLegacyReason(String reason) {
         if (reason == null) return null;
         return "WRONG_INFO".equals(reason) ? "MISINFORMATION" : reason;

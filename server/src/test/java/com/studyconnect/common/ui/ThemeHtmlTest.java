@@ -11,7 +11,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Màu trong HTML của nhãn đổi theo chế độ Sáng/Tối. */
+
 class ThemeHtmlTest {
 
     @AfterEach
@@ -24,7 +24,7 @@ class ThemeHtmlTest {
         for (Mode mode : Mode.values()) {
             Set<Integer> seen = new HashSet<>();
             for (Token token : ThemeHtml.TEXT_TOKENS) {
-                // PRIMARY giống nhau ở hai chế độ nên đổi sang chính nó; các token còn lại phải khác nhau để đổi đúng.
+
                 assertTrue(seen.add(token.argb(mode)), mode + ": " + token + " trùng mã màu với token khác");
             }
         }

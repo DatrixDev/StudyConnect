@@ -85,7 +85,7 @@ public class FileUploadHandler implements Runnable {
         this.transfer = transfer;
     }
 
-    /** Nhận biết TLS trên cùng cổng File Server; ghi socket dùng để gửi vào {@link #activeSocket}. */
+
     private java.io.InputStream openTls(Socket raw) throws IOException {
         com.studyconnect.server.network.guard.ServerTls.Opened opened = tls.open(raw, 15_000);
         activeSocket = opened.socket();
@@ -200,7 +200,7 @@ public class FileUploadHandler implements Runnable {
                         temporaryFile,
                         fileLength
                 );
-                // Không tin phần mở rộng/MIME do Client gửi: kiểm chữ ký và cấu trúc tệp thật (spec §32).
+
                 DocumentTransferHandler.verifyContent(temporaryFile, information.extension(),
                         "txt".equals(information.extension()));
 
@@ -540,7 +540,7 @@ public class FileUploadHandler implements Runnable {
         PermissionService.getDefault().require(userId, Permission.PROFILE_UPDATE);
         transfer.setUserId(userId);
         String receivedName = input.readUTF();
-        input.readUTF(); // MIME do Client gửi: định dạng được kiểm tra theo phần mở rộng
+        input.readUTF();
         long fileLength = input.readLong();
         transfer.describe(receivedName, fileLength);
 

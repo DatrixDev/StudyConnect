@@ -25,7 +25,7 @@ public class SidebarMenuButton extends JButton {
         this.label = label;
         this.iconType = iconType;
         this.badge = badge;
-        // Chữ được vẽ tay nên đặt tên cho trình đọc màn hình và để tìm nút theo nhãn.
+
         getAccessibleContext().setAccessibleName(label);
         setPreferredSize(new Dimension(244, 56));
         setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));

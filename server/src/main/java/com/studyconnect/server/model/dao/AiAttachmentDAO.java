@@ -89,7 +89,7 @@ public class AiAttachmentDAO {
         }
     }
 
-    /** Tệp người dùng tải lên cho Nexora AI (bảng ai_attachments, V4). */
+
     public record AiAttachment(long id, long userId, String originalName, String mimeType, long sizeBytes,
                                String storagePath, String status) {
     }
@@ -111,7 +111,7 @@ public class AiAttachmentDAO {
         }
     }
 
-    /** Tệp AI của chính người dùng, chưa lỗi xử lý. */
+
     public Optional<AiAttachment> findUsable(long attachmentId, long userId) throws SQLException {
         return findById(attachmentId)
                 .filter(attachment -> attachment.userId() == userId)

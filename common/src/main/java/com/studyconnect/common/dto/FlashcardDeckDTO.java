@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bộ thẻ ghi nhớ của một người dùng; {@link #cards} chỉ có khi xem chi tiết. */
+
 public class FlashcardDeckDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

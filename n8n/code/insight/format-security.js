@@ -1,4 +1,4 @@
-// Báo cáo Markdown của model -> phản hồi cho Server (Server lưu kèm phát hiện theo luật để đối chiếu).
+
 const request = $('Validate Request').first().json;
 const response = $input.first().json;
 const reply = (statusCode, body) => [{ json: { statusCode, response: { correlationId: request.correlationId, ...body } } }];
