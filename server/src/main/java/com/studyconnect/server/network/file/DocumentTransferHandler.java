@@ -225,31 +225,71 @@ public final class DocumentTransferHandler {
 
 
     static void verifySignature(Path file, DocumentFormats.Format format) throws IOException {
+        verifyContent(file, format.extension(), DocumentFormats.KIND_TEXT.equals(format.kind())
+                || "csv".equals(format.extension()));
+    }
+
+    /**
+     * Kiểm nội dung thật của tệp theo phần mở rộng (spec §32): chữ ký tệp, gói Office hợp lệ, không macro/ActiveX,
+     * không zip bomb, không đường dẫn lạ trong gói. Dùng cho thư viện tài liệu và tệp đính kèm bài viết.
+     *
+     * @throws IllegalArgumentException kèm lý do để báo cho người dùng và ghi sự kiện UPLOAD_REJECTED
+     */
+    static void verifyContent(Path file, String extension, boolean textKind) throws IOException {
         byte[] head = new byte[8192];
         int length;
         try (InputStream input = Files.newInputStream(file)) {
             length = input.readNBytes(head, 0, head.length);
         }
         byte[] start = Arrays.copyOf(head, length);
-        boolean valid = switch (format.extension()) {
+        boolean valid = switch (extension) {
             case "pdf" -> indexOf(start, "%PDF-".getBytes(StandardCharsets.US_ASCII), 1024) >= 0;
             case "png" -> startsWith(start, new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
             case "jpg", "jpeg" -> startsWith(start, new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
             case "gif" -> startsWith(start, "GIF87a".getBytes(StandardCharsets.US_ASCII))
                     || startsWith(start, "GIF89a".getBytes(StandardCharsets.US_ASCII));
+            case "webp" -> start.length >= 12 && startsWith(start, "RIFF".getBytes(StandardCharsets.US_ASCII))
+                    && indexOf(Arrays.copyOfRange(start, 8, 12), "WEBP".getBytes(StandardCharsets.US_ASCII), 1) == 0;
             case "doc", "ppt", "xls" -> startsWith(start, new byte[]{(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0,
-                    (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1});
+                    (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1}) && rejectLegacyMacros(file);
             case "docx", "pptx", "xlsx" -> startsWith(start, new byte[]{'P', 'K', 3, 4})
-                    && isOfficePackage(file, format.extension());
+                    && isOfficePackage(file, extension);
             case "txt", "md", "csv" -> isText(start);
             default -> false;
         };
         if (!valid) {
-            throw new IllegalArgumentException(DocumentFormats.KIND_TEXT.equals(format.kind())
-                    || "csv".equals(format.extension())
-                    ? "Tệp ." + format.extension() + " phải là văn bản UTF-8 (không phải tệp nhị phân)"
-                    : "Nội dung tệp không đúng định dạng ." + format.extension());
+            throw new IllegalArgumentException(textKind
+                    ? "Tệp ." + extension + " phải là văn bản UTF-8 (không phải tệp nhị phân)"
+                    : "Nội dung tệp không đúng định dạng ." + extension);
         }
+    }
+
+    /** Tổng dung lượng giải nén khai báo tối đa của một gói Office và tỉ lệ nén tối đa của một mục. */
+    static final long MAX_OFFICE_UNCOMPRESSED_BYTES = 512L * 1024 * 1024;
+    static final long MAX_OFFICE_RATIO = 200;
+    private static final byte[] VBA_STREAM = "_VBA_PROJECT".getBytes(StandardCharsets.UTF_16LE);
+
+    /**
+     * Tệp Office cũ (OLE2) chứa dự án VBA có stream tên "_VBA_PROJECT" (Word: Macros/VBA, Excel: _VBA_PROJECT_CUR).
+     * Tên stream nằm trong thư mục OLE dạng UTF-16LE nên tìm trực tiếp trong tệp (đã giới hạn dung lượng khi nhận).
+     */
+    private static boolean rejectLegacyMacros(Path file) throws IOException {
+        byte[] window = new byte[1 << 16];
+        int keep = VBA_STREAM.length - 1;
+        try (InputStream input = Files.newInputStream(file)) {
+            int filled = 0;
+            int read;
+            while ((read = input.read(window, filled, window.length - filled)) > 0) {
+                int length = filled + read;
+                if (indexOf(Arrays.copyOf(window, length), VBA_STREAM, length) >= 0) {
+                    throw new IllegalArgumentException("Tệp chứa macro (VBA). Hãy lưu lại ở định dạng không có macro.");
+                }
+                if (length < keep) break;
+                System.arraycopy(window, length - keep, window, 0, keep);
+                filled = keep;
+            }
+        }
+        return true;
     }
 
     private static boolean isOfficePackage(Path file, String extension) {
@@ -261,11 +301,30 @@ public final class DocumentTransferHandler {
         boolean contentTypes = false;
         boolean main = false;
         int count = 0;
+        long declared = 0;
         try (ZipFile zip = new ZipFile(file.toFile())) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 if (++count > MAX_OFFICE_ENTRIES) return false;
-                String name = entries.nextElement().getName();
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.startsWith("/") || name.contains("\\") || name.contains("..") || name.indexOf(':') >= 0) {
+                    throw new IllegalArgumentException("Tệp Office có đường dẫn bên trong không hợp lệ");
+                }
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (lower.endsWith("vbaproject.bin") || lower.endsWith("vbadata.xml")
+                        || lower.contains("/activex/")) {
+                    throw new IllegalArgumentException("Tệp chứa macro (VBA) hoặc ActiveX. Hãy lưu lại ở định dạng "
+                            + "." + extension + " không có macro.");
+                }
+                long size = entry.getSize();
+                long compressed = entry.getCompressedSize();
+                if (size > 0) declared += size;
+                if (declared > MAX_OFFICE_UNCOMPRESSED_BYTES || (size > 1024 * 1024 && compressed > 0
+                        && size / compressed > MAX_OFFICE_RATIO)) {
+                    throw new IllegalArgumentException("Tệp nén bất thường (dung lượng sau giải nén quá lớn). "
+                            + "Không nhận tệp này.");
+                }
                 if ("[Content_Types].xml".equals(name)) contentTypes = true;
                 if (name.startsWith(folder)) main = true;
             }
@@ -300,7 +359,7 @@ public final class DocumentTransferHandler {
             source.transferTo(output);
         }
         output.flush();
-        service.recordDownload(documentId);
+        service.recordDownload(userId, readable.document());
     }
 
     private void preview(DataInputStream input, DataOutputStream output) throws IOException, SQLException {
@@ -344,6 +403,7 @@ public final class DocumentTransferHandler {
         output.writeLong(data.length);
         output.write(data);
         output.flush();
+        context.service().recordView(userId, readable.document());
     }
 
 

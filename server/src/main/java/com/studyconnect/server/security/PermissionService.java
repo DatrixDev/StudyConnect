@@ -1,10 +1,14 @@
 package com.studyconnect.server.security;
 
+import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.protocol.Permission;
+import com.studyconnect.server.model.dao.ModerationDAO;
+import com.studyconnect.server.model.dao.ModerationStore;
 import com.studyconnect.server.model.dao.RbacDAO;
 import com.studyconnect.server.model.dao.UserDAO;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +25,9 @@ import java.util.function.LongSupplier;
  *   <li>Đọc vai trò/quyền từ bảng RBAC (V10), lưu cache ngắn hạn theo người dùng.</li>
  *   <li>Khi database chưa có bảng RBAC, hoặc người dùng chưa có dòng user_roles, dùng cột cũ
  *       {@code users.role}: ADMIN → vai trò ADMIN, còn lại → USER (chế độ tương thích).</li>
- *   <li>Thay đổi vai trò phải gọi {@link #notifyChanged} để xóa cache và báo cho Client.</li>
+ *   <li>Hạn chế quyền có thời hạn (V11) được tải cùng quyền và so thời hạn ở mỗi lần kiểm tra, nên quyền
+ *       tự khôi phục đúng lúc hết hạn mà không cần chờ tác vụ nền.</li>
+ *   <li>Thay đổi vai trò hoặc hạn chế phải gọi {@link #notifyChanged} để xóa cache và báo cho Client.</li>
  * </ul>
  */
 public class PermissionService {
@@ -31,8 +37,11 @@ public class PermissionService {
 
     private static volatile PermissionService shared;
 
+
     private final RbacDAO rbacDAO;
     private final UserDAO userDAO;
+    private volatile ModerationStore restrictionStore;
+    private volatile long restrictionsUnavailableUntil;
     private final LongSupplier clock;
     private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
     private volatile long rbacUnavailableUntil;
@@ -46,7 +55,8 @@ public class PermissionService {
         this(rbacDAO, userDAO, System::currentTimeMillis);
     }
 
-    PermissionService(RbacDAO rbacDAO, UserDAO userDAO, LongSupplier clock) {
+    /** {@code clock} cho phép test điều khiển thời gian (hết hạn hạn chế, cache). */
+    public PermissionService(RbacDAO rbacDAO, UserDAO userDAO, LongSupplier clock) {
         this.rbacDAO = rbacDAO;
         this.userDAO = Objects.requireNonNull(userDAO, "userDAO");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -57,7 +67,11 @@ public class PermissionService {
         PermissionService current = shared;
         if (current == null) {
             synchronized (PermissionService.class) {
-                if (shared == null) shared = new PermissionService(new RbacDAO(), new UserDAO());
+                if (shared == null) {
+                    PermissionService service = new PermissionService(new RbacDAO(), new UserDAO());
+                    service.useRestrictionStore(new ModerationDAO());
+                    shared = service;
+                }
                 current = shared;
             }
         }
@@ -75,13 +89,42 @@ public class PermissionService {
         return access;
     }
 
+    /** Nguồn hạn chế quyền (V11); null = không áp dụng hạn chế. */
+    public void useRestrictionStore(ModerationStore store) {
+        this.restrictionStore = store;
+        restrictionsUnavailableUntil = 0;
+        cache.clear();
+    }
+
     public boolean has(long userId, Permission permission) throws SQLException {
-        return getAccess(userId).has(permission);
+        return getAccess(userId).hasAt(permission, clock.getAsLong());
+    }
+
+    public boolean allows(UserAccess access, Permission permission) {
+        return access != null && access.hasAt(permission, clock.getAsLong());
     }
 
     /** @throws SecurityException khi thiếu quyền (RequestRouter trả FORBIDDEN cho token hợp lệ) */
     public void require(long userId, Permission permission) throws SQLException {
-        if (!has(userId, permission)) throw denied(permission);
+        UserAccess access = getAccess(userId);
+        if (!allows(access, permission)) throw denial(access, permission);
+    }
+
+    /** Lỗi từ chối phù hợp: nêu lý do và thời gian còn lại nếu quyền đang bị hạn chế. */
+    public PermissionDeniedException denial(UserAccess access, Permission permission) {
+        long now = clock.getAsLong();
+        if (access != null && permission != null && access.permissions().contains(permission)) {
+            Optional<UserAccess.Restriction> restriction = access.activeRestriction(permission, now);
+            if (restriction.isPresent()) {
+                return new PermissionDeniedException(permission, restrictionMessage(restriction.get(), now));
+            }
+        }
+        return denied(permission);
+    }
+
+    public static String restrictionMessage(UserAccess.Restriction restriction, long now) {
+        return RestrictionDTO.message(restriction.permission().getDescription(), restriction.reason(),
+                restriction.expiresAt(), now);
     }
 
     public static PermissionDeniedException denied(Permission permission) {
@@ -96,6 +139,7 @@ public class PermissionService {
     /** Kiểm tra lại ngay bảng RBAC (sau khi chủ dự án vừa chạy migration). */
     public void recheckRbac() {
         rbacUnavailableUntil = 0;
+        restrictionsUnavailableUntil = 0;
         cache.clear();
     }
 
@@ -145,6 +189,31 @@ public class PermissionService {
     }
 
     private UserAccess load(long userId, long now) throws SQLException {
+        UserAccess access = loadRoles(userId, now);
+        List<UserAccess.Restriction> restrictions = loadRestrictions(userId, now);
+        return restrictions.isEmpty() ? access : access.withRestrictions(restrictions);
+    }
+
+    private List<UserAccess.Restriction> loadRestrictions(long userId, long now) throws SQLException {
+        ModerationStore store = restrictionStore;
+        if (store == null || now < restrictionsUnavailableUntil) return List.of();
+        try {
+            List<UserAccess.Restriction> result = new ArrayList<>();
+            for (RestrictionDTO row : store.findActiveRestrictions(userId)) {
+                Permission permission = Permission.fromCode(row.getPermission());
+                if (permission == null) continue;
+                result.add(new UserAccess.Restriction(row.getId(), permission, row.getReason(), row.getStartsAt(),
+                        row.getExpiresAt()));
+            }
+            return result;
+        } catch (SQLException exception) {
+            if (!RbacDAO.isMissingTable(exception)) throw exception;
+            restrictionsUnavailableUntil = now + RBAC_RECHECK_MILLIS;
+            return List.of();
+        }
+    }
+
+    private UserAccess loadRoles(long userId, long now) throws SQLException {
         if (rbacDAO != null && now >= rbacUnavailableUntil) {
             try {
                 Optional<RbacDAO.AccessRow> row = rbacDAO.findAccess(userId);

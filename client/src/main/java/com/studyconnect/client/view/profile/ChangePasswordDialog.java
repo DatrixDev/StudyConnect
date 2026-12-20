@@ -25,7 +25,7 @@ public class ChangePasswordDialog extends JDialog {
         super(owner, "Đổi mật khẩu", ModalityType.APPLICATION_MODAL);
 
         JPanel form = new JPanel(new GridBagLayout());
-        form.setBackground(Color.WHITE);
+        form.setBackground(MainTheme.SURFACE);
         form.setBorder(new EmptyBorder(20, 22, 6, 22));
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
@@ -53,13 +53,13 @@ public class ChangePasswordDialog extends JDialog {
         saveButton.addActionListener(event -> submit());
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        buttons.setBackground(Color.WHITE);
+        buttons.setBackground(MainTheme.SURFACE);
         buttons.setBorder(new EmptyBorder(4, 22, 18, 22));
         buttons.add(cancel);
         buttons.add(saveButton);
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.add(form, BorderLayout.CENTER);
         root.add(buttons, BorderLayout.SOUTH);
         setContentPane(root);

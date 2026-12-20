@@ -2,6 +2,7 @@ package com.studyconnect.server.controller;
 
 import com.studyconnect.common.dto.CallDTO;
 import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.common.dto.UserDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Permission;
 import com.studyconnect.server.model.dao.AuditLogDAO;
@@ -16,10 +17,24 @@ import com.studyconnect.server.security.RoleManagementService;
 import com.studyconnect.server.security.UserAccess;
 import com.studyconnect.server.view.AdminLoginDialog;
 import com.studyconnect.server.view.AuditPanel;
+import com.studyconnect.server.view.SecurityCenterPanel;
+import com.studyconnect.server.view.ModerationPanel;
+import com.studyconnect.common.dto.ModerationActionDTO;
+import com.studyconnect.common.dto.ModerationCommandDTO;
+import com.studyconnect.common.dto.ModerationPageDTO;
+import com.studyconnect.common.dto.ReportDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
+import com.studyconnect.server.model.dao.ModerationDAO;
+import com.studyconnect.server.model.dao.NotificationDAO;
+import com.studyconnect.server.service.LegacyDocumentReports;
+import com.studyconnect.server.service.ModerationContentGateway;
+import com.studyconnect.server.service.ModerationService;
+import com.studyconnect.server.service.NotificationService;
 import com.studyconnect.server.view.RoleEditorDialog;
 import com.studyconnect.server.view.RolesPanel;
 import com.studyconnect.server.event.ServerEventListener;
 import com.studyconnect.server.model.dao.AiMonitorDAO;
+import com.studyconnect.server.model.database.SchemaFeatures;
 import com.studyconnect.server.model.dao.CallHistoryDAO;
 import com.studyconnect.server.model.dao.CommentDAO;
 import com.studyconnect.server.model.dao.DocumentDAO;
@@ -61,6 +76,18 @@ import com.studyconnect.server.view.FilePanel;
 import com.studyconnect.server.view.ServerFrame;
 import com.studyconnect.server.view.ServerTheme;
 import com.studyconnect.server.view.SettingsPanel;
+import com.studyconnect.server.view.ServerThemeManager;
+import com.studyconnect.server.view.DocumentAdminPanel;
+import com.studyconnect.server.view.DocumentStatsPanel;
+import com.studyconnect.server.model.dao.DocumentAdminDAO;
+import com.studyconnect.server.model.dao.DocumentStatsDAO;
+import com.studyconnect.server.model.dao.DocumentStatsStore;
+import com.studyconnect.server.service.DocumentStatsService;
+import com.studyconnect.server.service.StatsTimeline;
+import com.studyconnect.server.util.CsvWriter;
+import com.studyconnect.common.dto.StatsPointDTO;
+import java.awt.Component;
+import java.awt.GridLayout;
 
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
@@ -91,10 +118,10 @@ import java.util.function.Consumer;
 
 
 public class ServerController implements ServerEventListener {
-    private static final int LIST_LIMIT = 1000;
+    static final int LIST_LIMIT = 1000;
     private static final int CALL_HISTORY_LIMIT = 300;
 
-    private final ServerFrame view;
+    final ServerFrame view;
     private final UserDAO userDAO = new UserDAO();
     private final PostDAO postDAO = new PostDAO();
     private final CommentDAO commentDAO = new CommentDAO();
@@ -106,18 +133,24 @@ public class ServerController implements ServerEventListener {
     private final GroupChatDAO groupChatDAO = new GroupChatDAO();
     private final StudyGroupDAO studyGroupDAO = new StudyGroupDAO(groupChatDAO);
     private final DocumentDAO documentDAO = new DocumentDAO();
+    private final DocumentAdminDAO documentAdminDAO = new DocumentAdminDAO();
+    private int libraryGeneration;
     private final GroupCallHistoryDAO groupCallHistoryDAO = new GroupCallHistoryDAO();
     private final AuthService authService = new AuthService();
     private final PostService postService = new PostService();
     private final CommentService commentService = new CommentService();
     private final RbacDAO rbacDAO = new RbacDAO();
-    private final AuditLogDAO auditLogDAO = new AuditLogDAO();
-    private final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
+    final AuditLogDAO auditLogDAO = new AuditLogDAO();
+    final SecurityEventDAO securityEventDAO = new SecurityEventDAO();
     private final PermissionService permissionService = PermissionService.getDefault();
-    private final AuditService auditService = AuditService.getDefault();
+    final AuditService auditService = AuditService.getDefault();
+    private final com.studyconnect.server.security.SecurityEventThrottle transferEventThrottle =
+            new com.studyconnect.server.security.SecurityEventThrottle(60_000);
+    private final ModerationDAO moderationDAO = new ModerationDAO();
     private final RoleManagementService roleService =
             new RoleManagementService(rbacDAO, userDAO, permissionService, auditService);
-    private final AdminConsoleService adminConsole =
+    final SecurityBackupPages securityBackup = new SecurityBackupPages(this);
+    final AdminConsoleService adminConsole =
             new AdminConsoleService(authService, userDAO, permissionService, auditService, roleService);
     /** Trang cần đăng nhập quản trị và một trong các quyền tương ứng; trang khác dành cho người vận hành. */
     private static final Map<String, Set<Permission>> PAGE_PERMISSIONS = Map.of(
@@ -127,8 +160,11 @@ public class ServerController implements ServerEventListener {
             ServerFrame.FILES_PAGE, Set.of(Permission.DOCUMENT_MANAGE),
             ServerFrame.AI_PAGE, Set.of(Permission.AI_MONITOR),
             ServerFrame.ROLES_PAGE, Set.of(Permission.ROLE_MANAGE, Permission.PERMISSION_MANAGE),
-            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW, Permission.SECURITY_VIEW));
-    private volatile AdminSession adminSession;
+            ServerFrame.AUDIT_PAGE, Set.of(Permission.AUDIT_LOG_VIEW),
+            ServerFrame.SECURITY_PAGE, Set.of(Permission.SECURITY_VIEW, Permission.SECURITY_MANAGE),
+            ServerFrame.BACKUP_PAGE, Set.of(Permission.BACKUP_MANAGE),
+            ServerFrame.MODERATION_PAGE, Set.of(Permission.REPORT_VIEW, Permission.MODERATION_HISTORY_VIEW));
+    volatile AdminSession adminSession;
     private boolean loginInProgress;
     private final Timer adminIdleTimer;
     private final Set<String> loading = ConcurrentHashMap.newKeySet();
@@ -138,8 +174,8 @@ public class ServerController implements ServerEventListener {
     private final Timer refreshTimer;
     private final Timer liveTimer;
 
-    private volatile TCPServer server;
-    private volatile FileTransferServer fileTransferServer;
+    volatile TCPServer server;
+    volatile FileTransferServer fileTransferServer;
     private volatile InternalAiHttpServer aiHttpServer;
     private volatile String aiHttpError = "Server chưa khởi động";
     private volatile long startedAt;
@@ -147,7 +183,7 @@ public class ServerController implements ServerEventListener {
     private boolean tcpStoppedWhileStarting;
     private boolean stopRequestedWhileStarting;
     private Runnable afterStopWhileStarting;
-    private String currentPage = ServerFrame.DASHBOARD_PAGE;
+    String currentPage = ServerFrame.DASHBOARD_PAGE;
 
     public ServerController(ServerFrame view) {
         if (view == null) throw new IllegalArgumentException("ServerFrame không được null");
@@ -171,6 +207,7 @@ public class ServerController implements ServerEventListener {
         });
         adminIdleTimer.start();
         initializeAdminAccess();
+        securityBackup.startBackups();
         view.getSettingsPanel().setConfig(ServerConfig.current());
         refreshDashboard();
         refreshUsers();
@@ -205,6 +242,7 @@ public class ServerController implements ServerEventListener {
                 refreshTimer.stop();
                 liveTimer.stop();
                 adminIdleTimer.stop();
+                securityBackup.close();
                 ServerLog.getInstance().removeListener(logListener);
                 stopServer(() -> {
                     ServerLog.getInstance().close();
@@ -267,6 +305,9 @@ public class ServerController implements ServerEventListener {
             case ServerFrame.SETTINGS_PAGE -> view.getSettingsPanel().setConfig(ServerConfig.current());
             case ServerFrame.ROLES_PAGE -> refreshRoles();
             case ServerFrame.AUDIT_PAGE -> refreshAudit();
+            case ServerFrame.SECURITY_PAGE -> securityBackup.refreshSecurity();
+            case ServerFrame.BACKUP_PAGE -> securityBackup.refreshBackups();
+            case ServerFrame.MODERATION_PAGE -> refreshModeration();
             default -> {
             }
         }
@@ -323,14 +364,7 @@ public class ServerController implements ServerEventListener {
         documents.addAction("Ẩn tài liệu", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "HIDDEN"));
         documents.addAction("Hiện lại", false, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "ACTIVE"));
         documents.addAction("Xóa (mềm)", true, true, doc -> moderateDocument(doc.id(), doc.title(), doc.status(), "DELETED"));
-        DataTablePanel<DocumentDAO.AdminReportRow> reports = view.getContentPanel().reports();
-        reports.addAction("Làm mới", false, false, ignored -> refreshContent());
-        reports.addAction("Chi tiết", false, true, this::showReportDetail);
-        reports.setDoubleClickAction(this::showReportDetail);
-        reports.addAction("Ẩn tài liệu bị báo cáo", false, true,
-                report -> moderateDocument(report.documentId(), report.documentTitle(), report.documentStatus(), "HIDDEN"));
-        reports.addAction("Đánh dấu đã xử lý", false, true, report -> closeReport(report, false));
-        reports.addAction("Bỏ qua báo cáo", false, true, report -> closeReport(report, true));
+        initializeModerationActions();
 
         view.getCommunicationPanel().messages().addAction("Làm mới", false, false,
                 ignored -> refreshMessages());
@@ -348,14 +382,17 @@ public class ServerController implements ServerEventListener {
         view.getFilePanel().files().addAction("Làm mới", false, false, ignored -> refreshFiles());
         view.getFilePanel().files().addAction("Chi tiết", false, true, this::showFileDetail);
         view.getFilePanel().files().setDoubleClickAction(this::showFileDetail);
-        view.getFilePanel().library().addAction("Làm mới", false, false, ignored -> refreshFiles());
-        view.getFilePanel().library().addAction("Chi tiết", false, true, row -> showDocumentDetail(row.document()));
-        view.getFilePanel().library().setDoubleClickAction(row -> showDocumentDetail(row.document()));
+        initializeLibraryActions();
 
         view.getAiPanel().requests().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().documents().addAction("Làm mới", false, false, ignored -> refreshAi());
         view.getAiPanel().services().addAction("Kiểm tra lại", false, false, ignored -> refreshAi());
         view.getAiPanel().logs().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().jobs().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().jobs().addAction("Lập chỉ mục lại tài liệu", false, true, this::reindexFromJob);
+        view.getAiPanel().errors().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().usage().addAction("Làm mới", false, false, ignored -> refreshAi());
+        view.getAiPanel().errors().addAction("Nạp tài liệu chưa có chỉ mục", true, false, ignored -> backfillIndex());
 
         DataTablePanel<ServerLog.Entry> logs = view.getLogPanel().entries();
         logs.addAction("Chi tiết", false, true, entry -> ServerTheme.showDetail(view, "Nhật ký",
@@ -382,11 +419,19 @@ public class ServerController implements ServerEventListener {
                 row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
         auditPanel.auditLogs().setDoubleClickAction(
                 row -> ServerTheme.showDetail(view, "Nhật ký kiểm toán", AuditPanel.auditDetail(row)));
-        auditPanel.securityEvents().addAction("Làm mới", false, false, ignored -> refreshAudit());
-        auditPanel.securityEvents().addAction("Chi tiết", false, true,
-                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
-        auditPanel.securityEvents().setDoubleClickAction(
-                row -> ServerTheme.showDetail(view, "Sự kiện bảo mật", AuditPanel.securityDetail(row)));
+        SecurityCenterPanel securityPanel = view.getSecurityPanel();
+        securityPanel.findings().addAction("Phân tích lại", false, false, ignored -> refreshSecurityAnalysis());
+        securityPanel.findings().addAction("Chi tiết", false, true,
+                row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
+        securityPanel.findings().setDoubleClickAction(
+                row -> ServerTheme.showDetail(view, "Phát hiện bảo mật", AuditPanel.findingDetail(row)));
+        securityPanel.findings().addAction("Tạo báo cáo bằng Nexora", true, false, ignored -> requestSecurityReport());
+        securityPanel.windowSelector().addActionListener(event -> refreshSecurityAnalysis());
+        securityPanel.securityReports().addAction("Làm mới", false, false, ignored -> refreshSecurityAnalysis());
+        securityPanel.securityReports().addAction("Xem báo cáo", false, true, this::showSecurityReport);
+        securityPanel.securityReports().setDoubleClickAction(this::showSecurityReport);
+        securityPanel.securityReports().addAction("Xuất Markdown", false, true, this::exportSecurityReport);
+        securityBackup.install();
 
         SettingsPanel settings = view.getSettingsPanel();
         settings.addSaveListener(event -> saveSettings());
@@ -474,17 +519,48 @@ public class ServerController implements ServerEventListener {
                     ServerLog.getInstance().error(ServerLog.Category.ERROR,
                             "Không đọc được phiên bản schema: " + DatabaseConnection.rootMessage(exception));
                 }
+                // TLS required mà keystore lỗi thì dừng khởi động (không chạy dạng rõ trái cấu hình).
+                com.studyconnect.server.network.guard.ServerTls tls = createTls(config);
+                tlsStatus = tls.status();
+                if (!tls.status().ready() && tls.status().mode() != com.studyconnect.server.network.guard.ServerTls.Mode.OFF) {
+                    ServerLog.getInstance().error(ServerLog.Category.ERROR, tls.status().detail());
+                }
                 TCPServer tcpServer = new TCPServer(config, ServerController.this);
                 FileTransferServer fileServer = new FileTransferServer(config);
+                tcpServer.setTls(tls);
+                fileServer.setTls(tls);
+                tcpServer.setConnectionRejectedListener(ServerController.this::recordConnectionRejected);
+                if (tls.status().ready()) serverLog("TLS: " + tls.status().modeLabel() + " • " + tls.status().detail());
 
                 fileServer.setDocumentListener(change -> {
                     if (tcpServer.isRunning()) tcpServer.getRequestRouter().publishDocumentChange(change);
                 });
+                fileServer.setFailureListener(ServerController.this::recordTransferFailure);
+                var insight = tcpServer.getRequestRouter().getInsightService();
+                if (insight != null) {
+                    insight.setChangeListener(() -> SwingUtilities.invokeLater(() -> {
+                        if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
+                        if (ServerFrame.SECURITY_PAGE.equals(currentPage)) refreshSecurityAnalysis();
+                    }));
+                }
                 server = tcpServer;
                 fileTransferServer = fileServer;
                 startedAt = System.currentTimeMillis();
                 try {
-                    InternalAiHttpServer aiServer = new InternalAiHttpServer(config);
+                    com.studyconnect.server.model.dao.DocumentDAO libraryDao = new com.studyconnect.server.model.dao.DocumentDAO();
+                    InternalAiHttpServer aiServer = new InternalAiHttpServer(config,
+                            tcpServer.getRequestRouter().getAiAccess(), new InternalAiHttpServer.LibrarySource() {
+                                @Override
+                                public java.util.Optional<com.studyconnect.common.dto.DocumentDTO> document(long id)
+                                        throws SQLException {
+                                    return libraryDao.findById(id, 0);
+                                }
+
+                                @Override
+                                public java.util.Optional<String> storedName(long id) throws SQLException {
+                                    return libraryDao.findStoredName(id);
+                                }
+                            });
                     aiServer.start();
                     aiHttpServer = aiServer;
                     aiHttpError = null;
@@ -801,7 +877,6 @@ public class ServerController implements ServerEventListener {
         load("study-groups", view.getContentPanel().studyGroups(), () -> studyGroupDAO.findForAdmin(LIST_LIMIT));
         load("study-posts", view.getContentPanel().studyPosts(), () -> studyGroupDAO.findPostsForAdmin(LIST_LIMIT));
         load("documents", view.getContentPanel().documents(), () -> documentDAO.findForAdmin(LIST_LIMIT));
-        load("document-reports", view.getContentPanel().reports(), () -> documentDAO.findReportsForAdmin(LIST_LIMIT));
     }
 
     private void refreshMemberships() {
@@ -823,20 +898,6 @@ public class ServerController implements ServerEventListener {
                         + "\nSửa lúc: " + ServerTheme.formatTime(doc.updatedAt()));
     }
 
-    private void showReportDetail(DocumentDAO.AdminReportRow report) {
-        ServerTheme.showDetail(view, "Báo cáo #" + report.id(),
-                "Tài liệu: #" + report.documentId() + " " + report.documentTitle()
-                        + " (" + com.studyconnect.server.view.ContentPanel.documentStatusText(report.documentStatus()) + ")"
-                        + "\nNgười báo cáo: " + report.reporterName() + " (#" + report.reporterId() + ")"
-                        + "\nLý do: " + com.studyconnect.common.dto.DocumentCommandDTO.reasonLabel(report.reason())
-                        + "\nTrạng thái: " + com.studyconnect.server.view.ContentPanel.reportStatusText(report.status())
-                        + "\nGửi lúc: " + ServerTheme.formatTime(report.createdAt())
-                        + "\nĐóng lúc: " + ServerTheme.formatTime(report.resolvedAt())
-                        + "\nGhi chú xử lý: " + valueOr(report.resolutionNote(), "--")
-                        + "\n\nMô tả của người báo cáo:\n" + valueOr(report.detail(), "(không có)"));
-    }
-
-    
     private DocumentService offlineDocumentService() {
         return new DocumentService(documentDAO, studyGroupDAO,
                 ServerConfig.current().getMaxLibraryMb() * 1024L * 1024L);
@@ -857,35 +918,11 @@ public class ServerController implements ServerEventListener {
                 + ("ACTIVE".equals(status) ? "" : "\nCác báo cáo đang mở của tài liệu sẽ được đánh dấu đã xử lý."))) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật tài liệu", Permission.CONTENT_MODERATE, "DOCUMENT_MODERATE", "DOCUMENT",
-                documentId, currentStatus + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderateDocument(documentId, status, null);
-                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
-            } else {
-                offlineDocumentService().moderate(documentId, status, null);
-                adminLog("Tài liệu #" + documentId + ": " + currentStatus + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
-    }
-
-    private void closeReport(DocumentDAO.AdminReportRow report, boolean dismissed) {
-        if (!"OPEN".equals(report.status())) {
-            view.showInfo("Báo cáo này đã được xử lý.");
-            return;
-        }
-        String note = JOptionPane.showInputDialog(view, (dismissed ? "Bỏ qua" : "Đánh dấu đã xử lý")
-                + " báo cáo #" + report.id() + ". Ghi chú (không bắt buộc):", "Báo cáo tài liệu",
-                JOptionPane.QUESTION_MESSAGE);
+        String note = askModerationNote("ACTIVE".equals(status));
         if (note == null) return;
-        runAudited("Không thể cập nhật báo cáo", Permission.REPORT_HANDLE, dismissed ? "REPORT_DISMISS" : "REPORT_RESOLVE",
-                "DOCUMENT_REPORT", report.id(), "Tài liệu #" + report.documentId(), () -> {
-            offlineDocumentService().closeReport(report.id(), dismissed, note);
-            adminLog("Báo cáo tài liệu #" + report.id() + " (tài liệu #" + report.documentId() + "): "
-                    + (dismissed ? "DISMISSED" : "RESOLVED"));
-        }, this::refreshContent);
+        changeContentStatus("Không thể cập nhật tài liệu", ReportDTO.TARGET_DOCUMENT, documentId,
+                "ACTIVE".equals(status) ? "VISIBLE" : status, note,
+                "Tài liệu #" + documentId + ": " + currentStatus + " -> " + status);
     }
 
     private void showPostDetail(AdminPostDTO post) {
@@ -922,17 +959,10 @@ public class ServerController implements ServerEventListener {
                 + "\nDữ liệu không bị xóa khỏi database và có thể khôi phục.")) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật bài viết", Permission.CONTENT_MODERATE, "POST_MODERATE", "POST", post.id(),
-                post.status() + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderatePost(post.id(), status);
-            } else {
-                postService.moderatePost(post.id(), status);
-                adminLog("Bài viết #" + post.id() + ": " + post.status() + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
+        String note = askModerationNote("VISIBLE".equals(status));
+        if (note == null) return;
+        changeContentStatus("Không thể cập nhật bài viết", ReportDTO.TARGET_POST, post.id(), status, note,
+                "Bài viết #" + post.id() + ": " + post.status() + " -> " + status);
     }
 
     private void moderateComment(AdminCommentDTO comment, String status) {
@@ -944,17 +974,10 @@ public class ServerController implements ServerEventListener {
                 + "\nDữ liệu không bị xóa khỏi database và có thể khôi phục.")) {
             return;
         }
-        TCPServer current = server;
-        runAudited("Không thể cập nhật bình luận", Permission.CONTENT_MODERATE, "COMMENT_MODERATE", "COMMENT",
-                comment.id(), comment.status() + " -> " + status, () -> {
-            if (current != null && current.isRunning()) {
-                current.getRequestRouter().moderateComment(comment.id(), status);
-            } else {
-                commentService.moderateComment(comment.id(), status);
-                adminLog("Bình luận #" + comment.id() + ": " + comment.status() + " -> " + status
-                        + " (Server đang dừng, không gửi thông báo tới Client)");
-            }
-        }, this::refreshContent);
+        String note = askModerationNote("VISIBLE".equals(status));
+        if (note == null) return;
+        changeContentStatus("Không thể cập nhật bình luận", ReportDTO.TARGET_COMMENT, comment.id(), status, note,
+                "Bình luận #" + comment.id() + ": " + comment.status() + " -> " + status);
     }
 
 
@@ -1048,6 +1071,7 @@ public class ServerController implements ServerEventListener {
 
 
     private void refreshFiles() {
+        refreshLibrary();
         load("files", view.getFilePanel().files(), () -> {
             Path uploadDirectory = Paths.get(ServerConfig.current().getUploadDirectory()).toAbsolutePath().normalize();
             List<FilePanel.FileRow> rows = new ArrayList<>();
@@ -1056,20 +1080,367 @@ public class ServerController implements ServerEventListener {
             }
             return rows;
         });
-        load("library-files", view.getFilePanel().library(), () -> {
-            Path libraryDirectory = Paths.get(ServerConfig.current().getLibraryDirectory()).toAbsolutePath().normalize();
-            List<FilePanel.LibraryRow> rows = new ArrayList<>();
-            for (DocumentDAO.AdminDocumentRow document : documentDAO.findForAdmin(LIST_LIMIT)) {
-                boolean onDisk;
-                try {
-                    onDisk = Files.isRegularFile(libraryDirectory.resolve(document.storedName()).normalize());
-                } catch (InvalidPathException exception) {
-                    onDisk = false;
-                }
-                rows.add(new FilePanel.LibraryRow(document, onDisk));
-            }
-            return rows;
+    }
+
+    // ===== Thư viện tài liệu: quản lý, thống kê, quota, trùng lặp (Giai đoạn 3) =====
+
+    /** Thống kê của Server đang chạy (dùng chung bộ nhớ đệm), hoặc bản ngoại tuyến khi Server dừng. */
+    private DocumentStatsService documentStats() {
+        TCPServer current = server;
+        if (current != null && current.isRunning()) {
+            DocumentService live = current.getRequestRouter().getDocumentService();
+            if (live != null && live.getStats() != null) return live.getStats();
+        }
+        return new DocumentStatsService(new DocumentStatsDAO(documentDAO),
+                DocumentStatsService.settingsFrom(ServerConfig.current()));
+    }
+
+    private void initializeLibraryActions() {
+        FilePanel files = view.getFilePanel();
+        DocumentAdminPanel library = files.library();
+        library.setQueryListener(this::queryLibrary);
+        library.addAction("Làm mới", false, false, ignored -> library.refresh());
+        library.addAction("Chi tiết", false, true, this::showLibraryDetail);
+        library.setDoubleClickAction(this::showLibraryDetail);
+        library.addAction("Ẩn tài liệu", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "HIDDEN"));
+        library.addAction("Hiện lại", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "ACTIVE"));
+        library.addAction("Xóa (mềm)", false, true, row -> moderateDocument(row.document().id(),
+                row.document().title(), row.document().status(), "DELETED"));
+        library.addAction("Hạn chế tải lên", false, true, row -> restrictUploads(row.document().uploaderId(),
+                row.document().uploaderName()));
+        library.addAction("Xuất CSV", false, false, ignored -> exportLibraryCsv());
+
+        DocumentStatsPanel stats = files.libraryStats();
+        stats.setRefreshAction(this::refreshLibraryStats);
+        stats.setExportAction(points -> exportTimelineCsv(points));
+
+        DataTablePanel<DocumentAdminDAO.UserUsage> usage = files.usage();
+        usage.addAction("Làm mới", false, false, ignored -> refreshLibraryUsage());
+        usage.addAction("Xem tài liệu", false, true, row -> {
+            files.showLibraryTab();
+            library.setUploaderFilter(row.userId(), valueOr(row.name(), row.username()));
         });
+        usage.addAction("Đặt quota", true, true, this::editQuota);
+        usage.addAction("Về mặc định", false, true, this::resetQuota);
+        usage.addAction("Hạn chế tải lên", false, true, row -> restrictUploads(row.userId(),
+                valueOr(row.name(), row.username())));
+        usage.addAction("Xuất CSV", false, false, ignored -> exportTableCsv(usage, "studyconnect-dung-luong-tai-lieu.csv",
+                "usage"));
+        usage.setDoubleClickAction(this::editQuota);
+
+        DataTablePanel<DocumentAdminDAO.DuplicateGroup> duplicates = files.duplicates();
+        duplicates.addAction("Làm mới", false, false, ignored -> refreshLibraryDuplicates());
+        duplicates.addAction("Xem các bản", true, true, row -> {
+            files.showLibraryTab();
+            library.showHash(row.sha256());
+        });
+        duplicates.setDoubleClickAction(row -> {
+            files.showLibraryTab();
+            library.showHash(row.sha256());
+        });
+        duplicates.addAction("Xuất CSV", false, false, ignored -> exportTableCsv(duplicates,
+                "studyconnect-tai-lieu-trung.csv", "duplicates"));
+        files.addTabChangeListener(this::refreshSelectedLibraryTab);
+    }
+
+    private void refreshLibrary() {
+        ServerConfig config = ServerConfig.current();
+        view.getFilePanel().setDefaultQuota(config.getLibraryQuotaMb() * 1024L * 1024L, config.getLibraryDailyUploads());
+        view.getFilePanel().library().refresh();
+        refreshSelectedLibraryTab();
+    }
+
+    private void refreshSelectedLibraryTab() {
+        if (!ServerFrame.FILES_PAGE.equals(currentPage) || !canView(currentPage)) return;
+        Component selected = view.getFilePanel().selectedTab();
+        if (selected == view.getFilePanel().libraryStats()) refreshLibraryStats();
+        else if (selected == view.getFilePanel().usage()) refreshLibraryUsage();
+        else if (selected == view.getFilePanel().duplicates()) refreshLibraryDuplicates();
+    }
+
+    private void queryLibrary(DocumentAdminDAO.Filter filter) {
+        if (!canView(ServerFrame.FILES_PAGE)) return;
+        DocumentAdminPanel panel = view.getFilePanel().library();
+        int generation = ++libraryGeneration;
+        panel.setLoading();
+        new SwingWorker<DocumentAdminDAO.Page<DocumentAdminPanel.Row>, Void>() {
+            @Override
+            protected DocumentAdminDAO.Page<DocumentAdminPanel.Row> doInBackground() throws Exception {
+                DocumentAdminDAO.Page<DocumentAdminDAO.LibraryRow> page = documentAdminDAO.findDocuments(filter);
+                Path directory = Paths.get(ServerConfig.current().getLibraryDirectory()).toAbsolutePath().normalize();
+                List<DocumentAdminPanel.Row> rows = new ArrayList<>();
+                for (DocumentAdminDAO.LibraryRow row : page.items()) rows.add(new DocumentAdminPanel.Row(row,
+                        storedInLibrary(directory, row.storedName())));
+                return new DocumentAdminDAO.Page<>(rows, page.total());
+            }
+
+            @Override
+            protected void done() {
+                if (generation != libraryGeneration) return;
+                try {
+                    DocumentAdminDAO.Page<DocumentAdminPanel.Row> page = get();
+                    panel.setPage(page.items(), page.total(), filter.offset());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.showError("Không thể tải thư viện tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private static boolean storedInLibrary(Path directory, String storedName) {
+        try {
+            Path file = directory.resolve(storedName).normalize();
+            return file.startsWith(directory) && Files.isRegularFile(file);
+        } catch (InvalidPathException exception) {
+            return false;
+        }
+    }
+
+    private void showLibraryDetail(DocumentAdminPanel.Row row) {
+        DocumentAdminDAO.LibraryRow doc = row.document();
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                DocumentAdminDAO.AccessSummary access = documentAdminDAO.accessSummary(doc.id());
+                List<DocumentAdminDAO.LibraryRow> same = new ArrayList<>();
+                if (doc.duplicates() > 0) {
+                    for (DocumentAdminDAO.LibraryRow other : documentAdminDAO.findDocuments(new DocumentAdminDAO.Filter(
+                            doc.sha256(), null, null, null, false, false, 0, DocumentAdminDAO.Sort.OLDEST, 0, 50)).items()) {
+                        if (other.id() != doc.id() && !"DELETED".equals(other.status())) same.add(other);
+                    }
+                }
+                return DocumentAdminPanel.detail(doc, access, same);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    ServerTheme.showDetail(view, "Tài liệu #" + doc.id(), get());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.showError("Không thể tải chi tiết tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void refreshLibraryStats() {
+        if (!canView(ServerFrame.FILES_PAGE) || !loading.add("library-stats")) return;
+        DocumentStatsPanel panel = view.getFilePanel().libraryStats();
+        DocumentStatsPanel.Range range = panel.getRange();
+        panel.setLoading();
+        record Snapshot(DocumentAdminDAO.Overview overview, long openReports, long usable, long total, long downloads30,
+                        boolean detailed, List<StatsPointDTO> timeline, List<DocumentStatsPanel.TopUploader> uploaders,
+                        List<DocumentStatsPanel.TopDocument> documents) {
+        }
+        new SwingWorker<Snapshot, Void>() {
+            @Override
+            protected Snapshot doInBackground() throws Exception {
+                DocumentStatsService stats = documentStats();
+                List<StatsPointDTO> timeline = switch (range) {
+                    case DAYS -> stats.timeline(StatsTimeline.Granularity.DAY, 14, 0);
+                    case WEEKS -> stats.timeline(StatsTimeline.Granularity.WEEK, 12, 0);
+                    case MONTHS -> stats.timeline(StatsTimeline.Granularity.MONTH, 12, 0);
+                };
+                List<DocumentAdminDAO.UserUsage> usage = new ArrayList<>(documentAdminDAO.userUsage(LIST_LIMIT));
+                usage.sort(java.util.Comparator.comparingLong(DocumentAdminDAO.UserUsage::active).reversed());
+                List<DocumentStatsPanel.TopUploader> uploaders = new ArrayList<>();
+                for (DocumentAdminDAO.UserUsage row : usage.subList(0, Math.min(10, usage.size()))) {
+                    if (row.documents() == 0) continue;
+                    uploaders.add(new DocumentStatsPanel.TopUploader(row.userId(), valueOr(row.name(), row.username()),
+                            row.active(), row.usedBytes(), row.downloads()));
+                }
+                List<DocumentStatsPanel.TopDocument> documents = new ArrayList<>();
+                for (DocumentAdminDAO.LibraryRow row : documentAdminDAO.findDocuments(new DocumentAdminDAO.Filter(null,
+                        "ACTIVE", null, null, false, false, 0, DocumentAdminDAO.Sort.DOWNLOADS, 0, 10)).items()) {
+                    documents.add(new DocumentStatsPanel.TopDocument(row.id(), row.title(), row.uploaderName(),
+                            row.downloads(), row.views()));
+                }
+                return new Snapshot(documentAdminDAO.overview(), documentDAO.countOpenReports(), stats.usableSpace(),
+                        stats.totalSpace(), stats.getStore().countedSince(DocumentStatsStore.Kind.DOWNLOAD, 0,
+                        30L * 24 * 3600), stats.getStore().detailedStats(), timeline, uploaders, documents);
+            }
+
+            @Override
+            protected void done() {
+                loading.remove("library-stats");
+                try {
+                    Snapshot data = get();
+                    panel.setData(data.overview(), data.openReports(), data.usable(), data.total(), data.downloads30(),
+                            data.detailed(), data.timeline(), data.uploaders(), data.documents());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.showError("Không thể tải thống kê tài liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void refreshLibraryUsage() {
+        load("library-usage", view.getFilePanel().usage(), () -> documentAdminDAO.userUsage(LIST_LIMIT));
+    }
+
+    private void refreshLibraryDuplicates() {
+        load("library-duplicates", view.getFilePanel().duplicates(), () -> documentAdminDAO.duplicates(LIST_LIMIT));
+    }
+
+    private void editQuota(DocumentAdminDAO.UserUsage row) {
+        ServerConfig config = ServerConfig.current();
+        JTextField total = new JTextField(row.quotaMb() == null ? "" : String.valueOf(row.quotaMb()), 10);
+        JTextField daily = new JTextField(row.quotaDailyUploads() == null ? "" : String.valueOf(row.quotaDailyUploads()), 10);
+        JTextField note = new JTextField(row.quotaNote() == null ? "" : row.quotaNote(), 28);
+        JPanel form = new JPanel(new GridLayout(0, 1, 0, 4));
+        form.add(new JLabel("Người dùng: " + valueOr(row.name(), row.username()) + " (#" + row.userId() + "), đang dùng "
+                + ServerTheme.formatBytes(row.usedBytes())));
+        form.add(new JLabel("Dung lượng tối đa (MB, 1–" + DocumentStatsService.MAX_QUOTA_MB + "; để trống = mặc định "
+                + config.getLibraryQuotaMb() + " MB):"));
+        form.add(total);
+        form.add(new JLabel("Số tài liệu tải lên tối đa trong 24 giờ (1–" + DocumentStatsService.MAX_DAILY_UPLOADS
+                + "; để trống = mặc định " + config.getLibraryDailyUploads() + "):"));
+        form.add(daily);
+        form.add(new JLabel("Ghi chú (không bắt buộc):"));
+        form.add(note);
+        if (JOptionPane.showConfirmDialog(view, form, "Quota thư viện tài liệu", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        Integer totalMb;
+        Integer dailyUploads;
+        try {
+            totalMb = optionalInt(total.getText(), "Dung lượng tối đa");
+            dailyUploads = optionalInt(daily.getText(), "Số tài liệu mỗi 24 giờ");
+        } catch (IllegalArgumentException exception) {
+            view.showError(exception.getMessage());
+            return;
+        }
+        String detail = "Quota người dùng #" + row.userId() + ": " + (totalMb == null ? "mặc định" : totalMb + " MB")
+                + ", " + (dailyUploads == null ? "mặc định" : dailyUploads + " tài liệu/24 giờ");
+        runPrivileged("Không thể đặt quota", Permission.DOCUMENT_MANAGE, (access, actor) -> {
+            try {
+                documentStats().setQuota(row.userId(), totalMb, dailyUploads, note.getText(),
+                        actor.userId() == null ? 0L : actor.userId());
+            } catch (Exception exception) {
+                auditService.record(actor, "DOCUMENT_QUOTA_SET", "USER", row.userId(), AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "DOCUMENT_QUOTA_SET", "USER", row.userId(), detail);
+            adminLog(detail);
+        }, this::refreshLibraryUsage);
+    }
+
+    private void resetQuota(DocumentAdminDAO.UserUsage row) {
+        if (row.quotaMb() == null && row.quotaDailyUploads() == null) {
+            view.showInfo("Người dùng này đang dùng quota mặc định.");
+            return;
+        }
+        if (!view.confirm("Đưa quota của " + valueOr(row.name(), row.username()) + " về mặc định của Server?")) return;
+        runAudited("Không thể đặt lại quota", Permission.DOCUMENT_MANAGE, "DOCUMENT_QUOTA_RESET", "USER", row.userId(),
+                "Quota người dùng #" + row.userId() + " về mặc định",
+                () -> documentStats().setQuota(row.userId(), null, null, null, 0L), this::refreshLibraryUsage);
+    }
+
+    private static Integer optionalInt(String text, String label) {
+        String value = text == null ? "" : text.strip();
+        if (value.isEmpty()) return null;
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(label + " phải là số nguyên");
+        }
+    }
+
+    private void restrictUploads(long userId, String name) {
+        restrictUser(userId, name, 0L, Permission.DOCUMENT_UPLOAD, () -> {
+            if (ServerFrame.FILES_PAGE.equals(currentPage)) refreshSelectedLibraryTab();
+        });
+    }
+
+    private Path chooseCsv(String fileName) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File(fileName));
+        if (chooser.showSaveDialog(view) != JFileChooser.APPROVE_OPTION) return null;
+        Path target = chooser.getSelectedFile().toPath();
+        return target.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".csv") ? target
+                : target.resolveSibling(target.getFileName() + ".csv");
+    }
+
+    private <T> void exportTableCsv(DataTablePanel<T> table, String fileName, String kind) {
+        List<Object[]> rows = table.visibleRowValues();
+        if (rows.isEmpty()) {
+            view.showInfo("Không có dòng nào để xuất.");
+            return;
+        }
+        Path target = chooseCsv(fileName);
+        if (target == null) return;
+        List<String> header = table.columnNames();
+        exportCsv(target, kind, () -> {
+            CsvWriter.write(target, header, rows);
+            return rows.size();
+        });
+    }
+
+    private void exportTimelineCsv(List<StatsPointDTO> points) {
+        if (points == null || points.isEmpty()) {
+            view.showInfo("Chưa có số liệu để xuất.");
+            return;
+        }
+        Path target = chooseCsv("studyconnect-thong-ke-tai-lieu.csv");
+        if (target == null) return;
+        List<Object[]> rows = new ArrayList<>();
+        for (StatsPointDTO point : points) {
+            rows.add(new Object[]{point.getLabel(), ServerTheme.formatTime(point.getStartMillis()), point.getUploads(),
+                    point.getUploadBytes(), point.getDownloads(), point.getViews()});
+        }
+        exportCsv(target, "timeline", () -> {
+            CsvWriter.write(target, List.of("Mốc", "Bắt đầu", "Tài liệu tải lên", "Dung lượng tải lên (byte)",
+                    "Lượt tải được tính", "Lượt xem được tính"), rows);
+            return rows.size();
+        });
+    }
+
+    /** Xuất toàn bộ kết quả của bộ lọc hiện tại (mọi trang), tối đa 50.000 dòng. */
+    private void exportLibraryCsv() {
+        Path target = chooseCsv("studyconnect-thu-vien-tai-lieu.csv");
+        if (target == null) return;
+        DocumentAdminDAO.Filter filter = view.getFilePanel().library().currentFilter();
+        exportCsv(target, "library", () -> {
+            List<Object[]> rows = new ArrayList<>();
+            int pageSize = DocumentAdminDAO.MAX_PAGE_SIZE;
+            for (int offset = 0; offset < 50_000; offset += pageSize) {
+                List<DocumentAdminDAO.LibraryRow> page = documentAdminDAO.findDocuments(filter.page(offset, pageSize)).items();
+                for (DocumentAdminDAO.LibraryRow row : page) {
+                    rows.add(new Object[]{row.id(), row.title(), row.subject(), row.originalName(), row.fileKind(),
+                            row.sizeBytes(), row.sha256(), row.uploaderId(), row.uploaderName(), row.visibility(),
+                            row.groupName(), row.status(), row.downloads(), row.views(), row.openReports(),
+                            row.duplicates(), ServerTheme.formatTime(row.createdAt())});
+                }
+                if (page.size() < pageSize) break;
+            }
+            CsvWriter.write(target, List.of("ID", "Tiêu đề", "Môn học", "Tên tệp", "Loại", "Dung lượng (byte)",
+                    "SHA-256", "ID người tải lên", "Người tải lên", "Phạm vi", "Nhóm", "Trạng thái", "Lượt tải",
+                    "Lượt xem", "Báo cáo mở", "Bản trùng", "Tải lên lúc"), rows);
+            return rows.size();
+        });
+    }
+
+    private interface CsvJob {
+        int write() throws Exception;
+    }
+
+    /** Xuất CSV cần quyền DOCUMENT_MANAGE và được ghi vào nhật ký kiểm toán. */
+    private void exportCsv(Path target, String kind, CsvJob job) {
+        runPrivileged("Không thể xuất CSV", Permission.DOCUMENT_MANAGE, (access, actor) -> {
+            int count = job.write();
+            auditService.success(actor, "DOCUMENT_EXPORT_CSV", "DOCUMENT_STATS", kind,
+                    count + " dòng -> " + target.getFileName());
+            adminLog("Đã xuất " + count + " dòng (" + kind + ") ra " + target);
+            SwingUtilities.invokeLater(() -> view.showInfo("Đã xuất " + count + " dòng ra " + target));
+        }, null);
     }
 
 
@@ -1109,10 +1480,33 @@ public class ServerController implements ServerEventListener {
 
     private void refreshAi() {
         refreshAiOverview();
+        refreshAiGateway();
         TCPServer current = server;
-        view.getAiPanel().requests().setItems(current == null ? List.of()
-                : current.getRequestRouter().getStatistics().recent(ActionType.AI_RAG_QUERY));
+        List<RequestStatistics.RequestRecord> aiRequests = new ArrayList<>();
+        if (current != null) {
+            for (ActionType action : new ActionType[]{ActionType.AI_RAG_QUERY, ActionType.AI_CHAT_SEND,
+                    ActionType.AI_CHAT_RETRY}) {
+                aiRequests.addAll(current.getRequestRouter().getStatistics().recent(action));
+            }
+            aiRequests.sort((a, b) -> Long.compare(b.time(), a.time()));
+        }
+        view.getAiPanel().requests().setItems(aiRequests);
+        com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                : current.getRequestRouter().getAiChatService();
+        if (chat == null) {
+            view.getAiPanel().errors().setItems(List.of());
+        } else {
+            List<com.studyconnect.server.service.ai.AiGateway.ErrorEntry> errors =
+                    new ArrayList<>(chat.gateway().snapshot().recentErrors());
+            Collections.reverse(errors);
+            view.getAiPanel().errors().setItems(errors);
+        }
+        load("ai-jobs", view.getAiPanel().jobs(), () -> SchemaFeatures.nexoraAi()
+                ? new com.studyconnect.server.model.dao.AiJobDAO().recent(LIST_LIMIT) : List.of());
         load("ai-documents", view.getAiPanel().documents(), () -> aiMonitorDAO.findAiDocuments(LIST_LIMIT));
+        load("ai-usage", view.getAiPanel().usage(), () -> SchemaFeatures.nexoraAi()
+                ? new com.studyconnect.server.model.dao.AiJobDAO().usageByUser(java.time.LocalDate.now().minusDays(29), 500)
+                : List.of());
         load("ai-services", view.getAiPanel().services(), this::aiServices);
         List<ServerLog.Entry> aiLogs = new ArrayList<>();
         for (ServerLog.Entry entry : ServerLog.getInstance().snapshot()) {
@@ -1122,6 +1516,171 @@ public class ServerController implements ServerEventListener {
         view.getAiPanel().logs().setItems(aiLogs);
     }
 
+    /** Phiên truyền tệp thất bại thành sự kiện bảo mật; gộp các lần lặp lại từ cùng IP trong 1 phút. */
+    volatile com.studyconnect.server.network.guard.ServerTls.Status tlsStatus;
+
+    private static com.studyconnect.server.network.guard.ServerTls createTls(ServerConfig config) {
+        String password = System.getenv(com.studyconnect.server.network.guard.ServerTls.PASSWORD_ENV);
+        return com.studyconnect.server.network.guard.ServerTls.create(config.getTlsMode(),
+                config.aiSetting("server.tls.keystore", "STUDYCONNECT_TLS_KEYSTORE"),
+                password == null ? null : password.toCharArray());
+    }
+
+    /** Kết nối TCP bị từ chối vì vượt giới hạn theo IP (gộp tối đa một sự kiện mỗi phút cho mỗi IP). */
+    private void recordConnectionRejected(String ip, String reason) {
+        var decision = transferEventThrottle.check("CONNECTION_LIMITED|" + ip);
+        if (!decision.record()) return;
+        auditService.securityEvent("CONNECTION_LIMITED", AuditService.SEVERITY_MEDIUM, null, null, ip,
+                com.studyconnect.server.security.SecurityEventThrottle.withSuppressed("TCP: " + reason,
+                        decision.suppressed()));
+    }
+
+    private void recordTransferFailure(FileTransferServer.TransferSnapshot transfer) {
+        // Lỗi do đang bảo trì là chủ ý của quản trị viên, không phải dấu hiệu tấn công.
+        if (com.studyconnect.server.backup.MaintenanceMode.getDefault().enabled()) return;
+        boolean upload = transfer.upload();
+        // Không gửi thao tác nào: kết nối bị đóng ngay (quét cổng) hoặc bị từ chối vì đã đủ phiên truyền tệp.
+        boolean noOperation = "--".equals(transfer.operation());
+        if (!upload && !noOperation) return;
+        boolean poolFull = noOperation && transfer.error() != null && transfer.error().startsWith("Từ chối");
+        String type = upload ? "UPLOAD_REJECTED" : poolFull ? "FILE_CONNECTION_REJECTED" : "FILE_CONNECTION_ABORTED";
+        String key = type + "|" + transfer.remoteHost() + "|" + transfer.userId();
+        var decision = transferEventThrottle.check(key);
+        if (!decision.record()) return;
+        String detail = (upload ? transfer.operation() + ": " : "") + valueOr(transfer.error(), "Không rõ lý do")
+                + (transfer.fileName() == null ? "" : " • tệp " + shortName(transfer.fileName()))
+                + (transfer.totalBytes() > 0 ? " • " + transfer.totalBytes() + " byte" : "");
+        auditService.securityEvent(type, poolFull ? AuditService.SEVERITY_MEDIUM : AuditService.SEVERITY_LOW,
+                transfer.userId(), null, transfer.remoteHost(),
+                com.studyconnect.server.security.SecurityEventThrottle.withSuppressed(detail, decision.suppressed()));
+    }
+
+    private static String shortName(String name) {
+        return name.length() <= 80 ? name : name.substring(0, 77) + "...";
+    }
+
+    /**
+     * Tổng quan Nexora AI (§24): chỉ số liệu đo được. Yêu cầu đọc từ ai_jobs (bền qua khởi động lại), hàng đợi và
+     * trạng thái dịch vụ của lần chạy hiện tại, chỉ mục từ ai_document_index, nội dung học tập từ bảng V14.
+     */
+    private Map<String, String> aiOverviewValues(TCPServer current, FileTransferServer fileServer) {
+        Map<String, String> values = new LinkedHashMap<>();
+        com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                : current.getRequestRouter().getAiChatService();
+        if (chat != null) {
+            var settings = chat.settings();
+            var health = chat.health();
+            var capabilities = health == null ? null : health.capabilities();
+            String model = capabilities != null && capabilities.model() != null ? capabilities.model() : settings.chatModel();
+            values.put("Model đang dùng", model == null || model.isBlank() ? "Chưa cấu hình NEXORA_CHAT_MODEL"
+                    : model + (capabilities == null || capabilities.modelInstalled() == null ? ""
+                    : capabilities.modelInstalled() ? " (đã cài trong Ollama)" : " (chưa có trong Ollama)"));
+            if (health != null) {
+                health.statuses().values().forEach(status -> values.put("Dịch vụ " + status.service().label(),
+                        !status.configured() ? "Chưa cấu hình địa chỉ kiểm tra"
+                                : status.up() == null ? "Chưa kiểm tra"
+                                : status.up() ? "Hoạt động (" + status.latencyMs() + " ms, kiểm tra lúc "
+                                + ServerTheme.formatTime(status.checkedAt()) + ")" : "Không hoạt động"
+                                + (status.detail() == null ? "" : " — " + status.detail())));
+            }
+            var snapshot = chat.gateway().snapshot();
+            values.put("Hàng đợi hiện tại: đang xử lý / chờ", snapshot.running() + " / "
+                    + (snapshot.queuedInteractive() + snapshot.queuedLearning() + snapshot.queuedBackground()));
+            values.put("Hạn mức mỗi người dùng", settings.dailyRequestsPerUser() + " yêu cầu/ngày (hỏi đáp và học tập),"
+                    + " tối đa " + settings.maxPendingPerUser() + " yêu cầu chờ cùng lúc");
+        } else {
+            values.put("Nexora AI", current == null ? "TCP Server đang dừng"
+                    : "Chưa bật (database chưa chạy V13 hoặc không kết nối được)");
+        }
+        try {
+            if (SchemaFeatures.nexoraAi()) {
+                var store = new com.studyconnect.server.model.dao.AiJobDAO();
+                long now = System.currentTimeMillis();
+                values.put("Yêu cầu 24 giờ qua", jobTotals(store.summarySince(now - 86_400_000L)));
+                values.put("Yêu cầu 7 ngày qua", jobTotals(store.summarySince(now - 7 * 86_400_000L)));
+                values.put("Theo loại (7 ngày)", jobKinds(store.summarySince(now - 7 * 86_400_000L)));
+                var index = store.indexSummary();
+                values.put("Tài liệu đã lập chỉ mục / đang xử lý / lỗi", index.indexed() + " / "
+                        + (index.pending() + index.indexing()) + " / " + index.failed());
+                values.put("Trang đã OCR (theo kết quả workflow)", String.valueOf(index.ocrPages()));
+            } else {
+                values.put("Số liệu yêu cầu AI", "Chưa có (database chưa áp dụng V13)");
+            }
+            if (SchemaFeatures.aiLearning()) {
+                var totals = new com.studyconnect.server.model.dao.InsightDAO().learningTotals();
+                values.put("Đã tạo: tóm tắt / đề trắc nghiệm (câu) / bộ thẻ (thẻ)", totals.summaries() + " / "
+                        + totals.quizzes() + " (" + totals.quizQuestions() + ") / " + totals.decks() + " ("
+                        + totals.cards() + ")");
+                values.put("Bài trắc nghiệm đã nộp / lượt ôn thẻ", totals.quizAttempts() + " / " + totals.cardReviews());
+            }
+        } catch (SQLException exception) {
+            values.put("Số liệu database", "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
+        }
+        var insight = current == null ? null : current.getRequestRouter().getInsightService();
+        if (insight != null) {
+            values.put("Gợi ý kiểm duyệt (NEXORA_MODERATION_URL)", insight.settings().moderationConfigured()
+                    ? stripQuery(insight.settings().moderationUrl()) : "Chưa cấu hình");
+            values.put("Phân tích bảo mật (NEXORA_SECURITY_URL)", insight.settings().securityConfigured()
+                    ? stripQuery(insight.settings().securityUrl()) : "Chưa cấu hình (chỉ có phát hiện theo luật)");
+        }
+        values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại " + aiHttpAddress()
+                : "Không chạy (" + valueOr(aiHttpError, "chưa khởi động") + ")");
+        values.put("Khóa nội bộ STUDYCONNECT_AI_INTERNAL_SECRET",
+                isConfigured("STUDYCONNECT_AI_INTERNAL_SECRET") ? "Đã cấu hình" : "Chưa cấu hình");
+        values.put("Địa chỉ Nexora RAG cũ (n8n)", ragAddress());
+        RequestStatistics.ActionSummary summary = null;
+        if (current != null) {
+            for (RequestStatistics.ActionSummary item : current.getRequestRouter().getStatistics().summaries()) {
+                if (item.action() == ActionType.AI_RAG_QUERY) summary = item;
+            }
+        }
+        if (summary != null) {
+            values.put("Yêu cầu RAG cũ (lần chạy hiện tại)", summary.total() + " (lỗi: " + summary.failed() + ", TB "
+                    + summary.averageMillis() + " ms)");
+        }
+        long aiUploads = 0;
+        if (fileServer != null) {
+            for (FileTransferServer.TransferSnapshot transfer : fileServer.getTransfers()) {
+                if ("UPLOAD_AI_ATTACHMENT".equals(transfer.operation())) aiUploads++;
+            }
+        }
+        values.put("Tệp gửi AI qua File Server (lần chạy hiện tại)", fileServer == null ? "File Server đang dừng"
+                : String.valueOf(aiUploads));
+        values.put("Token sử dụng / chi phí", "Không hỗ trợ (Server không nhận số liệu này từ n8n)");
+        return values;
+    }
+
+    private static String jobTotals(List<com.studyconnect.server.model.dao.AiJobStore.JobSummary> rows) {
+        int completed = 0;
+        int failed = 0;
+        int cancelled = 0;
+        int waiting = 0;
+        long weighted = 0;
+        for (var row : rows) {
+            completed += row.completed();
+            failed += row.failed();
+            cancelled += row.cancelled();
+            waiting += row.queued() + row.running();
+            weighted += row.averageLatencyMs() * row.completed();
+        }
+        int total = completed + failed + cancelled + waiting;
+        if (total == 0) return "Chưa có yêu cầu";
+        return total + " (thành công " + completed + ", lỗi " + failed + ", hủy " + cancelled + ", chưa xong " + waiting
+                + ")" + (completed == 0 ? "" : " • xử lý TB " + (weighted / completed) + " ms");
+    }
+
+    private static String jobKinds(List<com.studyconnect.server.model.dao.AiJobStore.JobSummary> rows) {
+        if (rows.isEmpty()) return "Chưa có yêu cầu";
+        StringBuilder text = new StringBuilder();
+        for (var row : rows) {
+            int total = row.completed() + row.failed() + row.cancelled() + row.queued() + row.running();
+            if (text.length() > 0) text.append(" • ");
+            text.append(com.studyconnect.server.view.AiMonitorPanel.kindLabel(row.kind())).append(' ').append(total);
+            if (row.failed() > 0) text.append(" (lỗi ").append(row.failed()).append(')');
+        }
+        return text.toString();
+    }
+
     private void refreshAiOverview() {
         if (!loading.add("ai-overview")) return;
         TCPServer current = server;
@@ -1129,43 +1688,7 @@ public class ServerController implements ServerEventListener {
         new SwingWorker<Map<String, String>, Void>() {
             @Override
             protected Map<String, String> doInBackground() {
-                Map<String, String> values = new LinkedHashMap<>();
-                values.put("AI HTTP nội bộ", aiHttpServer != null ? "Đang chạy tại " + aiHttpAddress()
-                        : "Không chạy (" + valueOr(aiHttpError, "chưa khởi động") + ")");
-                values.put("Địa chỉ Nexora RAG (n8n)", ragAddress());
-                values.put("Khóa nội bộ STUDYCONNECT_AI_INTERNAL_SECRET",
-                        isConfigured("STUDYCONNECT_AI_INTERNAL_SECRET") ? "Đã cấu hình" : "Chưa cấu hình");
-                values.put("Header xác thực NEXORA_RAG_AUTH_VALUE",
-                        isConfigured("NEXORA_RAG_AUTH_VALUE") ? "Đã cấu hình" : "Không dùng");
-                RequestStatistics.ActionSummary summary = null;
-                if (current != null) {
-                    for (RequestStatistics.ActionSummary item : current.getRequestRouter().getStatistics().summaries()) {
-                        if (item.action() == ActionType.AI_RAG_QUERY) summary = item;
-                    }
-                }
-                if (summary == null) {
-                    values.put("Yêu cầu AI", current == null ? "Server chưa chạy" : "Chưa có dữ liệu");
-                } else {
-                    values.put("Yêu cầu AI", summary.total() + " (lỗi: " + summary.failed() + ")");
-                    values.put("Thời gian xử lý trung bình / lâu nhất",
-                            summary.averageMillis() + " ms / " + summary.maxMillis() + " ms");
-                }
-                long aiUploads = 0;
-                if (fileServer != null) {
-                    for (FileTransferServer.TransferSnapshot transfer : fileServer.getTransfers()) {
-                        if ("UPLOAD_AI_ATTACHMENT".equals(transfer.operation())) aiUploads++;
-                    }
-                }
-                values.put("Lượt tải tài liệu AI (File Server)", fileServer == null ? "File Server đang dừng"
-                        : String.valueOf(aiUploads));
-                try {
-                    values.put("Tài liệu PDF trong bài viết", String.valueOf(aiMonitorDAO.countPostPdfDocuments()));
-                } catch (SQLException exception) {
-                    values.put("Tài liệu PDF trong bài viết",
-                            "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
-                }
-                values.put("Token sử dụng / chi phí", "Không hỗ trợ (Server không nhận số liệu này từ n8n)");
-                return values;
+                return aiOverviewValues(current, fileServer);
             }
 
             @Override
@@ -1182,8 +1705,168 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
+    /** Hàng đợi, circuit, khả năng model và tình trạng chỉ mục: chỉ số liệu đo được, không ước lượng. */
+    private void refreshAiGateway() {
+        if (!loading.add("ai-gateway")) return;
+        TCPServer current = server;
+        new SwingWorker<Map<String, String>, Void>() {
+            @Override
+            protected Map<String, String> doInBackground() {
+                Map<String, String> values = new LinkedHashMap<>();
+                com.studyconnect.server.service.ai.AiChatService chat = current == null ? null
+                        : current.getRequestRouter().getAiChatService();
+                if (chat == null) {
+                    values.put("Hội thoại Nexora AI", current == null ? "TCP Server đang dừng"
+                            : "Chưa bật (database chưa chạy V13 hoặc không kết nối được)");
+                    return values;
+                }
+                var settings = chat.settings();
+                values.put("Workflow hỏi đáp (NEXORA_CHAT_URL)", settings.chatConfigured()
+                        ? stripQuery(settings.chatUrl()) : "Chưa cấu hình");
+                values.put("Workflow nạp tài liệu (NEXORA_INGEST_URL)", settings.ingestConfigured()
+                        ? stripQuery(settings.ingestUrl()) : "Chưa cấu hình");
+                var learning = current.getRequestRouter().getLearningService();
+                if (learning != null) {
+                    var learningSettings = learning.generator().settings();
+                    values.put("Workflow tóm tắt (NEXORA_SUMMARY_URL)", learningSettings.summaryConfigured()
+                            ? stripQuery(learningSettings.summaryUrl()) : "Chưa cấu hình");
+                    values.put("Workflow trắc nghiệm (NEXORA_QUIZ_URL)", learningSettings.quizConfigured()
+                            ? stripQuery(learningSettings.quizUrl()) : "Chưa cấu hình");
+                    values.put("Workflow thẻ ghi nhớ (NEXORA_FLASHCARD_URL)", learningSettings.flashcardConfigured()
+                            ? stripQuery(learningSettings.flashcardUrl()) : "Chưa cấu hình");
+                    values.put("Workflow gợi ý tài liệu (NEXORA_RECOMMEND_URL)", learningSettings.recommendConfigured()
+                            ? stripQuery(learningSettings.recommendUrl()) : "Chưa cấu hình (chỉ gợi ý theo thống kê)");
+                }
+                var snapshot = chat.gateway().snapshot();
+                values.put("Yêu cầu đã nhận / hoàn tất / lỗi / hủy / từ chối",
+                        snapshot.submitted() + " / " + snapshot.completed() + " / " + snapshot.failed() + " / "
+                                + snapshot.cancelled() + " / " + snapshot.rejected());
+                values.put("Đang xử lý / chờ (hỏi đáp) / chờ (học tập) / chờ (nền)", snapshot.running() + " / "
+                        + snapshot.queuedInteractive() + " / " + snapshot.queuedLearning() + " / "
+                        + snapshot.queuedBackground());
+                values.put("Thời gian xử lý trung bình / gần nhất", snapshot.completed() == 0 ? "Chưa có dữ liệu"
+                        : snapshot.averageLatencyMs() + " ms / " + snapshot.lastLatencyMs() + " ms");
+                snapshot.circuits().forEach((target, state) -> {
+                    long wait = snapshot.retryAfterMillis().getOrDefault(target, 0L);
+                    values.put("Circuit " + target, switch (state) {
+                        case CLOSED -> "Bình thường";
+                        case HALF_OPEN -> "Đang thử lại";
+                        case OPEN -> "Tạm ngắt, thử lại sau " + Math.max(1, wait / 1000) + " giây";
+                    });
+                });
+                var health = chat.health();
+                if (health != null) {
+                    var capabilities = health.capabilities();
+                    values.put("Model trả lời", valueOr(capabilities.model(), "Chưa cấu hình NEXORA_CHAT_MODEL")
+                            + (capabilities.modelInstalled() == null ? "" : capabilities.modelInstalled()
+                            ? " (đã cài)" : " (chưa có trong Ollama)"));
+                    values.put("Đọc ảnh trực tiếp (Vision)", yesNoUnknown(capabilities.vision()));
+                    values.put("OCR", capabilities.ocr() == null ? "Chưa kiểm tra được"
+                            : capabilities.ocr() ? "Có (" + String.join(", ", capabilities.ocrLanguages()) + ")" : "Không");
+                    values.put("Đọc DOC/XLS/PPT (LibreOffice)", yesNoUnknown(capabilities.legacyOffice()));
+                }
+                try {
+                    if (SchemaFeatures.nexoraAi()) {
+                        var index = new com.studyconnect.server.model.dao.AiJobDAO().indexSummary();
+                        values.put("Tài liệu đã lập chỉ mục / đang chờ / lỗi / đã gỡ", index.indexed() + " / "
+                                + (index.pending() + index.indexing()) + " / " + index.failed() + " / " + index.removed());
+                        values.put("Số đoạn trong Qdrant (theo kết quả workflow) / trang OCR",
+                                index.chunks() + " / " + index.ocrPages());
+                    }
+                } catch (SQLException exception) {
+                    values.put("Lập chỉ mục tài liệu", "Không đọc được (" + DatabaseConnection.rootMessage(exception) + ")");
+                }
+                return values;
+            }
+
+            @Override
+            protected void done() {
+                loading.remove("ai-gateway");
+                try {
+                    view.getAiPanel().gateway().setValues(get());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.getAiPanel().gateway().setNote("Không thể đọc hàng đợi AI: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private static String yesNoUnknown(Boolean value) {
+        return value == null ? "Chưa kiểm tra được" : value ? "Có" : "Không";
+    }
+
+    private static String stripQuery(String url) {
+        int query = url.indexOf('?');
+        return query < 0 ? url : url.substring(0, query);
+    }
+
+    private void reindexFromJob(com.studyconnect.server.model.dao.AiJobStore.Job job) {
+        TCPServer current = server;
+        var indexing = current == null ? null : current.getRequestRouter().getAiIndexingService();
+        if (indexing == null || !indexing.configured()) {
+            view.showError("Chưa cấu hình workflow nạp tài liệu (NEXORA_INGEST_URL).");
+            return;
+        }
+        if (!"document".equals(job.targetType()) || job.targetId() == null) {
+            view.showError("Hãy chọn một yêu cầu lập chỉ mục tài liệu.");
+            return;
+        }
+        long documentId = job.targetId();
+        runPrivileged("Không lập chỉ mục lại được", Permission.AI_MONITOR, (access, actor) -> {
+            try {
+                indexing.reindex(documentId);
+            } catch (Exception exception) {
+                auditService.record(actor, "AI_DOCUMENT_REINDEX", "DOCUMENT", documentId, AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "AI_DOCUMENT_REINDEX", "DOCUMENT", documentId, "Lập chỉ mục lại cho Nexora AI");
+            adminLog("Yêu cầu lập chỉ mục lại tài liệu #" + documentId);
+        }, this::refreshAi);
+    }
+
+    private void backfillIndex() {
+        TCPServer current = server;
+        var indexing = current == null ? null : current.getRequestRouter().getAiIndexingService();
+        if (indexing == null || !indexing.configured()) {
+            view.showError("Chưa cấu hình workflow nạp tài liệu (NEXORA_INGEST_URL).");
+            return;
+        }
+        if (JOptionPane.showConfirmDialog(view, "Đưa mọi tài liệu đang hiển thị chưa có chỉ mục (hoặc lần trước lỗi) "
+                        + "vào hàng đợi nạp Qdrant? Việc này chạy nền và có thể tốn nhiều thời gian trên máy AI.",
+                "Nạp tài liệu vào Nexora AI", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE)
+                != JOptionPane.OK_OPTION) {
+            return;
+        }
+        runPrivileged("Không nạp được tài liệu", Permission.AI_MONITOR, (access, actor) -> {
+            int count;
+            try {
+                count = indexing.backfill();
+            } catch (Exception exception) {
+                auditService.record(actor, "AI_INDEX_BACKFILL", "AI", null, AuditService.RESULT_FAILED,
+                        rootMessage(exception));
+                throw exception;
+            }
+            auditService.success(actor, "AI_INDEX_BACKFILL", "AI", null, "Đưa " + count + " tài liệu vào hàng đợi");
+            adminLog("Đưa " + count + " tài liệu vào hàng đợi lập chỉ mục Nexora AI");
+        }, this::refreshAi);
+    }
+
     private List<ServiceStatusDTO> aiServices() {
         List<ServiceStatusDTO> services = new ArrayList<>();
+        TCPServer running = server;
+        var chat = running == null ? null : running.getRequestRouter().getAiChatService();
+        if (chat != null && chat.health() != null) {
+            chat.health().checkNow();
+            chat.health().statuses().values().forEach(status -> services.add(new ServiceStatusDTO(
+                    status.service().label(), Boolean.TRUE.equals(status.up()),
+                    !status.configured() ? "Chưa cấu hình địa chỉ kiểm tra"
+                            : status.up() == null ? "Chưa kiểm tra"
+                            : (status.up() ? "Phản hồi sau " + status.latencyMs() + " ms" : "Lỗi")
+                            + (status.detail() == null ? "" : " — " + status.detail()))));
+        }
         services.add(new ServiceStatusDTO("AI HTTP nội bộ (" + aiHttpAddress() + ")", aiHttpServer != null,
                 aiHttpServer != null ? "Nhận yêu cầu xác thực phiên từ n8n" : valueOr(aiHttpError, "Không chạy")));
         TCPServer current = server;
@@ -1294,8 +1977,9 @@ public class ServerController implements ServerEventListener {
                 panel.setBusy(false);
                 try {
                     get();
+                    ServerThemeManager.apply(ServerConfig.current().getUiTheme());
                     panel.setConfig(ServerConfig.current());
-                    panel.setStatus("Đã lưu. Database, phiên đăng nhập và nhật ký áp dụng ngay"
+                    panel.setStatus("Đã lưu. Database, phiên đăng nhập, giao diện và nhật ký áp dụng ngay"
                             + (running ? "; cổng mạng, thread pool, timeout và lưu trữ áp dụng khi khởi động lại Server."
                             : "."), false);
                 } catch (InterruptedException exception) {
@@ -1377,7 +2061,7 @@ public class ServerController implements ServerEventListener {
     // ===================== Đăng nhập quản trị và phân quyền trên GUI Server =====================
 
     @FunctionalInterface
-    private interface PrivilegedAction {
+    interface PrivilegedAction {
         void run(UserAccess access, AuditService.Actor actor) throws Exception;
     }
 
@@ -1613,7 +2297,7 @@ public class ServerController implements ServerEventListener {
     }
 
     /** Kiểm tra lại phiên và quyền ở database (luồng nền) rồi mới chạy thao tác. */
-    private void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
+    void runPrivileged(String errorTitle, Permission permission, PrivilegedAction action, Runnable afterwards) {
         AdminSession session = adminSession;
         if (session == null || session.expired()) {
             if (session != null) endAdminSession(true);
@@ -1670,6 +2354,379 @@ public class ServerController implements ServerEventListener {
         }, afterwards);
     }
 
+    // ===== Kiểm duyệt =====
+
+    /** Dịch vụ kiểm duyệt của Server đang chạy (phát sự kiện tới Client), hoặc bản ngoại tuyến khi Server dừng. */
+    private ModerationService moderation() {
+        TCPServer current = server;
+        if (current != null && current.isRunning()) {
+            ModerationService live = current.getRequestRouter().getModerationService();
+            if (live != null) return live;
+        }
+        return offlineModeration();
+    }
+
+    private boolean serverRunning() {
+        TCPServer current = server;
+        return current != null && current.isRunning();
+    }
+
+    /**
+     * Server đang dừng: vẫn đổi trạng thái, ghi lịch sử và lưu thông báo vào database
+     * (người dùng thấy khi đăng nhập lại), chỉ không đẩy sự kiện thời gian thực.
+     */
+    private ModerationService offlineModeration() {
+        DocumentService documents = offlineDocumentService();
+        NotificationService notifications = new NotificationService(new NotificationDAO(), ignored -> { });
+        ModerationContentGateway gateway = new ModerationContentGateway(postDAO, commentDAO, documentDAO, documents,
+                userDAO, (type, id, status, note) -> {
+            String suffix = note == null || note.isBlank() ? "" : ". Lý do: " + note.trim();
+            String verb = switch (status) {
+                case "VISIBLE", "ACTIVE" -> "đã được quản trị viên khôi phục";
+                case "HIDDEN" -> "đã bị quản trị viên ẩn";
+                default -> "đã bị quản trị viên xóa";
+            };
+            switch (type) {
+                case ReportDTO.TARGET_POST -> {
+                    PostDAO.PostOwnership previous = postService.moderatePost(id, status);
+                    notifications.notifyUser(previous.authorId(), null, NotificationService.MODERATION, "POST",
+                            String.valueOf(id), "Bài viết “" + previous.title() + "” " + verb + suffix);
+                }
+                case ReportDTO.TARGET_COMMENT -> {
+                    CommentDAO.CommentOwnership previous = commentService.moderateComment(id, status);
+                    notifications.notifyUser(previous.authorId(), null, NotificationService.MODERATION, "POST",
+                            String.valueOf(previous.postId()), "Một bình luận của bạn " + verb + suffix);
+                }
+                case ReportDTO.TARGET_DOCUMENT -> documents.moderate(id, status, note);
+                default -> throw new IllegalArgumentException("Loại nội dung không hợp lệ");
+            }
+        });
+        return new ModerationService(moderationDAO, permissionService, userDAO, auditService, gateway,
+                new ModerationService.Notifier() {
+                    @Override
+                    public void notifyUser(long userId, String referenceType, String referenceId, String content) {
+                        notifications.notifyUser(userId, null, NotificationService.MODERATION, referenceType,
+                                referenceId, content);
+                    }
+
+                    @Override
+                    public void queueChanged() {
+                    }
+                }, new LegacyDocumentReports(documents, documentDAO));
+    }
+
+    /** Hỏi lý do kiểm duyệt; null = hủy. Khôi phục thì lý do không bắt buộc. */
+    private String askModerationNote(boolean restoring) {
+        String prompt = restoring ? "Ghi chú (không bắt buộc):"
+                : "Lý do (gửi kèm thông báo cho tác giả, không bắt buộc):";
+        String note = JOptionPane.showInputDialog(view, prompt, "Kiểm duyệt nội dung", JOptionPane.QUESTION_MESSAGE);
+        return note == null ? null : note.trim();
+    }
+
+    private void changeContentStatus(String errorTitle, String type, long id, String status, String note,
+                                     String logText) {
+        boolean running = serverRunning();
+        runPrivileged(errorTitle, Permission.CONTENT_MODERATE, (access, actor) -> {
+            ModerationCommandDTO command = new ModerationCommandDTO();
+            command.setTargetType(type);
+            command.setTargetId(id);
+            command.setContentStatus(status);
+            command.setNote(note);
+            moderation().setContentStatus(access, actor, command);
+            adminLog(logText + (running ? "" : " (Server đang dừng: thông báo được lưu, không đẩy tới Client)"));
+        }, () -> {
+            refreshContent();
+            if (ServerFrame.MODERATION_PAGE.equals(currentPage)) refreshModeration();
+            if (ServerFrame.FILES_PAGE.equals(currentPage)) refreshLibrary();
+        });
+    }
+
+    private void initializeModerationActions() {
+        ModerationPanel panel = view.getModerationPanel();
+        DataTablePanel<ReportDTO> reports = panel.reports();
+        reports.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        reports.addAction("Chi tiết", false, true, report -> ServerTheme.showDetail(view, "Báo cáo #" + report.getId(),
+                ModerationPanel.reportDetail(report)));
+        reports.setDoubleClickAction(report -> ServerTheme.showDetail(view, "Báo cáo #" + report.getId(),
+                ModerationPanel.reportDetail(report)));
+        reports.addAction("Nhận xử lý", false, true, report -> updateReport(report, ModerationCommandDTO.CLAIM, null));
+        reports.addAction("Trả về hàng chờ", false, true,
+                report -> updateReport(report, ModerationCommandDTO.RELEASE, null));
+        reports.addAction("Xử lý: ẩn nội dung", true, true, report -> updateReport(report,
+                ModerationCommandDTO.RESOLVE, "HIDDEN"));
+        reports.addAction("Xử lý: xóa nội dung", false, true, report -> updateReport(report,
+                ModerationCommandDTO.RESOLVE, "DELETED"));
+        reports.addAction("Đánh dấu đã xử lý", false, true,
+                report -> updateReport(report, ModerationCommandDTO.RESOLVE, null));
+        reports.addAction("Bỏ qua", false, true, report -> updateReport(report, ModerationCommandDTO.DISMISS, null));
+        reports.addAction("Mở lại", false, true, report -> updateReport(report, ModerationCommandDTO.REOPEN, null));
+        reports.addAction("Cảnh báo chủ sở hữu", false, true, report -> warnUser(report.getTargetOwnerId(),
+                report.getTargetOwnerName(), report.getId()));
+        reports.addAction("Hạn chế chủ sở hữu", false, true, report -> restrictUser(report.getTargetOwnerId(),
+                report.getTargetOwnerName(), report.getId()));
+        reports.addAction("Nexora gợi ý", false, true, this::analyzeReportWithNexora);
+
+        DataTablePanel<com.studyconnect.common.dto.AiReviewDTO> aiReviews = panel.aiReviews();
+        aiReviews.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        aiReviews.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Đề xuất của Nexora",
+                ModerationPanel.aiReviewDetail(row)));
+        aiReviews.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Đề xuất của Nexora",
+                ModerationPanel.aiReviewDetail(row)));
+
+        DataTablePanel<RestrictionDTO> restrictions = panel.restrictions();
+        restrictions.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        restrictions.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Hạn chế #" + row.getId(),
+                ModerationPanel.restrictionDetail(row)));
+        restrictions.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Hạn chế #" + row.getId(),
+                ModerationPanel.restrictionDetail(row)));
+        restrictions.addAction("Hạn chế người dùng...", true, false, ignored -> restrictByAccount());
+        restrictions.addAction("Gỡ hạn chế", false, true, this::liftRestriction);
+
+        DataTablePanel<ModerationActionDTO> history = panel.history();
+        history.addAction("Làm mới", false, false, ignored -> refreshModeration());
+        history.addAction("Chi tiết", false, true, row -> ServerTheme.showDetail(view, "Thao tác kiểm duyệt",
+                ModerationPanel.actionDetail(row)));
+        history.setDoubleClickAction(row -> ServerTheme.showDetail(view, "Thao tác kiểm duyệt",
+                ModerationPanel.actionDetail(row)));
+    }
+
+    /** Nexora phân tích báo cáo (chỉ gợi ý). Kết quả hiện ở tab "Đề xuất của Nexora" khi workflow trả lời. */
+    private void analyzeReportWithNexora(ReportDTO report) {
+        var insight = insightService();
+        if (insight == null) {
+            view.showError("Nexora gợi ý kiểm duyệt chưa bật (TCP Server đang dừng hoặc database chưa có V15).");
+            return;
+        }
+        String unavailable = insight.moderationUnavailableReason();
+        if (unavailable != null) {
+            view.showError(unavailable);
+            return;
+        }
+        runPrivileged("Không thể yêu cầu Nexora phân tích", Permission.REPORT_HANDLE, (access, actor) -> {
+            insight.analyzeReport(access, actor, report.getId());
+            adminLog("Yêu cầu Nexora gợi ý cho báo cáo #" + report.getId());
+            SwingUtilities.invokeLater(() -> view.showInfo("Nexora đang phân tích báo cáo #" + report.getId()
+                    + ". Kết quả sẽ hiện ở tab \"Đề xuất của Nexora\"; AI chỉ gợi ý, bạn vẫn là người quyết định."));
+        }, this::refreshModeration);
+    }
+
+    /** null khi TCP Server dừng, chưa dựng Nexora hoặc database chưa có V15. */
+    com.studyconnect.server.service.insight.InsightService insightService() {
+        TCPServer current = server;
+        if (current == null || !current.getRequestRouter().insightReady()) return null;
+        return current.getRequestRouter().getInsightService();
+    }
+
+    private void refreshModeration() {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        ModerationPanel panel = view.getModerationPanel();
+        var insight = insightService();
+        if (access != null && access.has(Permission.REPORT_VIEW) && insight != null) {
+            load("moderation-ai", panel.aiReviews(), () -> {
+                adminConsole.require(session, Permission.REPORT_VIEW);
+                List<com.studyconnect.common.dto.AiReviewDTO> rows = insight.recentReviews(LIST_LIMIT);
+                SwingUtilities.invokeLater(() -> panel.setAiSummary(ModerationPanel.agreementText(rows)));
+                return rows;
+            });
+        } else {
+            panel.aiReviews().setItems(List.of());
+            panel.setAiSummary(null);
+            panel.aiReviews().showError(access == null || !access.has(Permission.REPORT_VIEW)
+                    ? "Cần quyền REPORT_VIEW để xem đề xuất của Nexora."
+                    : "Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+        }
+        if (access != null && access.has(Permission.REPORT_VIEW)) {
+            load("moderation-reports", panel.reports(), () -> {
+                adminConsole.require(session, Permission.REPORT_VIEW);
+                ModerationService service = moderation();
+                Map<Long, ReportDTO> merged = new java.util.LinkedHashMap<>();
+                ModerationCommandDTO open = new ModerationCommandDTO();
+                open.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                service.reports(open).getReports().forEach(report -> merged.put(report.getId(), report));
+                ModerationCommandDTO all = new ModerationCommandDTO();
+                all.setStatus(ModerationCommandDTO.STATUS_ALL);
+                all.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                service.reports(all).getReports().forEach(report -> merged.putIfAbsent(report.getId(), report));
+                return new ArrayList<>(merged.values());
+            });
+        } else {
+            panel.reports().setItems(List.of());
+            panel.reports().showError("Cần quyền REPORT_VIEW để xem báo cáo vi phạm.");
+        }
+        if (access != null && access.has(Permission.MODERATION_HISTORY_VIEW)) {
+            load("moderation-restrictions", panel.restrictions(), () -> {
+                adminConsole.require(session, Permission.MODERATION_HISTORY_VIEW);
+                ModerationCommandDTO command = new ModerationCommandDTO();
+                command.setStatus(ModerationCommandDTO.STATUS_ALL);
+                command.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                return moderation().restrictions(command).getRestrictions();
+            });
+            load("moderation-history", panel.history(), () -> {
+                adminConsole.require(session, Permission.MODERATION_HISTORY_VIEW);
+                ModerationCommandDTO command = new ModerationCommandDTO();
+                command.setPageSize(ModerationCommandDTO.MAX_PAGE_SIZE);
+                return moderation().history(command).getActions();
+            });
+        } else {
+            for (DataTablePanel<?> table : List.of(panel.restrictions(), panel.history())) {
+                table.setItems(List.of());
+                table.showError("Cần quyền MODERATION_HISTORY_VIEW để xem hạn chế và lịch sử kiểm duyệt.");
+            }
+        }
+        if (access == null) {
+            panel.setSummaryText("Đăng nhập quản trị để xem số liệu kiểm duyệt.");
+            return;
+        }
+        new SwingWorker<long[], Void>() {
+            @Override
+            protected long[] doInBackground() throws Exception {
+                ModerationService service = moderation();
+                return new long[]{service.countOpenReports(), service.countRestrictedUsers()};
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    long[] counts = get();
+                    panel.setSummary(counts[0], counts[1]);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    panel.setSummaryText("Không thể tải số liệu: " + rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void updateReport(ReportDTO report, String operation, String contentStatus) {
+        boolean open = report.isOpen();
+        if (ModerationCommandDTO.REOPEN.equals(operation) ? open : !open) {
+            view.showInfo(open ? "Báo cáo đang mở." : "Báo cáo này đã được đóng.");
+            return;
+        }
+        if (contentStatus != null && ReportDTO.TARGET_USER.equals(report.getTargetType())) {
+            view.showInfo("Báo cáo về tài khoản: dùng \"Cảnh báo\" hoặc \"Hạn chế chủ sở hữu\".");
+            return;
+        }
+        String note = null;
+        if (!ModerationCommandDTO.CLAIM.equals(operation) && !ModerationCommandDTO.RELEASE.equals(operation)) {
+            String what = switch (operation) {
+                case ModerationCommandDTO.DISMISS -> "Bỏ qua báo cáo #" + report.getId();
+                case ModerationCommandDTO.REOPEN -> "Mở lại báo cáo #" + report.getId();
+                default -> contentStatus == null ? "Đánh dấu báo cáo #" + report.getId() + " đã xử lý"
+                        : ("HIDDEN".equals(contentStatus) ? "Ẩn " : "Xóa (mềm) ")
+                        + ReportDTO.targetLabel(report.getTargetType()).toLowerCase() + " "
+                        + ModerationPanel.targetText(report) + " và đóng mọi báo cáo về nội dung này";
+            };
+            note = JOptionPane.showInputDialog(view, what + ".\nGhi chú xử lý (không bắt buộc):", "Báo cáo vi phạm",
+                    JOptionPane.QUESTION_MESSAGE);
+            if (note == null) return;
+        }
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setReportId(report.getId());
+        command.setOperation(operation);
+        command.setContentStatus(contentStatus);
+        command.setNote(note == null ? null : note.trim());
+        runPrivileged("Không thể cập nhật báo cáo", Permission.REPORT_HANDLE, (access, actor) ->
+                adminLog("Báo cáo #" + report.getId() + ": " + moderation().updateReport(access, actor, command)),
+                () -> {
+                    refreshModeration();
+                    if (contentStatus != null) refreshContent();
+                });
+    }
+
+    private void warnUser(long userId, String name, long reportId) {
+        if (userId <= 0) {
+            view.showInfo("Báo cáo này không gắn với người dùng nào.");
+            return;
+        }
+        String note = JOptionPane.showInputDialog(view, "Nội dung cảnh báo gửi tới " + valueOr(name, "#" + userId)
+                + " (bắt buộc):", "Cảnh báo người dùng", JOptionPane.WARNING_MESSAGE);
+        if (note == null) return;
+        if (note.isBlank()) {
+            view.showError("Cần nhập nội dung cảnh báo.");
+            return;
+        }
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setUserId(userId);
+        command.setReportId(reportId);
+        command.setNote(note.trim());
+        runPrivileged("Không thể cảnh báo người dùng", Permission.USER_WARN, (access, actor) ->
+                adminLog("Người dùng #" + userId + ": " + moderation().warnUser(access, actor, command)),
+                this::refreshModeration);
+    }
+
+    private void restrictUser(long userId, String name, long reportId) {
+        restrictUser(userId, name, reportId, null, this::refreshModeration);
+    }
+
+    private void restrictUser(long userId, String name, long reportId, Permission preselected, Runnable afterwards) {
+        if (userId <= 0) {
+            view.showInfo("Báo cáo này không gắn với người dùng nào.");
+            return;
+        }
+        AdminSession session = adminSession;
+        UserAccess known = session == null ? null : session.lastKnownAccess();
+        Object[] form = ModerationPanel.askRestriction(view, valueOr(name, "--") + " (#" + userId + ")",
+                known != null && known.has(Permission.USER_LOCK), preselected);
+        if (form == null) return;
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setUserId(userId);
+        command.setReportId(reportId);
+        command.setPermission((String) form[0]);
+        command.setDurationMinutes((Long) form[1]);
+        command.setNote((String) form[2]);
+        runPrivileged("Không thể hạn chế quyền", Permission.USER_RESTRICT, (access, actor) -> {
+            long id = moderation().restrictUser(access, actor, command);
+            adminLog("Hạn chế #" + id + ": người dùng #" + userId + " — " + RestrictionDTO.permissionLabel(
+                    command.getPermission()) + (serverRunning() ? "" : " (Server đang dừng: áp dụng khi Server chạy)"));
+        }, afterwards);
+    }
+
+    private void restrictByAccount() {
+        String account = JOptionPane.showInputDialog(view, "Tên đăng nhập hoặc email của người dùng:",
+                "Hạn chế quyền", JOptionPane.QUESTION_MESSAGE);
+        if (account == null || account.isBlank()) return;
+        new SwingWorker<UserDTO, Void>() {
+            @Override
+            protected UserDTO doInBackground() throws Exception {
+                com.studyconnect.server.model.entity.User user = userDAO.findByUsernameOrEmail(account.trim())
+                        .orElseThrow(() -> new java.util.NoSuchElementException("Không tìm thấy người dùng"));
+                return userDAO.findById(user.getId()).orElseThrow();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    UserDTO user = get();
+                    restrictUser(user.getId(), user.getUsername(), 0L);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException exception) {
+                    view.showError(rootMessage(exception));
+                }
+            }
+        }.execute();
+    }
+
+    private void liftRestriction(RestrictionDTO row) {
+        if (!RestrictionDTO.ACTIVE.equals(row.getStatus())) {
+            view.showInfo("Hạn chế này không còn hiệu lực.");
+            return;
+        }
+        String note = JOptionPane.showInputDialog(view, "Gỡ hạn chế \"" + RestrictionDTO.permissionLabel(
+                row.getPermission()) + "\" của " + valueOr(row.getUserName(), "#" + row.getUserId())
+                + ".\nLý do gỡ (không bắt buộc):", "Gỡ hạn chế", JOptionPane.QUESTION_MESSAGE);
+        if (note == null) return;
+        ModerationCommandDTO command = new ModerationCommandDTO();
+        command.setRestrictionId(row.getId());
+        command.setNote(note.trim());
+        runPrivileged("Không thể gỡ hạn chế", Permission.USER_RESTRICT, (access, actor) ->
+                adminLog("Hạn chế #" + row.getId() + ": " + moderation().liftRestriction(access, actor, command)),
+                this::refreshModeration);
+    }
+
     private void refreshRoles() {
         load("roles", view.getRolesPanel().roles(), roleService::listRoles);
         load("role-admins", view.getRolesPanel().admins(), roleService::listElevatedUsers);
@@ -1688,15 +2745,84 @@ public class ServerController implements ServerEventListener {
             panel.auditLogs().setItems(List.of());
             panel.auditLogs().showError("Cần quyền AUDIT_LOG_VIEW (mặc định chỉ SUPER_ADMIN) để xem nhật ký kiểm toán.");
         }
-        if (access != null && access.has(Permission.SECURITY_VIEW)) {
-            load("security-events", panel.securityEvents(), () -> {
-                adminConsole.require(session, Permission.SECURITY_VIEW);
-                return securityEventDAO.findRecent(LIST_LIMIT);
-            });
-        } else {
-            panel.securityEvents().setItems(List.of());
-            panel.securityEvents().showError("Cần quyền SECURITY_VIEW để xem sự kiện bảo mật.");
+    }
+
+    /** Phát hiện theo luật (luôn chạy được khi có V10) và danh sách báo cáo Nexora (cần V15). */
+    void refreshSecurityAnalysis() {
+        AdminSession session = adminSession;
+        UserAccess access = session == null ? null : session.lastKnownAccess();
+        SecurityCenterPanel panel = view.getSecurityPanel();
+        if (access == null || !access.has(Permission.SECURITY_VIEW)) {
+            for (DataTablePanel<?> table : List.of(panel.findings(), panel.securityReports())) {
+                table.setItems(List.of());
+                table.showError("Cần quyền SECURITY_VIEW để xem phân tích bảo mật.");
+            }
+            panel.setAnalysisSummary(null);
+            return;
         }
+        var insight = insightService();
+        int hours = panel.windowHours();
+        com.studyconnect.server.service.insight.SecuritySignals rules = insight == null
+                ? new com.studyconnect.server.service.insight.SecuritySignals(
+                        new com.studyconnect.server.model.dao.InsightDAO())
+                : null;
+        load("security-findings", panel.findings(), () -> {
+            adminConsole.require(session, Permission.SECURITY_VIEW);
+            var analysis = insight != null ? insight.analyzeSecurity(hours) : rules.analyze(hours);
+            String unavailable = insight == null
+                    ? "Chưa tạo được báo cáo Nexora: TCP Server đang dừng hoặc database chưa áp dụng V15."
+                    : insight.securityUnavailableReason();
+            SwingUtilities.invokeLater(() -> panel.setAnalysisSummary(AuditPanel.analysisSummary(analysis, unavailable)));
+            return analysis.findings();
+        });
+        if (insight == null) {
+            panel.securityReports().setItems(List.of());
+            panel.securityReports().showError("Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+        } else {
+            load("security-reports", panel.securityReports(), () -> {
+                adminConsole.require(session, Permission.SECURITY_VIEW);
+                return insight.securityReports(200);
+            });
+        }
+    }
+
+    private void requestSecurityReport() {
+        var insight = insightService();
+        if (insight == null) {
+            view.showError("Chưa bật: TCP Server đang dừng hoặc database chưa áp dụng migration V15.");
+            return;
+        }
+        String unavailable = insight.securityUnavailableReason();
+        if (unavailable != null) {
+            view.showError(unavailable);
+            return;
+        }
+        int hours = view.getSecurityPanel().windowHours();
+        runPrivileged("Không thể tạo báo cáo bảo mật", Permission.SECURITY_VIEW, (access, actor) -> {
+            var report = insight.requestSecurityReport(actor, hours);
+            adminLog("Yêu cầu Nexora phân tích bảo mật " + hours + " giờ (báo cáo #" + report.id() + ")");
+        }, this::refreshSecurityAnalysis);
+    }
+
+    private void showSecurityReport(com.studyconnect.server.model.dao.InsightStore.SecurityReport report) {
+        ServerTheme.showDetail(view, "Báo cáo bảo mật #" + report.id(),
+                com.studyconnect.server.service.insight.InsightService.markdown(report));
+    }
+
+    private void exportSecurityReport(com.studyconnect.server.model.dao.InsightStore.SecurityReport report) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("studyconnect-bao-cao-bao-mat-" + report.id() + ".md"));
+        if (chooser.showSaveDialog(view) != JFileChooser.APPROVE_OPTION) return;
+        Path chosen = chooser.getSelectedFile().toPath();
+        Path target = chosen.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".md") ? chosen
+                : chosen.resolveSibling(chosen.getFileName() + ".md");
+        runPrivileged("Không thể xuất báo cáo", Permission.SECURITY_VIEW, (access, actor) -> {
+            Files.writeString(target, com.studyconnect.server.service.insight.InsightService.markdown(report),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            auditService.success(actor, "SECURITY_REPORT_EXPORT", "SECURITY_REPORT", report.id(),
+                    "Xuất Markdown -> " + target.getFileName());
+            SwingUtilities.invokeLater(() -> view.showInfo("Đã xuất báo cáo ra " + target));
+        }, null);
     }
 
     private void manageUserRoles(long userId, String username) {
@@ -1845,7 +2971,7 @@ public class ServerController implements ServerEventListener {
     }
 
 
-    private <T> void load(String key, DataTablePanel<T> table, Callable<List<T>> loader) {
+    <T> void load(String key, DataTablePanel<T> table, Callable<List<T>> loader) {
         if (!loading.add(key)) return;
         table.setLoading(true);
         new SwingWorker<List<T>, Void>() {
@@ -1869,11 +2995,11 @@ public class ServerController implements ServerEventListener {
         }.execute();
     }
 
-    private static void adminLog(String message) {
+    static void adminLog(String message) {
         ServerLog.getInstance().log(ServerLog.Category.ADMIN, "[ADMIN] " + message);
     }
 
-    private static void serverLog(String message) {
+    static void serverLog(String message) {
         ServerLog.getInstance().log(ServerLog.Category.SERVER, message);
     }
 
@@ -1927,7 +3053,7 @@ public class ServerController implements ServerEventListener {
         return new SystemMetrics(0, total - runtime.freeMemory(), total);
     }
 
-    private String rootMessage(Throwable throwable) {
+    String rootMessage(Throwable throwable) {
         return DatabaseConnection.rootMessage(throwable);
     }
 

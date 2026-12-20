@@ -39,10 +39,13 @@ class ActionPermissionsTest {
     }
 
     @Test
-    void actionsUseOnlyPermissionsEveryUserHasByDefault() {
+    void userActionsUseOnlyPermissionsEveryUserHasByDefault() {
         Set<Permission> userPermissions = DefaultRoles.permissions(DefaultRoles.USER);
         ActionPermissions.all().forEach((action, rule) -> {
-            if (rule.permission() != null) {
+            if (action.name().startsWith("MODERATION_")) {
+                assertNotNull(rule.permission(), action + " phải cần quyền kiểm duyệt");
+                assertEquals(Permission.Category.MODERATION, rule.permission().getCategory(), action.name());
+            } else if (rule.permission() != null) {
                 assertTrue(userPermissions.contains(rule.permission()),
                         action + " cần " + rule.permission() + " nhưng USER mặc định không có");
             }

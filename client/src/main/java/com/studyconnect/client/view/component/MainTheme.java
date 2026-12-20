@@ -4,6 +4,9 @@ import com.formdev.flatlaf.extras.FlatSVGIcon;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import com.studyconnect.common.ui.DesignTokens;
+import com.studyconnect.common.ui.DesignTokens.Token;
+
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -13,20 +16,48 @@ import java.awt.geom.RoundRectangle2D;
 import java.net.URL;
 
 public final class MainTheme {
-    public static final Color NAVY = new Color(7, 59, 112);
-    public static final Color TEAL = new Color(0, 155, 131);
-    public static final Color TEAL_DARK = new Color(0, 120, 102);
-    public static final Color MINT = new Color(234, 248, 245);
-    public static final Color BACKGROUND = new Color(245, 252, 250);
-    public static final Color TEXT = new Color(18, 49, 83);
-    public static final Color MUTED = new Color(113, 128, 150);
-    public static final Color BORDER = new Color(207, 220, 231);
-    public static final Color SUCCESS = new Color(16, 165, 87);
-    public static final Color DANGER = new Color(239, 68, 68);
+    public static final Color NAVY = DesignTokens.color(Token.HEADING);
+    public static final Color TEAL = DesignTokens.color(Token.PRIMARY);
+    public static final Color TEAL_DARK = DesignTokens.color(Token.PRIMARY_STRONG);
+    public static final Color MINT = DesignTokens.color(Token.PRIMARY_SOFT);
+    public static final Color BACKGROUND = DesignTokens.color(Token.BACKGROUND);
+    public static final Color TEXT = DesignTokens.color(Token.TEXT);
+    public static final Color MUTED = DesignTokens.color(Token.TEXT_MUTED);
+    public static final Color BORDER = DesignTokens.color(Token.BORDER);
+    public static final Color SUCCESS = DesignTokens.color(Token.SUCCESS);
+    public static final Color DANGER = DesignTokens.color(Token.DANGER);
+    public static final Color SURFACE = DesignTokens.color(Token.SURFACE);
+    public static final Color SURFACE_ALT = DesignTokens.color(Token.SURFACE_ALT);
+    public static final Color SURFACE_SUNKEN = DesignTokens.color(Token.SURFACE_SUNKEN);
+    public static final Color HOVER = DesignTokens.color(Token.HOVER);
+    public static final Color SELECTED = DesignTokens.color(Token.SELECTED);
+    public static final Color BORDER_STRONG = DesignTokens.color(Token.BORDER_STRONG);
+    public static final Color DIVIDER = DesignTokens.color(Token.DIVIDER);
+    public static final Color PLACEHOLDER = DesignTokens.color(Token.PLACEHOLDER);
+    public static final Color PRIMARY_HOVER = DesignTokens.color(Token.PRIMARY_HOVER);
+    public static final Color DISABLED = DesignTokens.color(Token.DISABLED);
+    public static final Color ON_PRIMARY = DesignTokens.color(Token.ON_PRIMARY);
+    public static final Color SUCCESS_SOFT = DesignTokens.color(Token.SUCCESS_SOFT);
+    public static final Color WARNING = DesignTokens.color(Token.WARNING);
+    public static final Color WARNING_SOFT = DesignTokens.color(Token.WARNING_SOFT);
+    public static final Color DANGER_SOFT = DesignTokens.color(Token.DANGER_SOFT);
+    public static final Color DANGER_SOLID = DesignTokens.color(Token.DANGER_SOLID);
+    public static final Color SUCCESS_SOLID = DesignTokens.color(Token.SUCCESS_SOLID);
+    public static final Color INFO = DesignTokens.color(Token.INFO);
+    public static final Color INFO_SOFT = DesignTokens.color(Token.INFO_SOFT);
+    public static final Color SHADOW = DesignTokens.color(Token.SHADOW);
+    public static final Color SCRIM = DesignTokens.color(Token.SCRIM);
+    public static final Color MEDIA_BACKGROUND = DesignTokens.color(Token.MEDIA_BACKGROUND);
+    public static final Color MEDIA_SURFACE = DesignTokens.color(Token.MEDIA_SURFACE);
+    public static final Color MEDIA_CONTROL = DesignTokens.color(Token.MEDIA_CONTROL);
+    public static final Color ON_MEDIA = DesignTokens.color(Token.ON_MEDIA);
+    public static final Color ON_MEDIA_MUTED = DesignTokens.color(Token.ON_MEDIA_MUTED);
+    public static final Color MEDIA_ACTIVE = DesignTokens.color(Token.MEDIA_ACTIVE);
+    public static final Color MEDIA_ALERT = DesignTokens.color(Token.MEDIA_ALERT);
 
     private MainTheme() { }
     public static Font font(int style, int size) {
-        return new Font("Segoe UI", style, size);
+        return DesignTokens.font(style, size);
     }
 
     public enum IconType {
@@ -52,7 +83,10 @@ public final class MainTheme {
         PHONE("phone.svg"),
         CALENDAR("calendar-days.svg"),
         SUN("sun.svg"),
-        GRADUATION_CAP("graduation-cap.svg");
+        MOON("moon.svg"),
+        SPARKLES("sparkles.svg"),
+        GRADUATION_CAP("graduation-cap.svg"),
+        FLAG("flag.svg");
 
         private final String fileName;
 
@@ -67,12 +101,12 @@ public final class MainTheme {
 
     public static class RoundedPanel extends JPanel {
         private final int radius;
-        private Color fill = Color.WHITE;
+        private Color fill = SURFACE;
         public RoundedPanel(int radius) { this.radius = radius; setOpaque(false); }
         public void setFill(Color fill) { this.fill = fill; repaint(); }
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = quality(graphics);
-            g.setColor(new Color(7, 59, 112, 12));
+            g.setColor(SHADOW);
             g.fillRoundRect(3, 4, Math.max(0, getWidth() - 5), Math.max(0, getHeight() - 5), radius, radius);
             g.setColor(fill);
             g.fillRoundRect(0, 0, Math.max(0, getWidth() - 4), Math.max(0, getHeight() - 4), radius, radius);
@@ -153,7 +187,8 @@ public final class MainTheme {
             protected void paintComponent(Graphics graphics) {
                 if (primary) {
                     Graphics2D g = quality(graphics);
-                    g.setColor(getModel().isRollover() ? TEAL_DARK : TEAL);
+                    // Nút chính bị vô hiệu dùng nền chìm để chữ mờ vẫn đọc được và không trông như bấm được.
+                    g.setColor(!isEnabled() ? SURFACE_SUNKEN : getModel().isRollover() ? PRIMARY_HOVER : TEAL);
                     g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
                     g.dispose();
                 }
@@ -161,7 +196,7 @@ public final class MainTheme {
             }
         };
         button.setFont(font(Font.BOLD, 14));
-        button.setForeground(primary ? Color.WHITE : TEAL_DARK);
+        button.setForeground(primary ? ON_PRIMARY : TEAL_DARK);
         button.setBorder(new EmptyBorder(10, 16, 10, 16));
         button.setContentAreaFilled(false);
         button.setFocusPainted(false);
@@ -214,7 +249,7 @@ public final class MainTheme {
             Graphics2D g = quality(graphics);
 
             
-            g.setColor(Color.WHITE);
+            g.setColor(SURFACE);
 
             g.fill(
                     new RoundRectangle2D.Double(

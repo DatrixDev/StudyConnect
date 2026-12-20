@@ -107,6 +107,64 @@ public enum ActionType {
     DOCUMENT_UPDATE,
     DOCUMENT_DELETE,
     DOCUMENT_REPORT,
+    // v3 + FEATURE_DOCUMENT_STATS (Giai đoạn 3): thống kê đóng góp của chính mình và bảng xếp hạng công khai.
+    DOCUMENT_MY_STATS,
+    DOCUMENT_LEADERBOARD,
+    // v3 + FEATURE_AI_CONVERSATIONS (Giai đoạn 4): Nexora AI có lịch sử lưu ở Server (dữ liệu: AiCommandDTO).
+    AI_STATUS,
+    AI_CONVERSATION_LIST,
+    AI_CONVERSATION_GET,
+    AI_CONVERSATION_RENAME,
+    AI_CONVERSATION_DELETE,
+    AI_CHAT_SEND,
+    AI_CHAT_CANCEL,
+    AI_CHAT_RETRY,
     /** Protocol v3: vai trò và quyền hiệu lực của người đang đăng nhập. */
-    GET_MY_PERMISSIONS
+    GET_MY_PERMISSIONS,
+
+    // Protocol v3, Giai đoạn 2: báo cáo vi phạm và Moderator Center (dữ liệu: ModerationCommandDTO).
+    CONTENT_REPORT,
+    MODERATION_REPORTS,
+    MODERATION_REPORT_UPDATE,
+    MODERATION_SET_CONTENT_STATUS,
+    MODERATION_WARN_USER,
+    MODERATION_RESTRICT_USER,
+    MODERATION_LIFT_RESTRICTION,
+    MODERATION_RESTRICTIONS,
+    MODERATION_HISTORY,
+
+    // v3 + FEATURE_AI_LEARNING (Giai đoạn 5): tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu (dữ liệu: LearningCommandDTO).
+    LEARNING_STATUS,
+    LEARNING_CANCEL,
+    LEARNING_STATS,
+    LEARNING_PREFERENCES_GET,
+    LEARNING_PREFERENCES_UPDATE,
+    SUMMARY_CREATE,
+    SUMMARY_LIST,
+    SUMMARY_GET,
+    SUMMARY_DELETE,
+    QUIZ_GENERATE,
+    QUIZ_LIST,
+    QUIZ_GET,
+    QUIZ_RENAME,
+    QUIZ_DELETE,
+    QUIZ_ATTEMPT_START,
+    QUIZ_ATTEMPT_ANSWER,
+    QUIZ_ATTEMPT_SUBMIT,
+    QUIZ_ATTEMPT_GET,
+    QUIZ_ATTEMPT_LIST,
+    FLASHCARD_GENERATE,
+    FLASHCARD_DECK_CREATE,
+    FLASHCARD_DECK_LIST,
+    FLASHCARD_DECK_GET,
+    FLASHCARD_DECK_RENAME,
+    FLASHCARD_DECK_DELETE,
+    FLASHCARD_CARD_SAVE,
+    FLASHCARD_CARD_DELETE,
+    FLASHCARD_REVIEW,
+    RECOMMENDATION_LIST,
+
+    // Giai đoạn 6: Nexora gợi ý cho kiểm duyệt viên (AI chỉ đề xuất, không tự xử lý)
+    MODERATION_AI_ANALYZE,
+    MODERATION_AI_REVIEWS
 }

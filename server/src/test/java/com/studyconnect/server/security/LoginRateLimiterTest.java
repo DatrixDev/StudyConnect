@@ -73,4 +73,23 @@ class LoginRateLimiterTest {
         for (int i = 0; i < 600; i++) limiter.checkLogin("10.3.0.1", "x");
         assertTrue(limiter.trackedKeys() < 10, "Khóa hết hạn phải được dọn: " + limiter.trackedKeys());
     }
+
+    @Test
+    void listsActiveBlocksAndAdminCanUnblock() {
+        for (int i = 0; i < 5; i++) limiter.recordFailure("198.51.100.20", "Alice");
+        var blocks = limiter.activeBlocks();
+        assertEquals(1, blocks.size());
+        var block = blocks.get(0);
+        assertEquals("PAIR", block.kind());
+        assertEquals("198.51.100.20", block.ip());
+        assertEquals("alice", block.account());
+        assertFalse(limiter.checkLogin("198.51.100.20", "alice").allowed());
+        assertTrue(limiter.unblock(block.key()));
+        assertTrue(limiter.checkLogin("198.51.100.20", "alice").allowed());
+        assertTrue(limiter.activeBlocks().isEmpty());
+        assertFalse(limiter.unblock(block.key()));
+        for (int i = 0; i < 5; i++) assertTrue(limiter.tryRegister("198.51.100.21"));
+        assertFalse(limiter.tryRegister("198.51.100.21"));
+        assertEquals("REGISTER", limiter.activeBlocks().get(0).kind());
+    }
 }

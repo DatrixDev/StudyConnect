@@ -149,6 +149,33 @@ public final class AdminConsoleService {
         return new LoginResult(Status.OK, session, null);
     }
 
+    /**
+     * Xác thực lại trước thao tác nhạy cảm (spec §30), ví dụ khôi phục dữ liệu: mật khẩu phải đúng của chính tài
+     * khoản đang đăng nhập GUI Server. Lần sai được tính vào bộ chống dò mật khẩu như đăng nhập thường.
+     *
+     * @throws SecurityException khi mật khẩu sai, tài khoản bị khóa hoặc đang bị chặn
+     */
+    public void confirmPassword(AdminSession session, char[] password, String purpose) throws SQLException {
+        if (session == null) throw new SecurityException("Cần đăng nhập quản trị");
+        AuthService.Authentication result;
+        try {
+            result = authService.authenticate(session.username(), password == null ? null : new String(password),
+                    AdminSession.SOURCE);
+        } finally {
+            if (password != null) Arrays.fill(password, '\0');
+        }
+        LoginResult failure = failure(result);
+        if (failure == null && result.user().getId() != session.userId()) {
+            failure = new LoginResult(Status.INVALID, null, "Tên đăng nhập hoặc mật khẩu không đúng.");
+        }
+        if (failure != null) {
+            audit.record(session.actor(), "ADMIN_REAUTH", "USER", session.userId(), AuditService.RESULT_DENIED,
+                    purpose + ": " + failure.message());
+            throw new SecurityException("Xác nhận mật khẩu thất bại: " + failure.message());
+        }
+        audit.success(session.actor(), "ADMIN_REAUTH", "USER", session.userId(), purpose);
+    }
+
     private static LoginResult failure(AuthService.Authentication result) {
         return switch (result.status()) {
             case OK -> null;

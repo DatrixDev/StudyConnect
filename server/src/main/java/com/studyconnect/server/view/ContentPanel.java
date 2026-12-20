@@ -3,7 +3,6 @@ package com.studyconnect.server.view;
 import com.studyconnect.server.model.dto.AdminCommentDTO;
 import com.studyconnect.server.model.dto.AdminLikeDTO;
 import com.studyconnect.server.model.dto.AdminPostDTO;
-import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.util.DocumentFormats;
 import com.studyconnect.server.model.dao.DocumentDAO;
 import com.studyconnect.server.model.dao.StudyGroupDAO;
@@ -62,17 +61,6 @@ public class ContentPanel extends JPanel {
                     ServerTheme.formatTime(doc.createdAt())},
             doc -> doc.title() + " " + doc.subject() + " " + doc.uploaderName() + " " + doc.originalName(),
             "Tìm tiêu đề, môn học, người tải lên...");
-    private final DataTablePanel<DocumentDAO.AdminReportRow> reports = new DataTablePanel<>(
-            new String[]{"ID", "Tài liệu", "Trạng thái tài liệu", "Người báo cáo", "Lý do", "Mô tả", "Xử lý",
-                    "Gửi lúc", "Đóng lúc"},
-            report -> new Object[]{report.id(), "#" + report.documentId() + " " + report.documentTitle(),
-                    documentStatusText(report.documentStatus()), report.reporterName(),
-                    DocumentCommandDTO.reasonLabel(report.reason()), report.detail() == null ? "" : report.detail(),
-                    reportStatusText(report.status()), ServerTheme.formatTime(report.createdAt()),
-                    ServerTheme.formatTime(report.resolvedAt())},
-            report -> report.documentTitle() + " " + report.reporterName() + " " + report.detail(),
-            "Tìm tài liệu, người báo cáo...");
-
     public ContentPanel() {
         setLayout(new BorderLayout());
         setBackground(ServerTheme.BACKGROUND);
@@ -92,15 +80,11 @@ public class ContentPanel extends JPanel {
             documents.addFilter("Mọi trạng thái", documentStatusText(status), doc -> status.equals(doc.status()));
         }
         documents.addFilter("Mọi báo cáo", "Có báo cáo đang mở", doc -> doc.openReports() > 0);
-        for (String status : new String[]{"OPEN", "RESOLVED", "DISMISSED"}) {
-            reports.addFilter("Mọi trạng thái", reportStatusText(status), report -> status.equals(report.status()));
-        }
         studyGroups.addFilter("Mọi hiển thị", "Công khai", group -> "PUBLIC".equals(group.visibility()));
         studyGroups.addFilter("Mọi hiển thị", "Riêng tư", group -> "PRIVATE".equals(group.visibility()));
         studyGroups.setEmptyText("Chưa có nhóm học tập (hoặc chưa áp dụng migration V8).");
         studyPosts.setEmptyText("Chưa có bài thảo luận nhóm (hoặc chưa áp dụng migration V8).");
         documents.setEmptyText("Chưa có tài liệu (hoặc chưa áp dụng migration V9).");
-        reports.setEmptyText("Chưa có báo cáo tài liệu.");
         documents.setColumnWidths(60, 240, 130, 90, 80, 140, 160, 90, 70, 80, 150);
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Bài viết", posts);
@@ -109,7 +93,6 @@ public class ContentPanel extends JPanel {
         tabs.addTab("Nhóm học tập", studyGroups);
         tabs.addTab("Thảo luận nhóm", studyPosts);
         tabs.addTab("Tài liệu", documents);
-        tabs.addTab("Báo cáo tài liệu", reports);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -129,16 +112,6 @@ public class ContentPanel extends JPanel {
             case "ACTIVE" -> "Hiển thị";
             case "HIDDEN" -> "Bị ẩn";
             case "DELETED" -> "Đã xóa (mềm)";
-            default -> status;
-        };
-    }
-
-    public static String reportStatusText(String status) {
-        if (status == null) return "--";
-        return switch (status) {
-            case "OPEN" -> "Đang chờ";
-            case "RESOLVED" -> "Đã xử lý";
-            case "DISMISSED" -> "Bỏ qua";
             default -> status;
         };
     }
@@ -171,7 +144,6 @@ public class ContentPanel extends JPanel {
     public DataTablePanel<StudyGroupDAO.AdminRow> studyGroups() { return studyGroups; }
     public DataTablePanel<StudyGroupDAO.AdminPostRow> studyPosts() { return studyPosts; }
     public DataTablePanel<DocumentDAO.AdminDocumentRow> documents() { return documents; }
-    public DataTablePanel<DocumentDAO.AdminReportRow> reports() { return reports; }
     public DataTablePanel<AdminPostDTO> posts() { return posts; }
     public DataTablePanel<AdminCommentDTO> comments() { return comments; }
     public DataTablePanel<AdminLikeDTO> likes() { return likes; }

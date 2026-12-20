@@ -94,10 +94,45 @@ public final class ActionPermissions {
         // Thư viện tài liệu. Tải lên/tải về qua File Server được kiểm tra riêng ở đó.
         rules.put(ActionType.DOCUMENT_UPDATE, perm(Permission.DOCUMENT_UPLOAD));
         rules.put(ActionType.DOCUMENT_REPORT, perm(Permission.CONTENT_REPORT));
-        put(rules, AUTHENTICATED, ActionType.DOCUMENT_SEARCH, ActionType.DOCUMENT_GET, ActionType.DOCUMENT_DELETE);
+        put(rules, AUTHENTICATED, ActionType.DOCUMENT_SEARCH, ActionType.DOCUMENT_GET, ActionType.DOCUMENT_DELETE,
+                ActionType.DOCUMENT_MY_STATS, ActionType.DOCUMENT_LEADERBOARD);
 
         // Nexora AI.
         rules.put(ActionType.AI_RAG_QUERY, perm(Permission.AI_CHAT));
+        for (ActionType action : new ActionType[]{ActionType.AI_STATUS, ActionType.AI_CONVERSATION_LIST,
+                ActionType.AI_CONVERSATION_GET, ActionType.AI_CONVERSATION_RENAME, ActionType.AI_CONVERSATION_DELETE,
+                ActionType.AI_CHAT_SEND, ActionType.AI_CHAT_CANCEL, ActionType.AI_CHAT_RETRY}) {
+            rules.put(action, perm(Permission.AI_CHAT));
+        }
+
+        // Học tập với Nexora AI: tạo nội dung bằng AI cần quyền tương ứng; xem/làm bài/ôn thẻ/xóa chỉ cần đăng nhập,
+        // dịch vụ kiểm tra người dùng là chủ sở hữu. Gợi ý tài liệu cần quyền tải tài liệu của thư viện.
+        rules.put(ActionType.SUMMARY_CREATE, perm(Permission.AI_CHAT));
+        rules.put(ActionType.QUIZ_GENERATE, perm(Permission.AI_GENERATE_QUIZ));
+        rules.put(ActionType.FLASHCARD_GENERATE, perm(Permission.AI_GENERATE_FLASHCARD));
+        rules.put(ActionType.RECOMMENDATION_LIST, perm(Permission.DOCUMENT_DOWNLOAD));
+        put(rules, AUTHENTICATED, ActionType.LEARNING_STATUS, ActionType.LEARNING_CANCEL, ActionType.LEARNING_STATS,
+                ActionType.LEARNING_PREFERENCES_GET, ActionType.LEARNING_PREFERENCES_UPDATE, ActionType.SUMMARY_LIST,
+                ActionType.SUMMARY_GET, ActionType.SUMMARY_DELETE, ActionType.QUIZ_LIST, ActionType.QUIZ_GET,
+                ActionType.QUIZ_RENAME, ActionType.QUIZ_DELETE, ActionType.QUIZ_ATTEMPT_START,
+                ActionType.QUIZ_ATTEMPT_ANSWER, ActionType.QUIZ_ATTEMPT_SUBMIT, ActionType.QUIZ_ATTEMPT_GET,
+                ActionType.QUIZ_ATTEMPT_LIST, ActionType.FLASHCARD_DECK_CREATE, ActionType.FLASHCARD_DECK_LIST,
+                ActionType.FLASHCARD_DECK_GET, ActionType.FLASHCARD_DECK_RENAME, ActionType.FLASHCARD_DECK_DELETE,
+                ActionType.FLASHCARD_CARD_SAVE, ActionType.FLASHCARD_CARD_DELETE, ActionType.FLASHCARD_REVIEW);
+
+        // Báo cáo vi phạm và Moderator Center. Hạn chế vô thời hạn cần thêm USER_LOCK (ModerationService).
+        rules.put(ActionType.CONTENT_REPORT, perm(Permission.CONTENT_REPORT));
+        rules.put(ActionType.MODERATION_REPORTS, perm(Permission.REPORT_VIEW));
+        rules.put(ActionType.MODERATION_REPORT_UPDATE, perm(Permission.REPORT_HANDLE));
+        rules.put(ActionType.MODERATION_SET_CONTENT_STATUS, perm(Permission.CONTENT_MODERATE));
+        rules.put(ActionType.MODERATION_WARN_USER, perm(Permission.USER_WARN));
+        rules.put(ActionType.MODERATION_RESTRICT_USER, perm(Permission.USER_RESTRICT));
+        rules.put(ActionType.MODERATION_LIFT_RESTRICTION, perm(Permission.USER_RESTRICT));
+        rules.put(ActionType.MODERATION_RESTRICTIONS, perm(Permission.MODERATION_HISTORY_VIEW));
+        rules.put(ActionType.MODERATION_HISTORY, perm(Permission.MODERATION_HISTORY_VIEW));
+        // Nexora gợi ý kiểm duyệt: chỉ đọc bằng chứng và đề xuất, không tự xử lý.
+        rules.put(ActionType.MODERATION_AI_ANALYZE, perm(Permission.REPORT_HANDLE));
+        rules.put(ActionType.MODERATION_AI_REVIEWS, perm(Permission.REPORT_VIEW));
 
         RULES = Collections.unmodifiableMap(rules);
     }

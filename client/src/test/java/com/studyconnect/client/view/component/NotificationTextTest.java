@@ -1,12 +1,33 @@
 package com.studyconnect.client.view.component;
 
 import com.studyconnect.common.dto.NotificationDTO;
+import com.studyconnect.common.ui.StateView;
 import org.junit.jupiter.api.Test;
 
+import static com.studyconnect.client.view.StateViews.shown;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NotificationTextTest {
+
+    @Test
+    void panelUsesSharedLoadingErrorAndEmptyStates() {
+        NotificationPanel panel = new NotificationPanel();
+        assertEquals(StateView.Kind.LOADING, shown(panel).kind());
+
+        panel.showError("Mất kết nối");
+        StateView error = shown(panel);
+        assertEquals(StateView.Kind.ERROR, error.kind());
+        assertEquals("Mất kết nối", error.detailText());
+        assertFalse(error.actionButton().isVisible(), "Bảng thông báo không có thao tác tải lại riêng");
+
+        panel.setNotifications(null);
+        assertTrue(panel.isLoaded());
+        assertEquals(StateView.Kind.EMPTY, shown(panel).kind());
+        assertEquals("Bạn chưa có thông báo nào.", shown(panel).titleText());
+    }
 
     @Test
     void badgeHiddenWhenNothingUnreadAndCappedAtNinetyNine() {

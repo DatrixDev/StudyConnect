@@ -9,7 +9,10 @@ import com.studyconnect.client.view.profile.ProfilePanel;
 import com.studyconnect.common.dto.CreatePostDTO;
 import com.studyconnect.common.dto.PostAttachmentDTO;
 import com.studyconnect.common.dto.PostDTO;
+import com.studyconnect.common.dto.RestrictionDTO;
 import com.studyconnect.common.dto.UserDTO;
+import com.studyconnect.common.ui.DesignTokens;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -79,6 +82,25 @@ public class MainFrame extends JFrame {
     private Runnable documentsPageListener;
     private SidebarMenuButton messagesMenuButton;
     private Runnable messagesPageListener;
+    private final JPanel moderationHost = new JPanel(new BorderLayout());
+    private SidebarMenuButton moderationMenuButton;
+    private Runnable moderationPageListener;
+    private Runnable nexoraPageListener;
+    /** Trang Học tập (Giai đoạn 5): chỉ hiện khi Server có tính năng AI_LEARNING. */
+    private final JPanel learningHost = new JPanel(new BorderLayout());
+    /** Mục "Nexora AI" gom Trò chuyện và Học tập (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý, thống kê) — spec §37. */
+    private SidebarMenuButton nexoraMenuButton;
+    private final CardLayout nexoraLayout = new CardLayout();
+    private final JPanel nexoraDeck = new JPanel(nexoraLayout);
+    private final JPanel nexoraTabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+    private final JToggleButton nexoraChatTab = new JToggleButton("Trò chuyện");
+    private final JToggleButton nexoraLearningTab = new JToggleButton("Học tập");
+    private String nexoraSection = "ai-asian";
+    private Runnable learningPageListener;
+    private com.studyconnect.client.view.learning.LearningPage learningPage;
+    private final JPanel restrictionBanner = new JPanel(new BorderLayout(10, 0));
+    private final JLabel restrictionText = new JLabel();
+    private final Timer restrictionTimer = new Timer(60_000, event -> refreshRestrictionBanner());
 
     private final MainTheme.SearchField searchField =
             new MainTheme.SearchField("Tìm bạn bè theo họ tên hoặc tên đăng nhập...");
@@ -119,7 +141,7 @@ public class MainFrame extends JFrame {
             composerAction(
                     MainTheme.IconType.DOCUMENT,
                     "Tài liệu",
-                    new Color(30, 126, 229)
+                    MainTheme.INFO
             );
 
 
@@ -142,18 +164,22 @@ public class MainFrame extends JFrame {
             );
         }
     }
+    /** Mở Nexora AI với một tài liệu thư viện (chỉ khi Server có Nexora AI v3). */
+    public void openNexoraWithLibraryDocument(com.studyconnect.common.dto.DocumentDTO document) {
+        if (document == null || nexoraPanel == null) return;
+        if (!nexoraPanel.openLibraryDocumentChat(document.getId(), document.getTitle())) return;
+        showCard("ai-asian");
+        if (nexoraPageListener != null) nexoraPageListener.run();
+    }
+
     public void openNexoraWithDocument(PostAttachmentDTO attachmentDTO) {
         if(attachmentDTO == null ||  nexoraPanel  == null) {
             return;
         }
 
         nexoraPanel.openDocumentChat(attachmentDTO);
-        contentLayout.show(
-                contentDeck,"ai-asian"
-        );
-        for(int i = 0 ;  i< menuButtons.size() ; i++) {
-            menuButtons.get(i).setActive(i == 4);
-        }
+        showCard("ai-asian");
+        if (nexoraPageListener != null) nexoraPageListener.run();
     }
 
     public MainFrame(FileTransferClient fileTransferClient) {
@@ -179,7 +205,12 @@ public class MainFrame extends JFrame {
         root.add(createSidebar(), BorderLayout.WEST);
         JPanel application = new JPanel(new BorderLayout());
         application.setOpaque(false);
-        application.add(createTopBar(), BorderLayout.NORTH);
+        JPanel north = new JPanel();
+        north.setOpaque(false);
+        north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+        north.add(createTopBar());
+        north.add(createRestrictionBanner());
+        application.add(north, BorderLayout.NORTH);
         contentDeck.setOpaque(false);
         contentDeck.add(createFeedPage(), "feed");
         messagesHost.setOpaque(false);
@@ -204,7 +235,10 @@ public class MainFrame extends JFrame {
         ), BorderLayout.CENTER);
         contentDeck.add(documentsHost, "documents");
         nexoraPanel = new AiAsianPanel();
-        contentDeck.add(nexoraPanel, "ai-asian");
+        learningHost.setOpaque(false);
+        contentDeck.add(createNexoraPage(), "nexora");
+        moderationHost.setOpaque(false);
+        contentDeck.add(moderationHost, "moderation");
         contentDeck.add(profilePanel, "profile");
         profilePanel.setPostCardFactory(this::createPostCard);
         profilePanel.setUserOpenListener(this::openProfile);
@@ -219,7 +253,7 @@ public class MainFrame extends JFrame {
 
     private JComponent createSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout());
-        sidebar.setBackground(Color.WHITE);
+        sidebar.setBackground(MainTheme.SURFACE);
         sidebar.setPreferredSize(new Dimension(272, 0));
         sidebar.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, MainTheme.BORDER));
         JPanel upper = new JPanel();
@@ -235,10 +269,13 @@ public class MainFrame extends JFrame {
         );
         addMenu(upper, "Nhóm học tập", MainTheme.IconType.GROUP, null, "groups", false);
         addMenu(upper, "Tài liệu", MainTheme.IconType.DOCUMENT, null, "documents", false);
-        addMenu(upper,"AI ASIAN", MainTheme.IconType.CHAT,null,"ai-asian",false);
+        nexoraMenuButton = addMenu(upper, "Nexora AI", MainTheme.IconType.SPARKLES, null, "nexora", false);
         addMenu(upper, "Hồ sơ", MainTheme.IconType.USER, null, "profile", false);
+        moderationMenuButton = addMenu(upper, "Kiểm duyệt", MainTheme.IconType.FLAG, null, "moderation", false);
+        moderationMenuButton.setVisible(false);
         sidebar.add(upper, BorderLayout.NORTH);
-        sidebar.add(new SidebarDecoration(), BorderLayout.SOUTH);
+        // Ảnh trang trí chỉ chiếm phần còn trống dưới menu để không đè lên mục menu khi cửa sổ thấp.
+        sidebar.add(new SidebarDecoration(), BorderLayout.CENTER);
         return sidebar;
     }
 
@@ -295,8 +332,8 @@ public class MainFrame extends JFrame {
 
         JLabel name = new JLabel(
                 "<html>"
-                        + "<span style='color:#073b70'>Study</span>"
-                        + "<span style='color:#009b83'>Connect</span>"
+                        + "<span style='color:" + ThemeHtml.css(MainTheme.NAVY) + "'>Study</span>"
+                        + "<span style='color:" + ThemeHtml.css(MainTheme.TEAL) + "'>Connect</span>"
                         + "</html>"
         );
         name.setFont(MainTheme.font(Font.BOLD, 22));
@@ -555,6 +592,10 @@ public class MainFrame extends JFrame {
                 openProfile(CurrentUser.getUserId());
                 return;
             }
+            if ("nexora".equals(card)) {
+                openNexoraSection(nexoraSection);
+                return;
+            }
             showCard(card);
             if ("messages".equals(card) && messagesPageListener != null) {
                 messagesPageListener.run();
@@ -565,6 +606,9 @@ public class MainFrame extends JFrame {
             if ("documents".equals(card) && documentsPageListener != null) {
                 documentsPageListener.run();
             }
+            if ("moderation".equals(card) && moderationPageListener != null) {
+                moderationPageListener.run();
+            }
         });
         menuButtons.add(button);
         menuCards.add(card);
@@ -573,15 +617,67 @@ public class MainFrame extends JFrame {
     }
 
     private void showCard(String card) {
-        for (int index = 0; index < menuButtons.size(); index++) {
-            menuButtons.get(index).setActive(card.equals(menuCards.get(index)));
+        String page = card;
+        if ("ai-asian".equals(card) || "learning".equals(card)) {
+            page = "nexora";
+            selectNexoraSection(card);
         }
-        contentLayout.show(contentDeck, card);
+        for (int index = 0; index < menuButtons.size(); index++) {
+            menuButtons.get(index).setActive(page.equals(menuCards.get(index)));
+        }
+        contentLayout.show(contentDeck, page);
+    }
+
+    private JComponent createNexoraPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 6));
+        page.setOpaque(false);
+        ButtonGroup group = new ButtonGroup();
+        for (JToggleButton tab : new JToggleButton[]{nexoraChatTab, nexoraLearningTab}) {
+            tab.putClientProperty("JButton.buttonType", "tab");
+            tab.setFont(MainTheme.font(Font.BOLD, 13));
+            tab.setForeground(MainTheme.NAVY);
+            tab.setFocusable(true);
+            group.add(tab);
+            nexoraTabs.add(tab);
+        }
+        nexoraChatTab.setToolTipText("Hỏi đáp với Nexora, đính kèm tài liệu");
+        nexoraLearningTab.setToolTipText("Tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu và thống kê học tập");
+        nexoraChatTab.addActionListener(event -> openNexoraSection("ai-asian"));
+        nexoraLearningTab.addActionListener(event -> openNexoraSection("learning"));
+        nexoraChatTab.setSelected(true);
+        nexoraTabs.setOpaque(false);
+        nexoraTabs.setBorder(new EmptyBorder(6, 18, 0, 18));
+        // Chỉ có một mục thì không cần thanh chọn; mục Học tập hiện khi Server bật tính năng.
+        nexoraLearningTab.setVisible(false);
+        nexoraTabs.setVisible(false);
+        nexoraDeck.setOpaque(false);
+        nexoraDeck.add(nexoraPanel, "ai-asian");
+        nexoraDeck.add(learningHost, "learning");
+        page.add(nexoraTabs, BorderLayout.NORTH);
+        page.add(nexoraDeck, BorderLayout.CENTER);
+        return page;
+    }
+
+    private void selectNexoraSection(String section) {
+        String target = "learning".equals(section) && nexoraLearningTab.isVisible() ? "learning" : "ai-asian";
+        nexoraSection = target;
+        nexoraLayout.show(nexoraDeck, target);
+        ("learning".equals(target) ? nexoraLearningTab : nexoraChatTab).setSelected(true);
+    }
+
+    /** Người dùng mở một mục của Nexora AI: hiện trang và tải lại dữ liệu của mục đó. */
+    private void openNexoraSection(String section) {
+        showCard(section);
+        if ("learning".equals(nexoraSection)) {
+            if (learningPageListener != null) learningPageListener.run();
+        } else if (nexoraPageListener != null) {
+            nexoraPageListener.run();
+        }
     }
 
     private JComponent createTopBar() {
         JPanel top = new JPanel(new BorderLayout(20, 0));
-        top.setBackground(new Color(249, 253, 252));
+        top.setBackground(MainTheme.SURFACE_ALT);
         top.setBorder(new EmptyBorder(12, 24, 11, 22));
         top.setPreferredSize(new Dimension(0, 66));
         configureUserSearch();
@@ -604,10 +700,32 @@ public class MainFrame extends JFrame {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actions.setOpaque(false);
+        actions.add(createThemeButton());
         actions.add(notificationButton);
         actions.add(logoutButton);
         top.add(actions, BorderLayout.EAST);
         return top;
+    }
+
+    /** Nút đổi chế độ Sáng/Tối (spec §36); lựa chọn được lưu cho lần mở sau. */
+    private JButton createThemeButton() {
+        JButton button = MainTheme.iconButton(MainTheme.IconType.MOON, 20, MainTheme.NAVY, null);
+        updateThemeButton(button);
+        button.addActionListener(event -> {
+            ThemeManager.toggle();
+            updateThemeButton(button);
+        });
+        ThemeManager.track(notificationPopup);
+        ThemeManager.track(searchPopupContent);
+        return button;
+    }
+
+    private static void updateThemeButton(JButton button) {
+        boolean dark = DesignTokens.mode() == DesignTokens.Mode.DARK;
+        button.setIcon(MainTheme.svgIcon(dark ? MainTheme.IconType.SUN : MainTheme.IconType.MOON, 20, MainTheme.NAVY));
+        String text = dark ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối";
+        button.setToolTipText(text);
+        button.getAccessibleContext().setAccessibleName(text);
     }
 
     private void toggleNotifications() {
@@ -661,13 +779,13 @@ public class MainFrame extends JFrame {
         });
 
         searchResults.setOpaque(true);
-        searchResults.setBackground(Color.WHITE);
+        searchResults.setBackground(MainTheme.SURFACE);
         searchResults.setBorder(new EmptyBorder(6, 8, 6, 8));
         JScrollPane scroll = MainTheme.scrollPane(searchResults);
         scroll.setBorder(null);
         scroll.getViewport().setOpaque(true);
-        scroll.getViewport().setBackground(Color.WHITE);
-        searchPopupContent.setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
+        searchPopupContent.setBackground(MainTheme.SURFACE);
         searchPopupContent.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true));
         searchPopupContent.add(scroll, BorderLayout.CENTER);
 
@@ -934,7 +1052,7 @@ public class MainFrame extends JFrame {
 
         postTitleField.setFont(MainTheme.font(Font.BOLD, 14));
         postTitleField.setForeground(MainTheme.TEXT);
-        postTitleField.setBackground(Color.WHITE);
+        postTitleField.setBackground(MainTheme.SURFACE);
         postTitleField.setCaretColor(MainTheme.TEAL);
         postTitleField.setPreferredSize(new Dimension(100, 42));
         postTitleField.setMaximumSize(
@@ -957,7 +1075,7 @@ public class MainFrame extends JFrame {
 
         postContentArea.setFont(MainTheme.font(Font.PLAIN, 14));
         postContentArea.setForeground(MainTheme.TEXT);
-        postContentArea.setBackground(Color.WHITE);
+        postContentArea.setBackground(MainTheme.SURFACE);
         postContentArea.setCaretColor(MainTheme.TEAL);
         postContentArea.setLineWrap(true);
         postContentArea.setWrapStyleWord(true);
@@ -974,7 +1092,7 @@ public class MainFrame extends JFrame {
         contentScroll.setBorder(
                 BorderFactory.createLineBorder(MainTheme.BORDER, 1, true)
         );
-        contentScroll.getViewport().setBackground(Color.WHITE);
+        contentScroll.getViewport().setBackground(MainTheme.SURFACE);
         contentScroll.setHorizontalScrollBarPolicy(
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         );
@@ -1049,7 +1167,7 @@ public class MainFrame extends JFrame {
                 MainTheme.svgIcon(
                         MainTheme.IconType.SEND,
                         20,
-                        Color.WHITE
+                        MainTheme.ON_PRIMARY
                 )
         );
 
@@ -1308,6 +1426,132 @@ public class MainFrame extends JFrame {
         this.documentsPageListener = listener;
     }
 
+    /** Gọi mỗi khi mở trang Nexora AI (tải lại lịch sử hội thoại từ Server). */
+    public void setNexoraPageListener(Runnable listener) {
+        this.nexoraPageListener = listener;
+    }
+
+    public AiAsianPanel getNexoraPanel() {
+        return nexoraPanel;
+    }
+
+    public void setModerationPanel(JComponent panel) {
+        if (panel == null) throw new IllegalArgumentException("Panel kiểm duyệt không được null");
+        runOnEdt(() -> {
+            moderationHost.removeAll();
+            moderationHost.add(panel, BorderLayout.CENTER);
+            moderationHost.revalidate();
+            moderationHost.repaint();
+        });
+    }
+
+    public void setLearningPage(com.studyconnect.client.view.learning.LearningPage page) {
+        if (page == null) throw new IllegalArgumentException("Trang học tập không được null");
+        runOnEdt(() -> {
+            learningPage = page;
+            learningHost.removeAll();
+            learningHost.add(page, BorderLayout.CENTER);
+            learningHost.revalidate();
+            learningHost.repaint();
+        });
+    }
+
+    public void setLearningPageListener(Runnable listener) {
+        this.learningPageListener = listener;
+    }
+
+    /** Mục "Học tập" trong Nexora AI chỉ hiện khi Server hỗ trợ; Server tắt tính năng khi đang mở thì về Trò chuyện. */
+    public void setLearningMenuVisible(boolean visible) {
+        runOnEdt(() -> {
+            nexoraLearningTab.setVisible(visible);
+            nexoraTabs.setVisible(visible);
+            if (!visible && "learning".equals(nexoraSection)) selectNexoraSection("ai-asian");
+            nexoraTabs.revalidate();
+        });
+    }
+
+    public boolean isLearningMenuVisible() {
+        return nexoraLearningTab.isVisible();
+    }
+
+    /** Mở trang Học tập và hộp thoại tạo nội dung với nguồn chọn sẵn (tài liệu thư viện, cuộc trò chuyện Nexora). */
+    public void openLearning(String kind, com.studyconnect.common.dto.LearningSourceDTO source) {
+        runOnEdt(() -> {
+            if (learningPage == null || !isLearningMenuVisible()) return;
+            showCard("learning");
+            if (learningPageListener != null) learningPageListener.run();
+            learningPage.openGenerator(kind, source);
+        });
+    }
+
+    public void setModerationPageListener(Runnable listener) {
+        this.moderationPageListener = listener;
+    }
+
+    /** Menu "Kiểm duyệt" chỉ hiện với người có quyền; mất quyền khi đang mở thì quay về Bảng tin. */
+    public void setModerationMenuVisible(boolean visible) {
+        runOnEdt(() -> {
+            if (moderationMenuButton == null) return;
+            if (!visible && moderationMenuButton.isActive()) showCard("feed");
+            moderationMenuButton.setVisible(visible);
+            moderationMenuButton.getParent().revalidate();
+        });
+    }
+
+    public boolean isModerationMenuVisible() {
+        return moderationMenuButton != null && moderationMenuButton.isVisible();
+    }
+
+    public void setModerationQueueCount(long count) {
+        runOnEdt(() -> {
+            if (moderationMenuButton != null) {
+                moderationMenuButton.setBadge(count <= 0 ? null : String.valueOf(Math.min(count, 99)));
+            }
+        });
+    }
+
+    private JComponent createRestrictionBanner() {
+        restrictionBanner.setBackground(MainTheme.DANGER_SOFT);
+        restrictionBanner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, MainTheme.DANGER),
+                new EmptyBorder(9, 24, 9, 22)));
+        restrictionBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+        restrictionText.setFont(MainTheme.font(Font.PLAIN, 13));
+        restrictionText.setForeground(MainTheme.DANGER);
+        restrictionText.setIcon(MainTheme.svgIcon(MainTheme.IconType.FLAG, 16, MainTheme.DANGER));
+        restrictionText.setIconTextGap(8);
+        restrictionBanner.add(restrictionText, BorderLayout.CENTER);
+        restrictionBanner.setVisible(false);
+        restrictionTimer.setRepeats(true);
+        return restrictionBanner;
+    }
+
+    /** Hiện các hạn chế quyền đang hiệu lực (kèm lý do, thời gian còn lại); tự ẩn khi hết hạn. */
+    public void refreshRestrictionBanner() {
+        runOnEdt(() -> {
+            long now = System.currentTimeMillis();
+            List<RestrictionDTO> active = CurrentUser.activeRestrictions();
+            if (active.isEmpty()) {
+                restrictionBanner.setVisible(false);
+                restrictionTimer.stop();
+                return;
+            }
+            StringBuilder html = new StringBuilder("<html>");
+            for (int index = 0; index < active.size(); index++) {
+                if (index > 0) html.append("<br>");
+                html.append(escapeHtml(active.get(index).message(now)));
+            }
+            restrictionText.setText(html.append("</html>").toString());
+            restrictionBanner.setVisible(true);
+            if (!restrictionTimer.isRunning()) restrictionTimer.start();
+            restrictionBanner.revalidate();
+        });
+    }
+
+    private static String escapeHtml(String text) {
+        return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     public void setMessageUnreadCount(int count) {
         runOnEdt(() -> {
             if (messagesMenuButton != null) {
@@ -1332,7 +1576,7 @@ public class MainFrame extends JFrame {
     private JComponent createProfileCard() {
         MainTheme.RoundedPanel card = new MainTheme.RoundedPanel(18);
         card.setLayout(new BorderLayout(12, 8)); card.setBorder(new EmptyBorder(16, 18, 14, 18));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 155)); card.setFill(new Color(243, 252, 249));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 155)); card.setFill(MainTheme.SURFACE_ALT);
         AvatarView avatar = createCurrentUserAvatar(72);
         JPanel identity = new JPanel(); identity.setOpaque(false); identity.setLayout(new BoxLayout(identity, BoxLayout.Y_AXIS));
         profileCardName.setFont(MainTheme.font(Font.BOLD, 18)); profileCardName.setForeground(MainTheme.NAVY);
@@ -1342,7 +1586,7 @@ public class MainFrame extends JFrame {
         identity.add(profileCardName); identity.add(Box.createVerticalStrut(4)); identity.add(profileCardAccount); identity.add(Box.createVerticalStrut(3)); identity.add(online);
         card.add(avatar, BorderLayout.WEST); card.add(identity, BorderLayout.CENTER);
         JButton open = new JButton("Trang cá nhân", MainTheme.svgIcon(MainTheme.IconType.USER, 16, MainTheme.NAVY));
-        open.setFont(MainTheme.font(Font.PLAIN, 12)); open.setFocusPainted(false); open.setBackground(Color.WHITE);
+        open.setFont(MainTheme.font(Font.PLAIN, 12)); open.setFocusPainted(false); open.setBackground(MainTheme.SURFACE);
         open.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(MainTheme.BORDER), new EmptyBorder(6, 10, 6, 10)));
         open.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         open.addActionListener(event -> openProfile(CurrentUser.getUserId()));
@@ -2010,7 +2254,7 @@ public class MainFrame extends JFrame {
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); g.translate(x, y);
-            g.setColor(new Color(251, 183, 54)); g.fillOval(17, 17, 25, 25);
+            g.setColor(new Color(251, 183, 54)); g.fillOval(17, 17, 25, 25); // token-exempt: màu vàng minh họa mặt trời, giữ nguyên ở cả hai chế độ như một hình vẽ
             g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             for (int i = 0; i < 8; i++) {
                 double angle = i * Math.PI / 4;
@@ -2023,12 +2267,13 @@ public class MainFrame extends JFrame {
     }
 
     private static class SidebarDecoration extends JComponent {
+        private static final int MIN_VISIBLE_HEIGHT = 140;
 
         private final Image backgroundImage;
 
         SidebarDecoration() {
             setPreferredSize(new Dimension(272, 340));
-            setMinimumSize(new Dimension(272, 260));
+            setMinimumSize(new Dimension(0, 0));
             setOpaque(false);
 
             var imageUrl = SidebarDecoration.class.getResource(
@@ -2064,7 +2309,7 @@ public class MainFrame extends JFrame {
                     RenderingHints.VALUE_ANTIALIAS_ON
             );
 
-            if (backgroundImage != null) {
+            if (backgroundImage != null && getHeight() >= MIN_VISIBLE_HEIGHT) {
                 int componentWidth = getWidth();
                 int componentHeight = getHeight();
 
@@ -2090,6 +2335,15 @@ public class MainFrame extends JFrame {
                         drawHeight,
                         this
                 );
+                // Mép trên ảnh (nền trời sáng) hòa dần vào nền sidebar; ở chế độ Tối ảnh được làm dịu để không chói.
+                int fade = drawHeight * 2 / 5;
+                g2.setPaint(new GradientPaint(0, y, MainTheme.SURFACE, 0, y + fade,
+                        DesignTokens.alpha(MainTheme.SURFACE, 0)));
+                g2.fillRect(x, y, drawWidth, fade);
+                if (DesignTokens.mode() == DesignTokens.Mode.DARK) {
+                    g2.setColor(DesignTokens.alpha(MainTheme.SURFACE, 70));
+                    g2.fillRect(x, y, drawWidth, drawHeight);
+                }
             }
 
             g2.dispose();

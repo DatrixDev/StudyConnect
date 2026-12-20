@@ -35,6 +35,11 @@ public class TCPServer {
     private final AudioRelayServer audioRelayServer;
     private final VideoRelayServer videoRelayServer;
     private final CallService callService;
+    private volatile com.studyconnect.server.network.guard.ServerTls tls =
+            com.studyconnect.server.network.guard.ServerTls.disabled();
+    private volatile com.studyconnect.server.network.guard.ConnectionGuard guard =
+            new com.studyconnect.server.network.guard.ConnectionGuard(10_000, 1_000_000);
+    private volatile java.util.function.BiConsumer<String, String> connectionRejectedListener;
     private final AtomicBoolean stopped =
             new AtomicBoolean(false);
     private final AtomicBoolean started = new AtomicBoolean();
@@ -64,6 +69,30 @@ public class TCPServer {
         this(config.getBindHost(), config.getTcpPort(), config.getAudioUdpPort(), config.getVideoUdpPort(),
                 config.getMaxClients(), config.getTcpIdleTimeoutSeconds(), config.getCallRingTimeoutSeconds(),
                 config.getGroupCallMaxParticipants(), eventListener);
+        this.guard = new com.studyconnect.server.network.guard.ConnectionGuard(config.getMaxConnectionsPerIp(),
+                config.getConnectionsPerMinutePerIp());
+    }
+
+    /** Bật TLS (tạo bằng {@link com.studyconnect.server.network.guard.ServerTls#create}); gọi trước {@link #run()}. */
+    public void setTls(com.studyconnect.server.network.guard.ServerTls tls) {
+        this.tls = tls == null ? com.studyconnect.server.network.guard.ServerTls.disabled() : tls;
+    }
+
+    public com.studyconnect.server.network.guard.ServerTls getTls() {
+        return tls;
+    }
+
+    public void setConnectionGuard(com.studyconnect.server.network.guard.ConnectionGuard guard) {
+        if (guard != null) this.guard = guard;
+    }
+
+    public com.studyconnect.server.network.guard.ConnectionGuard getConnectionGuard() {
+        return guard;
+    }
+
+    /** Nhận (IP, lý do) mỗi khi một kết nối bị từ chối vì vượt giới hạn theo IP. */
+    public void setConnectionRejectedListener(java.util.function.BiConsumer<String, String> listener) {
+        this.connectionRejectedListener = listener;
     }
 
     private TCPServer(String bindHost, int port, int audioPort, int videoPort, int maximumClients,
@@ -146,13 +175,37 @@ public class TCPServer {
                         break;
                     }
 
+                    java.net.InetAddress remote = clientSocket.getInetAddress();
+                    var limiter = guard;
+                    var decision = limiter.tryAcquire(remote);
+                    if (!decision.allowed()) {
+                        closeSocket(clientSocket);
+                        log("Từ chối kết nối: " + decision.reason());
+                        var listener = connectionRejectedListener;
+                        if (listener != null) {
+                            try {
+                                listener.accept(remote == null ? null : remote.getHostAddress(), decision.reason());
+                            } catch (RuntimeException exception) {
+                                log("Không ghi được sự kiện từ chối kết nối: " + exception.getMessage());
+                            }
+                        }
+                        continue;
+                    }
+                    java.util.concurrent.atomic.AtomicBoolean released = new java.util.concurrent.atomic.AtomicBoolean();
+                    Runnable release = () -> {
+                        if (released.compareAndSet(false, true)) limiter.release(remote);
+                    };
                     if (idleTimeoutMillis > 0) clientSocket.setSoTimeout(idleTimeoutMillis);
                     ClientHandler handler = new ClientHandler(
                             clientSocket,
                             requestRouter,
                             connectionManager,
                             this::log,
-                            this::notifyClientCountChanged
+                            () -> {
+                                release.run();
+                                notifyClientCountChanged();
+                            },
+                            tls
                     );
                     connectionManager.register(handler);
 
@@ -167,6 +220,7 @@ public class TCPServer {
                     } catch (RejectedExecutionException exception) {
                         connectionManager.unregister(handler);
                         handler.close();
+                        release.run();
                         log("Từ chối kết nối: đã đạt giới hạn Client hoặc Server đang dừng.");
                     }
                 } catch (SocketException exception) {

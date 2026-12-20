@@ -57,10 +57,10 @@ public class NotificationBadge extends JComponent {
         int width = Math.max(diameter, fm.stringWidth(text) + 8);
         int left = x + diameter - width;
 
-        g2.setColor(MainTheme.DANGER);
+        g2.setColor(MainTheme.DANGER_SOLID);
         g2.fillRoundRect(left, y, width, diameter, diameter, diameter);
 
-        g2.setColor(Color.WHITE);
+        g2.setColor(MainTheme.ON_PRIMARY);
         int textX = left + (width - fm.stringWidth(text)) / 2;
         int textY = y + (diameter - fm.getHeight()) / 2 + fm.getAscent();
 

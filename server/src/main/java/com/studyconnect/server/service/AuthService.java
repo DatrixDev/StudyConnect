@@ -41,6 +41,11 @@ public class AuthService {
         this(new UserDAO(), SessionManager.getInstance(), SHARED_LIMITER, AuditService.getDefault());
     }
 
+    /** Bộ đếm chống dò mật khẩu của Server đang chạy (Trung tâm bảo mật xem và gỡ chặn). */
+    public static LoginRateLimiter sharedRateLimiter() {
+        return SHARED_LIMITER;
+    }
+
     /** Dùng trong test: bộ đếm riêng, không ghi database. */
     public AuthService(UserDAO userDAO, SessionManager sessionManager) {
         this(userDAO, sessionManager, new LoginRateLimiter(), AuditService.logOnly());
@@ -191,6 +196,9 @@ public class AuthService {
             return new Authentication(Authentication.Status.LOCKED, null, 0);
         }
         rateLimiter.recordSuccess(clientIp, account);
+        // Mức INFO, không kèm mật khẩu hay token: để phát hiện đăng nhập thành công sau nhiều lần sai hoặc từ IP lạ.
+        audit.securityEvent("LOGIN_SUCCEEDED", AuditService.SEVERITY_INFO, user.getId(), user.getUsername(), clientIp,
+                null);
         return new Authentication(Authentication.Status.OK, user, 0);
     }
 

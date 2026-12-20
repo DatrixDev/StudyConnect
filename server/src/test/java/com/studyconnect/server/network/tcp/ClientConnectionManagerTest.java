@@ -80,6 +80,25 @@ class ClientConnectionManagerTest {
     }
 
     @Test
+    void mediaEncryptionNeedsEveryOpenConnectionOfTheUserOnTheNewProtocol() throws Exception {
+        int crypto = com.studyconnect.common.protocol.ProtocolInfo.VERSION_MEDIA_CRYPTO;
+        try (Fixture fixture = new Fixture()) {
+            assertFalse(fixture.manager.allConnectionsAtLeast(FIRST_USER, crypto), "Không có kết nối nào");
+            String token = fixture.sessions.createSession(FIRST_USER);
+            ClientHandler phone = fixture.connect();
+            ClientHandler laptop = fixture.connect();
+            fixture.manager.authenticate(phone, FIRST_USER, token);
+            fixture.manager.authenticate(laptop, FIRST_USER, token);
+            phone.setProtocolVersion(crypto);
+            laptop.setProtocolVersion(com.studyconnect.common.protocol.ProtocolInfo.VERSION_RBAC);
+            assertFalse(fixture.manager.allConnectionsAtLeast(FIRST_USER, crypto),
+                    "Một thiết bị còn dùng bản cũ thì cuộc gọi không mã hóa (thiết bị đó phải nghe được)");
+            laptop.close();
+            assertTrue(fixture.manager.allConnectionsAtLeast(FIRST_USER, crypto), "Kết nối đã đóng không tính");
+        }
+    }
+
+    @Test
     void switchingIdentityNotifiesWhenPreviousUserBecomesOffline() throws Exception {
         try (Fixture fixture = new Fixture()) {
             String first = fixture.sessions.createSession(FIRST_USER);

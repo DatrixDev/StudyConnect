@@ -119,7 +119,7 @@ public class DashboardPanel extends JPanel {
                 )
         );
         logArea.setForeground(ServerTheme.TEXT);
-        logArea.setBackground(Color.WHITE);
+        logArea.setBackground(ServerTheme.SURFACE);
         logArea.setBorder(
                 new EmptyBorder(6, 8, 6, 8)
         );
@@ -301,6 +301,8 @@ public class DashboardPanel extends JPanel {
     private JComponent createServiceStrip() {
         JPanel panel = ServerTheme.card(new BorderLayout());
         serviceStrip.setOpaque(false);
+        // Trước lần làm mới đầu tiên vẫn có nội dung để dải không trống.
+        serviceStrip.add(chip("Đang tải trạng thái dịch vụ…", null));
         panel.add(serviceStrip, BorderLayout.CENTER);
         return panel;
     }
@@ -328,10 +330,10 @@ public class DashboardPanel extends JPanel {
         label.setBorder(new EmptyBorder(5, 10, 5, 10));
         if (running == null) {
             label.setForeground(ServerTheme.NAVY);
-            label.setBackground(new Color(238, 246, 249));
+            label.setBackground(ServerTheme.SURFACE_SUNKEN);
         } else {
             label.setForeground(running ? ServerTheme.SUCCESS : ServerTheme.DANGER);
-            label.setBackground(running ? new Color(224, 248, 234) : new Color(255, 235, 238));
+            label.setBackground(running ? ServerTheme.SUCCESS_SOFT : ServerTheme.DANGER_SOFT);
         }
         return label;
     }
@@ -354,7 +356,7 @@ public class DashboardPanel extends JPanel {
                         "Kết nối TCP",
                         onlineValue,
                         "server",
-                        new Color(231, 250, 243),
+                        ServerTheme.MINT,
                         ServerTheme.TEAL
                 )
         );
@@ -364,7 +366,7 @@ public class DashboardPanel extends JPanel {
                         "Người dùng online",
                         onlineUserValue,
                         "user",
-                        new Color(231, 250, 243),
+                        ServerTheme.MINT,
                         ServerTheme.TEAL_DARK
                 )
         );
@@ -374,8 +376,8 @@ public class DashboardPanel extends JPanel {
                         "Tổng người dùng",
                         userValue,
                         "user",
-                        new Color(235, 245, 255),
-                        new Color(37, 99, 235)
+                        ServerTheme.INFO_SOFT,
+                        ServerTheme.INFO
                 )
         );
 
@@ -384,8 +386,8 @@ public class DashboardPanel extends JPanel {
                         "Tổng bài viết",
                         postValue,
                         "file",
-                        new Color(255, 247, 230),
-                        new Color(234, 116, 23)
+                        ServerTheme.MINT,
+                        ServerTheme.NAVY
                 )
         );
 
@@ -394,8 +396,8 @@ public class DashboardPanel extends JPanel {
                         "Luồng đang chạy",
                         threadValue,
                         "chart",
-                        new Color(247, 237, 255),
-                        new Color(147, 51, 234)
+                        ServerTheme.SURFACE_SUNKEN,
+                        ServerTheme.NAVY
                 )
         );
 
@@ -410,8 +412,13 @@ public class DashboardPanel extends JPanel {
             Color iconColor
     ) {
         JPanel card = ServerTheme.card(
-                new BorderLayout(10, 0)
+                new BorderLayout(8, 0)
         );
+        // Lề trong hẹp hơn thẻ thường để 5 thẻ vừa một hàng ở cửa sổ tối thiểu 1280 px (spec §38: không cắt chữ).
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ServerTheme.BORDER),
+                new EmptyBorder(12, 12, 12, 10)
+        ));
 
         card.setBackground(background);
 
@@ -426,34 +433,22 @@ public class DashboardPanel extends JPanel {
                 SwingConstants.CENTER
         );
         iconLabel.setPreferredSize(
-                new Dimension(40, 52)
+                new Dimension(34, 52)
         );
 
-        JPanel text = new JPanel();
+        // BorderLayout: chú thích luôn rộng bằng thẻ; nếu vẫn thiếu chỗ thì hiện "…" kèm tooltip đầy đủ thay vì bị xén.
+        JPanel text = new JPanel(new BorderLayout(0, 5));
         text.setOpaque(false);
-        text.setLayout(
-                new BoxLayout(
-                        text,
-                        BoxLayout.Y_AXIS
-                )
-        );
 
         JLabel caption = new JLabel(title);
         caption.setForeground(ServerTheme.MUTED);
         caption.setFont(
                 ServerTheme.font(Font.PLAIN, 13)
         );
+        caption.setToolTipText(title);
 
-        value.setAlignmentX(
-                Component.LEFT_ALIGNMENT
-        );
-        caption.setAlignmentX(
-                Component.LEFT_ALIGNMENT
-        );
-
-        text.add(caption);
-        text.add(Box.createVerticalStrut(5));
-        text.add(value);
+        text.add(caption, BorderLayout.NORTH);
+        text.add(value, BorderLayout.CENTER);
 
         card.add(iconLabel, BorderLayout.WEST);
         card.add(text, BorderLayout.CENTER);
@@ -523,11 +518,12 @@ public class DashboardPanel extends JPanel {
         );
 
         scrollPane.getViewport().setBackground(
-                Color.WHITE
+                ServerTheme.SURFACE
         );
 
         clients.add(
-                scrollPane,
+                ServerTheme.withEmptyState(scrollPane, clientTable, "Chưa có Client kết nối",
+                        "Danh sách tự cập nhật khi Server đang chạy."),
                 BorderLayout.CENTER
         );
 
@@ -719,7 +715,7 @@ public class DashboardPanel extends JPanel {
         bar.setStringPainted(true);
         bar.setForeground(ServerTheme.SUCCESS);
         bar.setBackground(
-                new Color(226, 233, 238)
+                ServerTheme.DIVIDER
         );
         bar.setBorderPainted(false);
         bar.setPreferredSize(
@@ -755,8 +751,8 @@ public class DashboardPanel extends JPanel {
 
         serverStatus.setBackground(
                 running
-                        ? new Color(224, 248, 234)
-                        : new Color(255, 235, 238)
+                        ? ServerTheme.SUCCESS_SOFT
+                        : ServerTheme.DANGER_SOFT
         );
 
         serverStatus.setOpaque(true);
@@ -1078,16 +1074,29 @@ public class DashboardPanel extends JPanel {
                     ServerTheme.font(Font.PLAIN, 10)
             );
 
-            for (int i = 0; i <= 4; i++) {
+            if (samples.isEmpty()) {
+                // Chưa có số liệu thì chỉ hiện thông báo ở giữa, không vẽ trục rỗng.
+                String text = "Chưa có dữ liệu hoạt động";
+                FontMetrics metrics = g.getFontMetrics();
+                g.setColor(ServerTheme.MUTED);
+                g.drawString(text, Math.max(4, (getWidth() - metrics.stringWidth(text)) / 2),
+                        (getHeight() + metrics.getAscent()) / 2 - 2);
+                g.dispose();
+                return;
+            }
+
+            // Số vạch chia theo chiều cao thật để nhãn trục không chồng lên nhau khi cửa sổ thấp.
+            int steps = Math.max(1, Math.min(4, height / 22));
+            for (int i = 0; i <= steps; i++) {
                 int y =
-                        top + height * i / 4;
+                        top + height * i / steps;
 
                 int value =
                         maximum
-                                - maximum * i / 4;
+                                - maximum * i / steps;
 
                 g.setColor(
-                        new Color(225, 235, 240)
+                        ServerTheme.DIVIDER
                 );
 
                 g.drawLine(
@@ -1103,18 +1112,6 @@ public class DashboardPanel extends JPanel {
                         5,
                         y + 4
                 );
-            }
-
-            if (samples.isEmpty()) {
-                g.setColor(ServerTheme.MUTED);
-                g.drawString(
-                        "Chưa có dữ liệu hoạt động",
-                        left + 12,
-                        top + height / 2
-                );
-
-                g.dispose();
-                return;
             }
 
             g.setStroke(new BasicStroke(2.3f));

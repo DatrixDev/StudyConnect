@@ -1,6 +1,7 @@
 package com.studyconnect.server.network.udp;
 
 import com.studyconnect.common.protocol.GroupMediaPacket;
+import com.studyconnect.common.protocol.MediaCrypto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,37 @@ class GroupMediaRouterTest {
         assertEquals(0, route(channel, GroupMediaPacket.keepAlive(222L, 0), hostB, 4002));
         assertEquals(0, route(channel, GroupMediaPacket.keepAlive(333L, 0), hostC, 4003));
         sent.clear();
+    }
+
+    @Test
+    void forwardsEncryptedAudioAndLargestEncryptedVideoChunkWithoutReadingContent() throws Exception {
+        bindAll(GroupMediaRouter.CHANNEL_AUDIO);
+        bindAll(GroupMediaRouter.CHANNEL_VIDEO);
+        MediaCrypto crypto = MediaCrypto.fromKey(MediaCrypto.newKey());
+
+        byte[] audio = GroupMediaPacket.audio(111L, 1, new byte[640], 0, 640);
+        GroupMediaPacket.markEncrypted(audio, 0);
+        byte[] sealedAudio = crypto.seal(audio, audio.length, GroupMediaPacket.HEADER_LENGTH, GroupMediaPacket.aad(
+                audio, 0, GroupMediaPacket.HEADER_LENGTH, 1L, MediaCrypto.CHANNEL_AUDIO));
+        assertEquals(2, route(GroupMediaRouter.CHANNEL_AUDIO, sealedAudio, hostA, 4001));
+
+        int chunk = GroupMediaPacket.MAX_ENCRYPTED_VIDEO_CHUNK;
+        byte[] video = GroupMediaPacket.videoChunk(111L, 2, 1, 0, 1, new byte[chunk], 0, chunk);
+        GroupMediaPacket.markEncrypted(video, 0);
+        byte[] sealedVideo = crypto.seal(video, video.length, GroupMediaPacket.VIDEO_HEADER_LENGTH,
+                GroupMediaPacket.aad(video, 0, GroupMediaPacket.VIDEO_HEADER_LENGTH, 1L, MediaCrypto.CHANNEL_VIDEO));
+        assertEquals(GroupMediaPacket.MAX_PACKET_LENGTH, sealedVideo.length);
+        assertEquals(2, route(GroupMediaRouter.CHANNEL_VIDEO, sealedVideo, hostA, 4001));
+
+        assertEquals(4, sent.size());
+        for (Sent packet : sent) {
+            assertTrue(GroupMediaPacket.encrypted(packet.data(), 0));
+            assertEquals(1L, GroupMediaPacket.readId(packet.data(), 0));
+            byte[] original = packet.data().length == sealedAudio.length ? sealedAudio : sealedVideo;
+            assertArrayEquals(java.util.Arrays.copyOfRange(original, GroupMediaPacket.SEQ_OFFSET, original.length),
+                    java.util.Arrays.copyOfRange(packet.data(), GroupMediaPacket.SEQ_OFFSET, packet.data().length),
+                    "Relay chỉ đổi trường id, không chạm bản mã");
+        }
     }
 
     @Test

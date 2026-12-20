@@ -2,9 +2,11 @@ package com.studyconnect.client.service;
 
 import com.studyconnect.client.network.file.FileTransferClient;
 import com.studyconnect.client.network.tcp.TCPClient;
+import com.studyconnect.common.dto.ContributionStatsDTO;
 import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
 import com.studyconnect.common.dto.DocumentEventDTO;
+import com.studyconnect.common.dto.LeaderboardDTO;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.ProtocolInfo;
 import com.studyconnect.common.protocol.Request;
@@ -35,6 +37,22 @@ public class DocumentClientService {
 
     public boolean isAvailable() {
         return tcpClient.supportsFeature(ProtocolInfo.FEATURE_DOCUMENT_LIBRARY);
+    }
+
+    /** Server có thống kê đóng góp và bảng xếp hạng (giao thức v3, migration V12 hoặc chế độ tương thích). */
+    public boolean isStatsAvailable() {
+        return tcpClient.supportsFeature(ProtocolInfo.FEATURE_DOCUMENT_STATS);
+    }
+
+    public Response<ContributionStatsDTO> myStats() throws IOException {
+        return convert(send(ActionType.DOCUMENT_MY_STATS, null), ContributionStatsDTO.class);
+    }
+
+    public Response<LeaderboardDTO> leaderboard(String period) throws IOException {
+        if (!LeaderboardDTO.isPeriod(period)) throw new IllegalArgumentException("Khoảng thời gian xếp hạng không hợp lệ");
+        DocumentCommandDTO command = new DocumentCommandDTO();
+        command.setScope(period);
+        return convert(send(ActionType.DOCUMENT_LEADERBOARD, command), LeaderboardDTO.class);
     }
 
 

@@ -15,9 +15,9 @@ public class CategoryChip extends JButton {
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){hover=true;repaint();}public void mouseExited(MouseEvent e){hover=false;repaint();}});
     }
-    public void setActive(boolean active){this.active=active;setForeground(active?Color.WHITE:MainTheme.NAVY);setFont(MainTheme.font(active?Font.BOLD:Font.PLAIN,13));repaint();}
+    public void setActive(boolean active){this.active=active;setForeground(active?MainTheme.ON_PRIMARY:MainTheme.NAVY);setFont(MainTheme.font(active?Font.BOLD:Font.PLAIN,13));repaint();}
     protected void paintComponent(Graphics graphics){
         Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(active?MainTheme.TEAL:hover?new Color(225,243,239):new Color(238,244,246));g.fillRoundRect(0,0,getWidth(),getHeight(),getHeight(),getHeight());g.dispose();super.paintComponent(graphics);
+        g.setColor(active?MainTheme.TEAL:hover?MainTheme.SELECTED:MainTheme.SURFACE_SUNKEN);g.fillRoundRect(0,0,getWidth(),getHeight(),getHeight(),getHeight());g.dispose();super.paintComponent(graphics);
     }
 }

@@ -35,7 +35,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
         this.defaultDetails = displayDetails;
 
         setLayout(new BorderLayout(12, 0));
-        setFill(new Color(248, 250, 252));
+        setFill(MainTheme.SURFACE_ALT);
         setBorder(new EmptyBorder(8, 10, 8, 12));
 
         setPreferredSize(new Dimension(390, 62));
@@ -71,7 +71,7 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
         );
 
         fileIcon.setOpaque(true);
-        fileIcon.setForeground(Color.WHITE);
+        fileIcon.setForeground(MainTheme.ON_PRIMARY);
         fileIcon.setBackground(
                 getFileTypeColor(displayType)
         );
@@ -276,25 +276,25 @@ public class AttachmentCard extends MainTheme.RoundedPanel {
     private Color getFileTypeColor(String type) {
         return switch (type) {
             case "PDF" ->
-                    new Color(239, 68, 68);
+                    new Color(239, 68, 68); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             case "DOC", "DOCX" ->
-                    new Color(37, 121, 230);
+                    new Color(37, 121, 230); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             case "XLS", "XLSX" ->
-                    new Color(22, 163, 74);
+                    new Color(22, 163, 74); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             case "PPT", "PPTX" ->
-                    new Color(234, 88, 12);
+                    new Color(234, 88, 12); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             case "ZIP", "RAR" ->
-                    new Color(126, 87, 194);
+                    new Color(126, 87, 194); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             case "IMAGE" ->
-                    new Color(5, 150, 105);
+                    new Color(5, 150, 105); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
 
             default ->
-                    new Color(71, 85, 105);
+                    new Color(71, 85, 105); // token-exempt: màu nhận diện loại tệp (PDF/Word/Excel/...) cố định, đủ đậm cho chữ trắng ở cả hai chế độ
         };
     }
 }

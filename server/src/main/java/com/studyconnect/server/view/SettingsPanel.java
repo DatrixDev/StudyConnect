@@ -1,5 +1,6 @@
 package com.studyconnect.server.view;
 
+import com.studyconnect.common.ui.DesignTokens;
 import com.studyconnect.server.util.ServerConfig;
 
 import javax.swing.*;
@@ -16,6 +17,7 @@ public class SettingsPanel extends JPanel {
     private final JCheckBox clearPassword = new JCheckBox("Xóa mật khẩu đã lưu");
     private final JLabel passwordState = new JLabel(" ");
     private final JLabel status = new JLabel(" ");
+    private final JComboBox<DesignTokens.Mode> themeBox = new JComboBox<>(DesignTokens.Mode.values());
     private final JButton saveButton = ServerTheme.primaryButton("Lưu cấu hình");
     private final JButton reloadButton = ServerTheme.secondaryButton("Tải lại từ file");
     private final JButton testDatabaseButton = ServerTheme.secondaryButton("Kiểm tra kết nối database");
@@ -56,6 +58,9 @@ public class SettingsPanel extends JPanel {
                 {"storage.max.document.mb", "Tệp đính kèm bài viết tối đa (MB)"},
                 {"storage.library.dir", "Thư mục thư viện tài liệu (khi khởi động lại)"},
                 {"storage.max.library.mb", "Tệp thư viện tài liệu tối đa (MB, 1–200, khi khởi động lại)"},
+                {"storage.library.quota.mb", "Quota thư viện mặc định mỗi người (MB, khi khởi động lại)"},
+                {"storage.library.daily.uploads", "Tài liệu tải lên tối đa mỗi người/24 giờ (khi khởi động lại)"},
+                {"storage.library.min.free.mb", "Ngừng nhận tài liệu khi ổ còn dưới (MB, khi khởi động lại)"},
         }, null));
         sections.add(section("Nexora AI (áp dụng khi khởi động lại Server)", new String[][]{
                 {"ai.http.bind.host", "Địa chỉ HTTP nội bộ cho n8n (production: IP Tailscale của VPS)"},
@@ -66,6 +71,7 @@ public class SettingsPanel extends JPanel {
                 {"ai.upload.dir", "Thư mục PDF tải lên cho AI"},
                 {"ai.max.pdf.mb", "PDF cho AI tối đa (MB)"},
         }, null));
+        sections.add(section("Giao diện (áp dụng ngay khi lưu)", new String[0][], "Chế độ", themeRow()));
         sections.add(section("Nhật ký", new String[][]{
                 {"log.memory.max.entries", "Số dòng giữ trong bộ nhớ"},
                 {"log.file.dir", "Thư mục file nhật ký"},
@@ -91,6 +97,27 @@ public class SettingsPanel extends JPanel {
         add(footer, BorderLayout.SOUTH);
     }
 
+    private JComponent themeRow() {
+        themeBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+                                                          boolean focus) {
+                Object text = value instanceof DesignTokens.Mode mode ? mode.label() : value;
+                return super.getListCellRendererComponent(list, text, index, selected, focus);
+            }
+        });
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        row.setOpaque(false);
+        row.add(themeBox);
+        return row;
+    }
+
+    /** Chế độ giao diện đang chọn trên trang (chưa lưu). */
+    public DesignTokens.Mode selectedTheme() {
+        Object selected = themeBox.getSelectedItem();
+        return selected instanceof DesignTokens.Mode mode ? mode : DesignTokens.Mode.LIGHT;
+    }
+
     private JComponent passwordRow() {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         row.setOpaque(false);
@@ -105,6 +132,10 @@ public class SettingsPanel extends JPanel {
     }
 
     private JComponent section(String title, String[][] rows, JComponent extraRow) {
+        return section(title, rows, "Mật khẩu", extraRow);
+    }
+
+    private JComponent section(String title, String[][] rows, String extraLabel, JComponent extraRow) {
         JPanel card = ServerTheme.card(new GridBagLayout());
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
         GridBagConstraints constraints = new GridBagConstraints();
@@ -124,7 +155,7 @@ public class SettingsPanel extends JPanel {
             fields.put(row[0], field);
             addRow(card, constraints, index++, row[1], field);
         }
-        if (extraRow != null) addRow(card, constraints, index, "Mật khẩu", extraRow);
+        if (extraRow != null) addRow(card, constraints, index, extraLabel, extraRow);
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setOpaque(false);
         wrapper.setBorder(new EmptyBorder(0, 0, 10, 0));
@@ -152,6 +183,7 @@ public class SettingsPanel extends JPanel {
         for (Map.Entry<String, JTextField> entry : fields.entrySet()) {
             entry.getValue().setText(config.text(entry.getKey()));
         }
+        themeBox.setSelectedItem(config.getUiTheme());
         passwordField.setText("");
         clearPassword.setSelected(false);
         if (config.isDbPasswordFromEnvironment()) {
@@ -166,6 +198,7 @@ public class SettingsPanel extends JPanel {
         for (Map.Entry<String, JTextField> entry : fields.entrySet()) {
             config.set(entry.getKey(), entry.getValue().getText());
         }
+        config.set("ui.theme", selectedTheme().key());
         char[] password = passwordField.getPassword();
         config.setDbPassword(password, clearPassword.isSelected());
         java.util.Arrays.fill(password, '\0');
@@ -178,6 +211,7 @@ public class SettingsPanel extends JPanel {
 
     public void setBusy(boolean busy) {
         saveButton.setEnabled(!busy);
+        themeBox.setEnabled(!busy);
         reloadButton.setEnabled(!busy);
         testDatabaseButton.setEnabled(!busy);
     }

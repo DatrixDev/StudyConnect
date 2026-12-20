@@ -321,6 +321,14 @@ public class DocumentLibraryController implements DocumentLibraryPanel.Actions, 
 
     @Override
     public void report(DocumentDTO document) {
+        if (com.studyconnect.client.view.component.ReportDialog.isAvailable()) {
+            com.studyconnect.client.view.component.ReportDialog.open(owner, "DOCUMENT", document.getId(),
+                    document.getTitle(), () -> {
+                        document.setReportedByMe(true);
+                        view.replaceDocument(document);
+                    });
+            return;
+        }
         JComboBox<String> reasons = new JComboBox<>();
         List<String> codes = DocumentCommandDTO.reasons();
         for (String code : codes) reasons.addItem(DocumentCommandDTO.reasonLabel(code));

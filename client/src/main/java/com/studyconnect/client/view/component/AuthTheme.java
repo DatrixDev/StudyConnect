@@ -2,6 +2,9 @@ package com.studyconnect.client.view.component;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import com.studyconnect.common.ui.DesignTokens;
+import com.studyconnect.common.ui.DesignTokens.Token;
+
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -12,22 +15,52 @@ import java.net.URL;
 
 
 public final class AuthTheme {
-    public static final Color NAVY = new Color(7, 59, 112);
-    public static final Color TEAL = new Color(0, 155, 131);
-    public static final Color TEAL_DARK = new Color(0, 120, 102);
-    public static final Color MINT = new Color(234, 248, 245);
-    public static final Color BACKGROUND = new Color(245, 252, 250);
-    public static final Color TEXT = new Color(18, 49, 83);
-    public static final Color MUTED = new Color(113, 128, 150);
-    public static final Color BORDER = new Color(207, 220, 231);
-    public static final Color ERROR = new Color(199, 54, 54);
-    public static final Color SUCCESS = new Color(16, 165, 87);
+    public static final Color NAVY = DesignTokens.color(Token.HEADING);
+    public static final Color TEAL = DesignTokens.color(Token.PRIMARY);
+    public static final Color TEAL_DARK = DesignTokens.color(Token.PRIMARY_STRONG);
+    public static final Color MINT = DesignTokens.color(Token.PRIMARY_SOFT);
+    public static final Color BACKGROUND = DesignTokens.color(Token.BACKGROUND);
+    public static final Color TEXT = DesignTokens.color(Token.TEXT);
+    public static final Color MUTED = DesignTokens.color(Token.TEXT_MUTED);
+    public static final Color BORDER = DesignTokens.color(Token.BORDER);
+    public static final Color ERROR = DesignTokens.color(Token.DANGER);
+    public static final Color SUCCESS = DesignTokens.color(Token.SUCCESS);
+    public static final Color SURFACE = DesignTokens.color(Token.SURFACE);
+    public static final Color SURFACE_ALT = DesignTokens.color(Token.SURFACE_ALT);
+    public static final Color SURFACE_SUNKEN = DesignTokens.color(Token.SURFACE_SUNKEN);
+    public static final Color HOVER = DesignTokens.color(Token.HOVER);
+    public static final Color SELECTED = DesignTokens.color(Token.SELECTED);
+    public static final Color BORDER_STRONG = DesignTokens.color(Token.BORDER_STRONG);
+    public static final Color DIVIDER = DesignTokens.color(Token.DIVIDER);
+    public static final Color PLACEHOLDER = DesignTokens.color(Token.PLACEHOLDER);
+    public static final Color PRIMARY_HOVER = DesignTokens.color(Token.PRIMARY_HOVER);
+    public static final Color DISABLED = DesignTokens.color(Token.DISABLED);
+    public static final Color ON_PRIMARY = DesignTokens.color(Token.ON_PRIMARY);
+    public static final Color SUCCESS_SOFT = DesignTokens.color(Token.SUCCESS_SOFT);
+    public static final Color WARNING = DesignTokens.color(Token.WARNING);
+    public static final Color WARNING_SOFT = DesignTokens.color(Token.WARNING_SOFT);
+    public static final Color DANGER_SOFT = DesignTokens.color(Token.DANGER_SOFT);
+    public static final Color DANGER_SOLID = DesignTokens.color(Token.DANGER_SOLID);
+    public static final Color SUCCESS_SOLID = DesignTokens.color(Token.SUCCESS_SOLID);
+    public static final Color INFO = DesignTokens.color(Token.INFO);
+    public static final Color INFO_SOFT = DesignTokens.color(Token.INFO_SOFT);
+    public static final Color SHADOW = DesignTokens.color(Token.SHADOW);
+    public static final Color SCRIM = DesignTokens.color(Token.SCRIM);
+    public static final Color MEDIA_BACKGROUND = DesignTokens.color(Token.MEDIA_BACKGROUND);
+    public static final Color MEDIA_SURFACE = DesignTokens.color(Token.MEDIA_SURFACE);
+    public static final Color MEDIA_CONTROL = DesignTokens.color(Token.MEDIA_CONTROL);
+    public static final Color ON_MEDIA = DesignTokens.color(Token.ON_MEDIA);
+    public static final Color ON_MEDIA_MUTED = DesignTokens.color(Token.ON_MEDIA_MUTED);
+    public static final Color MEDIA_ACTIVE = DesignTokens.color(Token.MEDIA_ACTIVE);
+    public static final Color MEDIA_ALERT = DesignTokens.color(Token.MEDIA_ALERT);
     private static final Image BACKGROUND_IMAGE = loadImage("/images/background.png");
     private static final Image LOGO_IMAGE = loadImage("/images/logo-final.png");
 
     private AuthTheme() { }
     public enum InputIcon { USER, MAIL }
-    public static Font font(int style, int size) { return new Font("Segoe UI", style, size); }
+    public static Font font(int style, int size) {
+        return DesignTokens.font(style, size);
+    }
 
     public static void installFrameIcon(JFrame frame) {
         if (LOGO_IMAGE != null) frame.setIconImage(LOGO_IMAGE.getScaledInstance(64, 32, Image.SCALE_SMOOTH));
@@ -137,9 +170,9 @@ public final class AuthTheme {
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = antialias(graphics);
             int width = Math.max(0, getWidth() - 9), height = Math.max(0, getHeight() - 9);
-            g.setColor(new Color(7, 59, 112, 18));
+            g.setColor(DesignTokens.alpha(SHADOW, Math.min(255, SHADOW.getAlpha() * 3 / 2)));
             g.fillRoundRect(5, 6, width, height, radius, radius);
-            g.setColor(Color.WHITE);
+            g.setColor(SURFACE);
             g.fillRoundRect(1, 1, width, height, radius, radius);
             g.setColor(BORDER);
             g.drawRoundRect(1, 1, width, height, radius, radius);
@@ -152,7 +185,7 @@ public final class AuthTheme {
         public PrimaryButton(String text) {
             super(text);
             setFont(font(Font.BOLD, 16));
-            setForeground(Color.WHITE);
+            setForeground(ON_PRIMARY);
             setBorder(new EmptyBorder(13, 20, 13, 20));
             setFocusPainted(false);
             setContentAreaFilled(false);
@@ -164,9 +197,9 @@ public final class AuthTheme {
         }
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = antialias(graphics);
-            Color fill = !isEnabled() ? new Color(139, 193, 183)
+            Color fill = !isEnabled() ? DesignTokens.alpha(TEAL, 120)
                     : getModel().isPressed() ? TEAL_DARK
-                    : getModel().isRollover() ? new Color(0, 139, 116) : TEAL;
+                    : getModel().isRollover() ? PRIMARY_HOVER : TEAL;
             g.setColor(fill);
             g.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
             g.dispose();
@@ -330,7 +363,7 @@ public final class AuthTheme {
             JPanel strip = new JPanel(new GridLayout(1, 4, 6, 0)) {
                 protected void paintComponent(Graphics graphics) {
                     Graphics2D g = (Graphics2D) graphics.create();
-                    g.setColor(new Color(255, 255, 255, 225));
+                    g.setColor(DesignTokens.alpha(SURFACE, 225));
                     g.fillRect(0, 0, getWidth(), getHeight());
                     g.dispose();
                     super.paintComponent(graphics);
@@ -376,7 +409,7 @@ public final class AuthTheme {
 
     private static void paintInputBackground(Graphics graphics, JComponent component, boolean focused) {
         Graphics2D g = antialias(graphics);
-        g.setColor(component.isEnabled() ? Color.WHITE : new Color(247, 249, 250));
+        g.setColor(component.isEnabled() ? SURFACE : SURFACE_SUNKEN);
         g.fill(new RoundRectangle2D.Double(0.5, 0.5, Math.max(0, component.getWidth() - 1.5),
                 Math.max(0, component.getHeight() - 1.5), 12, 12));
         g.setColor(focused ? TEAL : BORDER);
@@ -390,7 +423,7 @@ public final class AuthTheme {
         if (!empty || field.hasFocus()) return;
         Graphics2D g = (Graphics2D) graphics.create();
         g.setFont(field.getFont());
-        g.setColor(new Color(143, 155, 171));
+        g.setColor(PLACEHOLDER);
         FontMetrics metrics = g.getFontMetrics();
         g.drawString(text, 47, (field.getHeight() - metrics.getHeight()) / 2 + metrics.getAscent());
         g.dispose();
@@ -427,12 +460,12 @@ public final class AuthTheme {
         CheckIcon(boolean selected) { this.selected = selected; }
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             Graphics2D g = antialias(graphics);
-            g.setColor(selected ? TEAL : Color.WHITE);
+            g.setColor(selected ? TEAL : SURFACE);
             g.fillRoundRect(x, y, 20, 20, 5, 5);
-            g.setColor(selected ? TEAL : new Color(155, 174, 194));
+            g.setColor(selected ? TEAL : BORDER_STRONG);
             g.drawRoundRect(x, y, 19, 19, 5, 5);
             if (selected) {
-                g.setColor(Color.WHITE);
+                g.setColor(ON_PRIMARY);
                 g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.drawLine(x + 5, y + 10, x + 9, y + 14);
                 g.drawLine(x + 9, y + 14, x + 16, y + 6);

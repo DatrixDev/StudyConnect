@@ -25,6 +25,8 @@ public class SidebarMenuButton extends JButton {
         this.label = label;
         this.iconType = iconType;
         this.badge = badge;
+        // Chữ được vẽ tay nên đặt tên cho trình đọc màn hình và để tìm nút theo nhãn.
+        getAccessibleContext().setAccessibleName(label);
         setPreferredSize(new Dimension(244, 56));
         setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
         setBorder(null);
@@ -43,6 +45,10 @@ public class SidebarMenuButton extends JButton {
         repaint();
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
     public void setBadge(String badge) {
         this.badge = badge;
         repaint();
@@ -53,13 +59,13 @@ public class SidebarMenuButton extends JButton {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (active) {
-            g.setPaint(new GradientPaint(0, 0, new Color(12, 174, 144), getWidth(), 0, MainTheme.TEAL));
+            g.setPaint(new GradientPaint(0, 0, MainTheme.TEAL, getWidth(), 0, MainTheme.PRIMARY_HOVER));
             g.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
         } else if (hover) {
             g.setColor(MainTheme.MINT);
             g.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
         }
-        Color color = active ? Color.WHITE : MainTheme.NAVY;
+        Color color = active ? MainTheme.ON_PRIMARY : MainTheme.NAVY;
         MainTheme.svgIcon(iconType, 22, color).paintIcon(this, g, 18, 14);
         g.setFont(MainTheme.font(active ? Font.BOLD : Font.PLAIN, 16));
         g.setColor(color);

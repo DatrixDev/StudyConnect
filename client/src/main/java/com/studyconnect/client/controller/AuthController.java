@@ -14,7 +14,13 @@ import com.studyconnect.client.view.main.MainFrame;
 import com.studyconnect.client.view.component.CommentDialog;
 import com.studyconnect.client.view.message.MessagesPanel;
 import com.studyconnect.client.view.study.StudyGroupsPanel;
+import com.studyconnect.client.view.document.ContributionPanel;
 import com.studyconnect.client.view.document.DocumentLibraryPanel;
+import com.studyconnect.client.view.document.DocumentsPage;
+import com.studyconnect.client.view.document.LeaderboardPanel;
+import com.studyconnect.client.view.component.ReportDialog;
+import com.studyconnect.client.view.moderation.ModeratorCenterPanel;
+import com.studyconnect.client.view.learning.LearningPage;
 import com.studyconnect.common.dto.*;
 import com.studyconnect.common.protocol.ActionType;
 import com.studyconnect.common.protocol.Request;
@@ -52,6 +58,11 @@ public class AuthController {
     private StudyGroupController activeStudyGroupController;
     private DocumentLibraryController activeDocumentController;
     private DocumentLibraryController activeGroupDocumentController;
+    private DocumentStatsController activeDocumentStatsController;
+    private ModerationController activeModerationController;
+    private NexoraController activeNexoraController;
+    private LearningController activeLearningController;
+    private ModerationClientService moderationService;
     private ConnectionMonitor connectionMonitor;
     private static final String DISCONNECTED_TITLE = " — Mất kết nối, đang kết nối lại...";
     /** Server chờ n8n tối đa 60 giây (mặc định, cấu hình ai.rag.timeout.seconds) cộng thời gian xếp hàng. */
@@ -449,6 +460,8 @@ public class AuthController {
                 StudyGroupController studyGroups = activeStudyGroupController;
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
+                closeModerationController();
+                closeNexoraController();
             }
 
             @Override
@@ -458,6 +471,8 @@ public class AuthController {
                 StudyGroupController studyGroups = activeStudyGroupController;
                 if (studyGroups != null) studyGroups.close();
                 closeDocumentControllers();
+                closeModerationController();
+                closeNexoraController();
             }
         });
         messagesPanel.setUnreadCountListener(mainFrame::setMessageUnreadCount);
@@ -485,8 +500,12 @@ public class AuthController {
         DocumentLibraryPanel documentsPanel = new DocumentLibraryPanel(false);
         activeDocumentController = new DocumentLibraryController(mainFrame, documentsPanel, documentService,
                 new StudyGroupClientService(tcpClient, CurrentUser.getToken()), tcpClient);
-        mainFrame.setDocumentsPanel(documentsPanel);
-        mainFrame.setDocumentsPageListener(activeDocumentController::onPageShown);
+        DocumentsPage documentsPage = new DocumentsPage(documentsPanel, new ContributionPanel(), new LeaderboardPanel());
+        DocumentLibraryController libraryController = activeDocumentController;
+        activeDocumentStatsController = new DocumentStatsController(documentsPage, documentService, tcpClient,
+                libraryController::onPageShown);
+        mainFrame.setDocumentsPanel(documentsPage);
+        mainFrame.setDocumentsPageListener(activeDocumentStatsController::onPageShown);
         DocumentLibraryPanel groupDocumentsPanel = new DocumentLibraryPanel(true);
         DocumentLibraryController groupDocumentController = new DocumentLibraryController(mainFrame,
                 groupDocumentsPanel, documentService, null, tcpClient);
@@ -495,6 +514,53 @@ public class AuthController {
         studyGroupsPanel.getDocumentsTabHost().add(groupDocumentsPanel, java.awt.BorderLayout.CENTER);
         studyGroupsPanel.setDocumentsTabVisible(documentService.isAvailable());
         studyGroupsPanel.setSelectionListener(groupDocumentController::setStudyGroup);
+
+        moderationService = new ModerationClientService(tcpClient, CurrentUser::getToken);
+        ReportDialog.install(moderationService);
+        ModeratorCenterPanel moderationPanel = new ModeratorCenterPanel();
+        activeModerationController = new ModerationController(mainFrame, moderationPanel, moderationService,
+                tcpClient, mainFrame::setModerationQueueCount);
+        mainFrame.setModerationPanel(moderationPanel);
+        mainFrame.setModerationPageListener(activeModerationController::onPageShown);
+        updateModerationAccess();
+        mainFrame.refreshRestrictionBanner();
+
+        // Server có lịch sử Nexora AI (giao thức v3, đã chạy V13): dùng lịch sử lưu ở Server;
+        // Server cũ: giữ luồng hỏi đáp cũ ở trên.
+        NexoraClientService nexoraService = new NexoraClientService(tcpClient, fileTransferClient, CurrentUser.getToken());
+        NexoraController nexora = new NexoraController(mainFrame.getNexoraPanel(), nexoraService, tcpClient);
+        if (nexora.start()) {
+            activeNexoraController = nexora;
+            mainFrame.setNexoraPageListener(nexora::onPageShown);
+            documentsPanel.setAskNexoraHandler(mainFrame::openNexoraWithLibraryDocument);
+            groupDocumentsPanel.setAskNexoraHandler(mainFrame::openNexoraWithLibraryDocument);
+        } else {
+            nexora.close();
+        }
+
+        // Học tập với Nexora (giao thức v3, database đã chạy V14): menu chỉ hiện khi Server bật tính năng.
+        LearningPage learningPage = new LearningPage();
+        LearningController learning = new LearningController(mainFrame, learningPage,
+                new LearningClientService(tcpClient, fileTransferClient, CurrentUser.getToken()), documentService,
+                activeNexoraController == null ? null : nexoraService, tcpClient);
+        if (learning.start()) {
+            activeLearningController = learning;
+            mainFrame.setLearningPage(learningPage);
+            mainFrame.setLearningPageListener(learning::onPageShown);
+            mainFrame.setLearningMenuVisible(true);
+            java.util.function.BiConsumer<DocumentDTO, String> learnFromDocument = (document, kind) ->
+                    mainFrame.openLearning(kind, new LearningSourceDTO(LearningCommandDTO.SOURCE_DOCUMENT,
+                            document.getId(), document.getTitle()));
+            documentsPanel.setLearnHandler(learnFromDocument);
+            groupDocumentsPanel.setLearnHandler(learnFromDocument);
+            if (activeNexoraController != null) {
+                mainFrame.getNexoraPanel().setLearningHandler((conversation, kind) -> mainFrame.openLearning(kind,
+                        new LearningSourceDTO(LearningCommandDTO.SOURCE_CONVERSATION, conversation.getId(),
+                                conversation.getTitle())));
+            }
+        } else {
+            learning.close();
+        }
 
         mainFrame.setVisible(true);
         startSessionServices();
@@ -544,13 +610,47 @@ public class AuthController {
 
 
 
+    private void closeNexoraController() {
+        NexoraController nexora = activeNexoraController;
+        activeNexoraController = null;
+        if (nexora != null) nexora.close();
+        LearningController learning = activeLearningController;
+        activeLearningController = null;
+        if (learning != null) learning.close();
+    }
+
+    private void closeModerationController() {
+        ModerationController moderation = activeModerationController;
+        activeModerationController = null;
+        moderationService = null;
+        ReportDialog.install(null);
+        if (moderation != null) moderation.close();
+    }
+
+    /** Hiện/ẩn Moderator Center theo quyền hiện tại; lấy số báo cáo đang mở cho huy hiệu. */
+    private void updateModerationAccess() {
+        if (mainFrame == null) return;
+        ModerationController moderation = activeModerationController;
+        boolean visible = moderation != null && ModerationController.canOpen(moderationService);
+        mainFrame.setModerationMenuVisible(visible);
+        if (visible) {
+            moderation.onPermissionsChanged();
+            moderation.loadQueueCount();
+        } else {
+            mainFrame.setModerationQueueCount(0);
+        }
+    }
+
     private void closeDocumentControllers() {
         DocumentLibraryController library = activeDocumentController;
         DocumentLibraryController groupLibrary = activeGroupDocumentController;
+        DocumentStatsController stats = activeDocumentStatsController;
         activeDocumentController = null;
         activeGroupDocumentController = null;
+        activeDocumentStatsController = null;
         if (library != null) library.close();
         if (groupLibrary != null) groupLibrary.close();
+        if (stats != null) stats.close();
     }
 
     private void startSessionServices() {
@@ -631,6 +731,8 @@ public class AuthController {
         CurrentUser.setAccess(access);
         if (couldModerate != CurrentUser.canModerateContent()) mainFrame.refreshPostPermissions();
         mainFrame.refreshCurrentUser();
+        mainFrame.refreshRestrictionBanner();
+        updateModerationAccess();
         String reason = access.getReason() == null || access.getReason().isBlank()
                 ? "Quyền của tài khoản đã được cập nhật." : access.getReason();
         JOptionPane pane = new JOptionPane(reason + "\nVai trò hiện tại: " + CurrentUser.rolesText(),
@@ -656,6 +758,8 @@ public class AuthController {
             activeStudyGroupController = null;
         }
         closeDocumentControllers();
+        closeModerationController();
+        closeNexoraController();
         if (activeCallController != null) {
             activeCallController.close();
             activeCallController = null;

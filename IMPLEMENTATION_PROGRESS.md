@@ -1,10 +1,812 @@
 # StudyConnect — Tiến độ triển khai
 
-Cập nhật: 19/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong phần mã và test của Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI); chưa áp dụng V10, chưa commit/push/triển khai**. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+Cập nhật: 20/12/2026. Trạng thái tổng thể: **đợt nâng cấp toàn diện — xong mã và test Giai đoạn 1 (RBAC, audit, bảo mật đăng nhập, luồng AI), Giai đoạn 2 (báo cáo vi phạm, kiểm duyệt, hạn chế quyền), Giai đoạn 3 (thống kê tài liệu, quota, bảng xếp hạng, quản lý thư viện), Giai đoạn 4 (Nexora AI: hội thoại lưu ở Server, hàng đợi AI, RAG có phân quyền, extractor + OCR, n8n v3), Giai đoạn 5 (tóm tắt, trắc nghiệm, thẻ ghi nhớ, gợi ý tài liệu, thống kê học tập) và Giai đoạn 6 (Nexora gợi ý kiểm duyệt, phân tích bảo mật theo luật + báo cáo AI, dashboard AI, đủ 8 workflow n8n) Giai đoạn 7 (sao lưu/khôi phục có kiểm chứng, chế độ bảo trì, TLS cho TCP/File, mã hóa media UDP, giới hạn kết nối theo IP, kiểm nội dung tệp tải lên, Trung tâm bảo mật, compose AI stack, rà soát bảo mật) Giai đoạn 8 (design token chung, Sáng/Tối, trạng thái tải/trống/lỗi thống nhất, bảng quản trị phân trang/menu chuột phải, mục Nexora AI gộp Trò chuyện + Học tập) và Giai đoạn 9 (hồi quy toàn bộ kể cả test E2E trên MySQL thử nghiệm, sửa các lỗi phát hiện khi hồi quy, đủ tài liệu §46) — **đủ GĐ1–GĐ9 về mã, test và tài liệu**; chưa áp dụng V10–V15 lên database thật, chưa cấu hình máy AI/n8n, sao lưu, TLS theo bản mới, chưa push/triển khai**. Mỗi giai đoạn là một commit cục bộ trên nhánh riêng. G1–G4 đã có trên VPS (V6–V9 đã áp dụng theo `docs/VPS_UPDATE_2026-12-14.md`), nghiệm thu GUI nhiều máy vẫn chờ.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 9 (20/12/2026) — XONG HỒI QUY VÀ TÀI LIỆU, CHỜ CHỦ DỰ ÁN TRIỂN KHAI VÀ NGHIỆM THU
+
+Nhánh `feature/phase9-regression-docs` tách từ commit GĐ8 (`3ea88ac`) và chứa toàn bộ GĐ1–GĐ9. **Chưa push, chưa merge
+`main`, chưa động tới VPS, database thật, n8n hay máy AI.** Không có migration mới, không đổi giao thức.
+
+### Đã làm
+- **Hồi quy toàn bộ** (spec §44–45):
+  - Chạy lại mọi bộ test: Maven (Client, Server, Common), workflow n8n, extractor, script triển khai.
+  - Lần đầu trong đợt nâng cấp chạy được 9 test luôn bị bỏ qua trước đây trên **MySQL thử nghiệm cổng 3399**:
+    - `MySqlWorkflowTest`: hai Client thật qua TCP/File Server — đăng ký, hồ sơ, follow, đính kèm, ảnh đại diện, bài
+      viết, like, nhắn tin, gọi, khôi phục phiên;
+    - `CommittedUploadTest`;
+    - các test chỉ đọc schema (`DatabaseReadOnly`, `MilestoneReadOnly`, `GroupFeaturesReadOnly`).
+  - Để trỏ các test này vào DB thử nghiệm, dùng tệp cấu hình tạm trong `server/server-data/config`, xóa ngay sau khi
+    chạy. Đã kiểm tra tài khoản QA nằm trong DB 3399.
+- **Bổ sung test còn thiếu:** `RbacMySqlTest.auditLogRejectsUpdateAndDeleteAtTheDatabase` chứng minh trigger V10 chặn
+  `UPDATE`/`DELETE` trên `audit_logs` (spec §35).
+- **Lỗi tìm thấy khi đối chiếu tài liệu với mã, đã sửa:**
+  - Thư viện nhận tệp `gif` nhưng extractor không đọc được. Server vẫn gửi đi, nhận `UNSUPPORTED_FORMAT` và ghi chỉ mục
+    lỗi, rồi mỗi lần "nạp bù" lại gửi tiếp.
+    - Nay `AiIndexingService` bỏ qua định dạng ngoài `AiFormats`; "Nạp lại" báo rõ lý do.
+    - Test `formatsTheExtractorCannotReadAreNeverSent`.
+  - Extractor: PDF lẫn trang chữ và trang quét trên máy chưa có OCR trả trang quét gần như rỗng mà không cảnh báo.
+    - Nay có cảnh báo "n trang quét không đọc được vì máy chưa cài OCR" và `truncated: true`.
+    - Test `test_mixed_pdf_without_ocr_warns_about_unread_scanned_pages`.
+  - Tài liệu cũ lệch mã:
+    - `n8n/README.md` ghi Server chỉ thử lại với 503; thực tế thử lại 429/502/503/504/timeout.
+    - Lệnh test n8n thiếu `insight.test.mjs`.
+    - `NEXORA_AI_GUIDE.md` ghi trạng thái dịch vụ "Phản hồi"; GUI hiện "Hoạt động".
+- **Lỗi tìm thấy khi chạy hồi quy, đã sửa** (có từ GĐ4):
+  - `AiChatServiceTest.retryRegeneratesOnlyTheLatestAnswer` lỗi một lần trong lượt chạy toàn bộ thứ hai. Nguyên nhân:
+    `AiChatService.dispatch` đọc lại tin nhắn sau khi đưa job vào hàng đợi, mà transport giả trả lời ngay nên có lúc job
+    đã xong. Test nay giữ transport lại (`hold`/`release`) cho tới khi kiểm xong trạng thái chờ.
+  - Lỗi thật đằng sau cùng thứ tự đó: khi n8n bị ngắt mạch, job lỗi ngay trên luồng nền và sự kiện `FAILED` có thể tới
+    Client trước phản hồi `QUEUED`. Client khi đó giữ câu trả lời ở "đang chờ" và khóa nút gửi cho tới khi tải lại.
+    - Nay `AiAsianPanel` nhớ các job đã kết thúc và bỏ qua trạng thái chờ đến muộn.
+    - Nếu chưa có bản cuối (cuộc hội thoại mới), Client tải lại cuộc hội thoại từ Server.
+    - Test `lateQueuedReplyDoesNotUndoAFinishedAnswer`: thất bại với mã cũ, đạt với bản sửa.
+    - Hai test liên quan chạy 3 lần liên tiếp đều đạt.
+- **Lỗi tìm thấy khi viết tài liệu triển khai/bảo mật, đã sửa:**
+  - Health check triển khai (`deploy/runtime.py ping()`) chỉ gửi PING dạng rõ. Khi bật `server.tls.mode=required`, Server
+    đóng kết nối, nên `health`/`preflight` lỗi và mọi lần CI triển khai sẽ rollback.
+    - Nay nếu Server đóng kết nối dạng rõ mà không trả lời, health check gửi lại PING qua TLS 1.2+ trên cùng cổng.
+    - Trả lời sai khi đi dạng rõ vẫn báo lỗi ngay, không chuyển sang TLS.
+    - Có 3 test đơn vị. Đã thử với một socket chỉ nhận TLS: kết nối dạng rõ bị từ chối, PING qua TLS 1.3 nhận PONG.
+  - `.gitignore` chưa chặn thư mục sao lưu (`server-data/backups/`, chứa dữ liệu người dùng) và keystore
+    `*.p12`/`*.pfx`/`*.jks`. Đã thêm và kiểm bằng `git check-ignore`.
+  - `NEXORA_AI_GUIDE.md` ghi `AiGateway` có 2 làn; mã có 3 (`INTERACTIVE`, `LEARNING`, `BACKGROUND`).
+- **Lệch còn để lại (ghi trong tài liệu, cần chủ dự án quyết định):**
+  - Bốn quyền `DASHBOARD_VIEW`, `NETWORK_MONITOR`, `SYSTEM_CONFIG`, `GROUP_MANAGE` đã khai báo và gán được nhưng không
+    chặn chức năng nào.
+    - Ba quyền đầu ứng với trang của người vận hành theo quyết định Q1.
+    - `GROUP_MANAGE` chưa có màn hình quản trị nhóm.
+    - Đã ghi rõ trong `RBAC_GUIDE.md`. Bắt buộc dùng các quyền này nghĩa là đổi thiết kế Q1.
+  - Model chat: workflow cũ và mặc định n8n là `qwen2.5:3b`; mẫu `server.env`/`n8n/.env` ghi model Qwen 3.5 9B mà máy AI
+    đang cài. Server gửi `NEXORA_CHAT_MODEL` nếu có đặt. Chủ dự án chọn khi cấu hình.
+  - Workflow 01, 02 không đặt timeout ở mức workflow, và timeout gọi Ollama/extractor (300–600 giây) dài hơn timeout của
+    Server (60 giây cho chat, 300 giây cho nạp tài liệu). Server dừng chờ trước, nhưng n8n vẫn chạy tiếp. Sửa thì phải
+    import lại workflow production, nên để chủ dự án quyết định.
+  - `deploy/ai-stack/docker-compose.yml` chỉ truyền 3 biến `EXTRACTOR_*`; các giới hạn khác dùng mặc định.
+  - `EXTRACTOR_MAX_MB` sai định dạng làm extractor không khởi động (dừng sớm có chủ đích); các biến khác về mặc định.
+- **Đối chiếu yêu cầu kiểm thử:** `docs/TESTING_GUIDE.md` có bảng §44 (chức năng cũ), §45 (chức năng mới và 13 tình
+  huống lỗi) với tên lớp/hàm test, cách chạy từng cờ, cách dựng MySQL thử nghiệm, và danh sách chưa kiểm được kèm lý
+  do.
+- **Tài liệu theo §46:**
+  - Thêm `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT_GUIDE.md`, `docs/SECURITY_GUIDE.md`, `docs/N8N_WORKFLOWS.md`,
+    `docs/OCR_GUIDE.md`, `docs/TESTING_GUIDE.md`.
+  - README viết lại gọn (commit riêng `52ee1a5`; README đã bị làm trống ở `a3b6dbc`, có thể bỏ commit này nếu muốn
+    giữ trống).
+  - Thêm phần bàn giao ở đầu `HANDOVER.md`, mục đợt nâng cấp trong `CHANGELOG.md`.
+  - Các tài liệu đã có (`RBAC_GUIDE`, `MODERATION_GUIDE`, `DATABASE_MIGRATION`, `NEXORA_AI_GUIDE`, `BACKUP_RESTORE`…)
+    giữ nguyên, tài liệu mới chỉ liên kết tới, không chép lại.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14, Python 3.13.9, MySQL 8.0.44 thử nghiệm)
+- `mvn -B -ntp clean test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=…3399…`:
+  - **BUILD SUCCESS**, Client 149/149.
+  - Server 352 test: 343 đạt, 9 bỏ qua (thuộc 3 cờ bên dưới).
+  - Gồm test chụp màn hình Client/Server (88 ảnh), test chặn màu cứng, `RbacMySqlTest` 8/8 trên MySQL thử nghiệm.
+- 9 test opt-in với `-Dstudyconnect.test.e2e=true -Dstudyconnect.test.mysql=true -Dstudyconnect.test.mysql.groups=true`
+  (cấu hình tạm trỏ DB thử nghiệm, xóa sau khi chạy): **9/9 đạt**, chạy lại trên mã cuối cùng.
+  - `MySqlWorkflowTest` 1, `CommittedUploadTest` 1, `DatabaseReadOnlyTest` 3, `MilestoneReadOnlyTest` 2,
+    `GroupFeaturesReadOnlyTest` 2.
+- `node n8n/tools/validate-workflows.mjs`: 10 tệp hợp lệ.
+- `node --test` 4 tệp test n8n: 45/45.
+- Extractor `python -m unittest discover -s tests`: 17/17.
+- `deploy/tests`: 15/15; `bash -n deploy/ci-deploy.sh`: hợp lệ.
+- Health check qua TLS thật (socket chỉ nhận TLS, chứng chỉ tự ký tạm): kết nối dạng rõ bị từ chối, PING qua TLSv1.3 → PONG.
+- Quét bí mật và IP trong thay đổi GĐ9: không có.
+- Tổng: 501 test Java (cả 9 test opt-in) và 77 test Node/Python, đều đạt.
+- **Chưa chạy được** (lý do ở `docs/TESTING_GUIDE.md` mục 6):
+  - Máy AI thật: Ollama, Qdrant, n8n với workflow v3, extractor qua Tailscale — workflow chưa import, `NEXORA_*` chưa đặt.
+  - OCR Tesseract và LibreOffice thật: máy này chưa cài.
+  - Database thật cổng 3308: không được phép động tới.
+  - Nhiều máy thật, micro/camera, DPI 125%/150% trên màn hình thật, deploy CI lên VPS.
+
+### Việc cần chủ dự án làm
+Danh sách theo thứ tự ở đầu `HANDOVER.md`. Tóm tắt:
+1. Xử lý MySQL 3308 trên VPS.
+2. Sao lưu.
+3. Áp dụng V10 → V15.
+4. Merge vào `main` (CI tự triển khai) và phát hành Client v4.
+5. Tạo SUPER_ADMIN.
+6. Import workflow 01–08 và cấu hình máy AI.
+7. Sao lưu theo lịch, TLS.
+8. Nghiệm thu tay.
+
+### Tệp thay đổi
+- `README.md`, `HANDOVER.md`, `CHANGELOG.md`, `IMPLEMENTATION_PROGRESS.md`.
+- `docs/`: thêm `ARCHITECTURE.md`, `DEPLOYMENT_GUIDE.md`, `SECURITY_GUIDE.md`, `N8N_WORKFLOWS.md`, `OCR_GUIDE.md`,
+  `TESTING_GUIDE.md`; cập nhật `UPGRADE_PLAN.md`.
+- `server`: `AiIndexingService` (bỏ qua định dạng extractor không đọc); test `RbacMySqlTest` (+1), `AiIndexingServiceTest` (+1),
+  `AiChatServiceTest` (giữ transport khi kiểm trạng thái chờ).
+- `client`: `AiAsianPanel` (bỏ trạng thái chờ đến muộn), test `AiAsianPanelTest` (+1).
+- `ai-document-extractor/extractor_core.py` (cảnh báo trang quét chưa OCR), `tests/test_extractor_core.py` (+1).
+- `n8n/README.md`, `docs/NEXORA_AI_GUIDE.md`, `docs/RBAC_GUIDE.md` (sửa/bổ sung cho khớp mã).
+- `deploy/runtime.py` (health check thử lại qua TLS), `deploy/tests/test_deployment.py` (+3); `.gitignore`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 8 (20/12/2026) — XONG MÃ/TEST, CHỜ NGHIỆM THU GIAO DIỆN TRÊN MÀN HÌNH THẬT
+
+Nhánh `feature/phase8-ui-theme` tách từ commit cuối của Giai đoạn 7 (`92b6331`). Các commit chỉ ở máy này: **chưa push,
+chưa động tới VPS hay database thật.** Không có migration, không đổi giao thức, không thêm dependency (FlatLaf đã có sẵn).
+
+Hướng dẫn: `docs/UI_GUIDE.md`.
+
+### Đã làm
+- **Design token chung (§36)**:
+  - `common/ui/DesignTokens` là bảng màu, cỡ chữ, khoảng cách, bo góc dùng chung cho Client và GUI Server. Trước đây
+    Server có bảng màu riêng.
+  - Màu là `ThemeColor`, đọc theo chế độ hiện tại mỗi lần vẽ. Các hằng cũ (`MainTheme.NAVY`, `TEAL`, `ServerTheme.*`,
+    `AuthTheme.*`) giữ tên và trỏ về token.
+  - Giữ màu thương hiệu (navy `#073B70`, xanh ngọc `#009B83`). Ở chế độ Sáng, chữ phụ, màu lỗi và màu thành công đậm
+    hơn một chút để đạt tương phản WCAG 4.5:1.
+  - Thay mọi màu viết cứng trong khoảng 60 lớp View của Client/Server bằng token. Màu cố ý giữ (màu loại tệp, mặt
+    trời trang trí, nền trong suốt) ghi chú `token-exempt`.
+  - Test chặn `HardcodedColorGuardTest` ở cả hai module.
+- **Sáng/Tối (§36)**:
+  - Client: nút mặt trăng/mặt trời trên thanh trên cùng; đổi ngay, lưu ở `~/.studyconnect/client-ui.properties`.
+  - GUI Server: "Cài đặt Server" → "Giao diện"; áp dụng khi lưu, lưu `ui.theme` trong `server.properties`.
+  - Đổi chế độ cập nhật cả màu trong nhãn HTML (`ThemeHtml`), popup đang ẩn, khung trả lời Nexora.
+  - Khung cuộc gọi luôn dùng nền tối ở cả hai chế độ.
+- **Trạng thái tải/trống/lỗi thống nhất**: `common/ui/StateView` (biểu tượng + tiêu đề + mô tả + nút "Thử lại" hoặc
+  thao tác). Đã dùng ở:
+  - Server: bảng chung `DataTablePanel`, bảng tài liệu quản trị, bảng Client đang kết nối, các bảng thống kê tài liệu.
+  - Client: Bảng xếp hạng, Đóng góp, Thư viện tài liệu, các mục Học tập, Thông báo, Lịch sử cuộc gọi, lịch sử Nexora,
+    bình luận, ba danh sách của Moderator Center.
+  - Lỗi tải có nút "Thử lại" chạy đúng thao tác tải lại sẵn có. Không có nút khi thiếu quyền hoặc màn hình không có
+    cách tải lại.
+- **Bảng quản trị (§38)**: `DataTablePanel` có thêm:
+  - Phân trang 100 dòng; sắp xếp trên toàn bộ dòng đã lọc trước khi chia trang.
+  - Nút xóa nhanh ô tìm kiếm.
+  - Menu chuột phải và phím Enter để xem chi tiết (`RowMenu`). Mục menu đi theo nút: ẩn theo quyền thì không hiện.
+  - "Làm mới" kiêm "Thử lại"; xuất CSV đủ mọi trang.
+  - Bảng tài liệu quản trị dùng chung `RowMenu`/`StateView`.
+  - Thao tác nguy hiểm vẫn qua hộp xác nhận hoặc ô ghi chú bắt buộc bấm OK như trước (đã rà từng thao tác).
+- **Trang "Tài khoản"** chuyển sang `DataTablePanel`:
+  - Bộ lọc vai trò đủ 4 vai trò hệ thống (trước chỉ có USER/ADMIN).
+  - Nút thao tác chỉ bấm được khi đã chọn dòng.
+  - Sửa lỗi cũ: ảnh đại diện không hiện sau khi tải xong.
+- **Điều hướng Client (§37)**: gộp "AI ASIAN" và "Học tập" thành mục **Nexora AI** với hai thẻ "Trò chuyện"/"Học tập".
+  Thẻ "Học tập" chỉ hiện khi Server bật tính năng. Không thêm mục "Cài đặt" vì chưa có màn hình tương ứng.
+- **Bố cục**:
+  - Sửa chữ bị cắt: chú thích thẻ số liệu dashboard ở 1280px, ghi chú trang AI/Bảo mật (`InfoCardPanel` tự xuống dòng).
+  - Dải dịch vụ dashboard không còn trống trước lần làm mới đầu.
+  - Biểu đồ hoạt động không chồng nhãn trục khi cửa sổ thấp.
+  - Nút sidebar Client có tên cho trình đọc màn hình.
+  - Ảnh trang trí dưới sidebar Client không còn đè lên menu khi cửa sổ thấp (tự ẩn khi thiếu chỗ). Ở chế độ Tối ảnh hòa
+    vào nền.
+  - Nút chính bị vô hiệu dùng nền chìm thay vì nền xanh ngọc với chữ mờ không đọc được.
+  - Khung cuộc gọi: viền "đang nói" và nhãn "mic tắt" dùng token riêng, luôn đủ tương phản trên nền video tối.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`
+  (MySQL thử nghiệm cục bộ, không phải database thật): **BUILD SUCCESS**.
+  - Client **148/148** (GĐ7: 138). Server **350 test: 341 đạt, 9 bỏ qua, 0 lỗi** (GĐ7: 334). 9 test bỏ qua vẫn là các
+    test opt-in cần database có dữ liệu thật hoặc Server E2E (`DatabaseReadOnly`, `GroupFeaturesReadOnly`,
+    `MilestoneReadOnly`, `CommittedUpload`, `MySqlWorkflow`).
+- Test mới hoặc mở rộng:
+
+  | Test | Kiểm tra |
+  |---|---|
+  | `DesignTokensTest` | tương phản WCAG cả hai chế độ, màu đổi theo chế độ |
+  | `ThemeHtmlTest` | đổi màu HTML khi đổi chế độ |
+  | `HardcodedColorGuardTest` (Client, Server) | không còn màu viết cứng ngoài lớp theme |
+  | `DataTablePanelTest` (+3) | phân trang + sắp xếp, trạng thái trống/lỗi/thử lại, menu chuột phải + Enter |
+  | `UserManagementPanelTest`, `DocumentAdminPanelTest` | bộ lọc vai trò, nút theo dòng chọn, trạng thái, menu |
+  | `ServerConfigTest` (+1) | `ui.theme` mặc định Sáng, chỉ nhận light/dark |
+  | `ModeratorCenterPanelStateTest` | đang tải/trống/lỗi có "Thử lại", thiếu quyền thì không |
+  | Test trạng thái các trang Client | Bảng xếp hạng, Đóng góp, Thư viện, Học tập, Thông báo, Lịch sử cuộc gọi, lịch sử Nexora |
+  | `ServerThemeRenderTest`, `ClientThemeRenderTest` (cờ GUI) | xem dưới |
+
+- **Chụp màn hình:**
+  - 14 trang GUI Server; màn hình đăng nhập và 7 trang Client (Bảng tin, Tin nhắn, Nhóm học tập, Tài liệu, Nexora AI
+    – Trò chuyện, Nexora AI – Học tập, Kiểm duyệt).
+  - Mỗi trang ở 4 biến thể: Sáng/Tối × 1280×720 (tỉ lệ 1.0) và 1920×1080 (tỉ lệ 1.5); tổng 56 + 32 ảnh. Ảnh được vẽ
+    theo tỉ lệ màn hình của máy test.
+  - Test kiểm độ sáng nền đúng chế độ, không có nhãn hoặc nút bị cắt chữ.
+  - `ClientThemeRenderTest` còn kiểm đổi chế độ khi đang chạy: chế độ được lưu, màu HTML đổi theo, popup đang ẩn cũng
+    đổi; giá trị hỏng trong file thì về Sáng.
+  - Đã xem ảnh bằng mắt và sửa thêm những lỗi test không bắt được (mục **Bố cục** ở trên; logo "Study" vô hình ở chế
+    độ Tối do mã màu trong HTML).
+- **Chưa chạy, và lý do:**
+  - Chưa mở ứng dụng thật trên màn hình 100%/125%/150% của Windows; test chỉ mô phỏng tỉ lệ phóng bằng `flatlaf.uiScale`.
+  - Không có trình đọc màn hình trên máy này; mới kiểm tên trợ năng bằng mã.
+  - 9 test opt-in như trên.
+
+### Việc cần chủ dự án làm
+1. Mở Client và GUI Server trên màn hình thật (100%, 125%, 150% của Windows), đổi Sáng/Tối, xem các trang chính và
+   cửa sổ cuộc gọi. Test tự động chỉ mô phỏng tỉ lệ phóng bằng `flatlaf.uiScale`.
+2. Báo lại nếu muốn chỉnh sắc độ nào: chỉ sửa ở `DesignTokens`, không sửa từng View.
+3. Còn từ các giai đoạn trước: V10–V15, workflow n8n GĐ4–6, secret AI, sao lưu, TLS, MySQL 3308 trên VPS.
+
+### Tệp thay đổi
+- `common`: thêm `ui/DesignTokens`, `ui/StateView`, `ui/ThemeHtml`.
+- `server`:
+  - thêm `view/ServerThemeManager`, `view/RowMenu`;
+  - sửa `ServerTheme`, `DataTablePanel`, `UserManagementPanel`, `DocumentAdminPanel`, `DashboardPanel`, `ServerFrame`,
+    `BarChartPanel`, `DocumentStatsPanel`, `InfoCardPanel`, `SettingsPanel`, `ServerController`,
+    `ServerConfig`, `ServerApplication`;
+  - test: `DesignTokensTest`, `ThemeHtmlTest`, `ServerThemeRenderTest`, `HardcodedColorGuardTest`,
+    `UserManagementPanelTest`, `DocumentAdminPanelTest`; mở rộng `DataTablePanelTest`, `ServerConfigTest`.
+- `client`:
+  - thêm `view/component/ThemeManager`, biểu tượng `moon.svg`, `sparkles.svg`;
+  - sửa `ClientApplication`, `MainTheme`, `AuthTheme`, `MainFrame`, `SidebarMenuButton` và khoảng 50 lớp View (thay màu
+    viết cứng, dùng `StateView`);
+  - test: `ClientThemeRenderTest`, `HardcodedColorGuardTest`, `ModeratorCenterPanelStateTest`, `StateViews` (hỗ trợ
+    test); thêm test trạng thái trong `DocumentStatsPanelsTest`, `DocumentLibraryPanelTest`, `LearningPanelsTest`,
+    `NotificationTextTest`, `CallHistoryDialogTest`, `AiAsianPanelTest`.
+- `docs/`: thêm `UI_GUIDE.md`; cập nhật `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 7 (20/12/2026) — XONG MÃ/TEST, CHỜ CẤU HÌNH SAO LƯU/TLS VÀ NGHIỆM THU
+
+Nhánh `feature/phase7-backup-security` tách từ commit Giai đoạn 6 (`b638f88`). Các commit chỉ ở máy này: **chưa push, chưa động tới VPS,
+database thật, Docker/n8n/Qdrant của máy AI.** Không có migration mới (V16 dự trù trong kế hoạch là không cần, lý do ở
+`docs/DATABASE_MIGRATION.md`).
+
+Hướng dẫn: `docs/BACKUP_RESTORE.md`, `docs/SECURITY_AUDIT.md`, `deploy/ai-stack/README.md`.
+
+### Đã làm
+- **Sao lưu (§27)**, gói `server/backup`:
+  - `MySqlDumper` đọc toàn bộ bảng, trigger, view trong một snapshot nhất quán. Không dùng `mysqldump`, nên không cần
+    cài thêm gì trên VPS.
+  - Tệp zip gồm SQL, tệp người dùng (`posts`, `avatars`, `library`, `ai`), cấu hình đã che bí mật, tên biến môi trường
+    (không có giá trị), snapshot Qdrant và workflow n8n (tùy chọn, không xuất credential).
+  - `manifest.json` ghi SHA-256 từng mục và số dòng từng bảng; có thêm tệp `.sha256` và `.json` trạng thái bên cạnh
+    tệp zip.
+  - Sao lưu thủ công và theo lịch (mặc định 02:00, có chạy bù). Sau mỗi lần sao lưu theo lịch, Server khôi phục thử,
+    chép ra ngoài máy chủ (kiểm lại SHA-256), rồi dọn bản cũ (30 ngày, luôn giữ tối thiểu 3 bản và bản đã khôi phục
+    thử gần nhất).
+  - Kiểm dung lượng trống trước khi sao lưu. Báo lỗi bằng sự kiện `BACKUP_FAILED` (Cao) và nhật ký Server.
+- **Khôi phục (§28)**:
+  - Kiểm checksum; hiện kế hoạch khôi phục (số dòng hiện tại so với số dòng sau khi khôi phục, cảnh báo schema khác,
+    tệp thiếu).
+  - Yêu cầu dừng TCP Server, gõ đúng tên bản sao lưu và nhập lại mật khẩu.
+  - Tự sao lưu trước khi khôi phục; bật chế độ bảo trì; nạp SQL qua danh sách câu lệnh cho phép (`MySqlRestorer`).
+    Nếu lỗi thì rollback database. Thư mục tệp cũ được đổi tên, không bị xóa.
+  - Có khôi phục thử vào database riêng: tên database phải khác database thật và chứa
+    restore/verify/test/scratch. Dữ liệu thử được xóa sau khi kiểm.
+  - Server không bao giờ tự khôi phục vào production.
+- **Chế độ bảo trì:** lưu bền ở `server-data/maintenance.json`. Khi bật, TCP chỉ nhận PING/CLIENT_HELLO/LOGOUT, File
+  Server từ chối, HTTP nội bộ trả 503, lịch sao lưu không chạy.
+- **`BackupTool`** (dòng lệnh): `verify`, `restore-test` (mật khẩu đọc từ biến môi trường), `extract` (chống zip-slip,
+  chỉ giải nén vào thư mục trống).
+- **TLS cho TCP 2006 và File 2007 (§31)**, ngay trên cổng cũ: Server nhận ra bắt tay TLS từ byte đầu tiên.
+  - Chế độ `off` (mặc định, như cũ) / `optional` / `required`; chỉ TLS 1.3/1.2. Keystore PKCS12; mật khẩu lấy từ
+    biến môi trường.
+  - Client bật bằng `STUDYCONNECT_TLS=on`. Kiểm chứng chỉ bằng ghim SHA-256 hoặc truststore, có kiểm tên máy. Không có
+    chế độ tin mọi chứng chỉ.
+- **Mã hóa media UDP (§31)**: AES-256-GCM của JDK, chống replay, đầu-cuối giữa các Client.
+  - Server cấp khóa ngẫu nhiên cho mỗi cuộc gọi; sự kiện phát cho cả nhóm không chứa khóa. Relay không giải mã.
+  - Giao thức lên **v4**. Cuộc gọi có Client cũ tham gia chạy dạng rõ như trước. Client cũ xin vào cuộc gọi nhóm đã mã
+    hóa được báo cần cập nhật.
+  - Khi cuộc gọi có khóa, gói dạng rõ bị bỏ.
+- **Giới hạn kết nối theo IP** cho TCP và File: mặc định 32 kết nối đồng thời và 120 kết nối mới mỗi phút. Kết nối bị
+  từ chối ghi sự kiện `CONNECTION_LIMITED`; có thể gỡ chặn ở Trung tâm bảo mật.
+- **Kiểm nội dung tệp tải lên (§32)**:
+  - Đính kèm bài viết và ảnh đại diện nay cũng kiểm chữ ký tệp (trước chỉ kiểm phần mở rộng).
+  - Gói Office bị từ chối khi có macro VBA hoặc ActiveX, dấu hiệu zip bomb, hoặc đường dẫn lạ bên trong; tệp doc/xls cũ
+    bị từ chối khi có VBA. Đã thêm định dạng webp.
+- **Xác thực lại (§30):** khôi phục dữ liệu yêu cầu nhập lại mật khẩu (audit `ADMIN_REAUTH`; lần sai được tính vào bộ
+  chống dò mật khẩu).
+- **Trung tâm bảo mật (§33)**, trang mới trên GUI Server (cần `SECURITY_VIEW`):
+  - Tổng quan: số liệu, trạng thái TLS/chứng chỉ/sao lưu/bảo trì, cảnh báo.
+  - Tìm sự kiện phía Server theo chữ, thời gian và mức độ.
+  - IP và tài khoản đang bị chặn, có nút Gỡ chặn (cần `SECURITY_MANAGE`, audit `SECURITY_UNBLOCK`).
+  - Phân tích bảo mật, chuyển từ trang Nhật ký kiểm toán sang.
+- **Trang Sao lưu & khôi phục** trên GUI Server (cần `BACKUP_MANAGE`): danh sách bản sao lưu, lịch sử khôi phục và các
+  thao tác, đều ghi audit `BACKUP_*` / `MAINTENANCE_*`. Hai trang mới dùng biểu tượng Lucide cùng kiểu với các trang
+  hiện có.
+- **Docker và cấu hình:**
+  - `deploy/ai-stack/docker-compose.yml`: n8n 2.45.7, Qdrant, extractor; **không có Ollama**. Cổng bind `AI_BIND_IP`
+    (mặc định 127.0.0.1). Volume external (dùng lại volume cũ). Có healthcheck, kèm `.env.example` và README chuyển đổi
+    an toàn.
+  - `deploy/vps/server.env.example` (mọi biến của Server).
+  - `deploy/vps/mysql-compose.example.yml` (MySQL bind localhost, có mật khẩu). Không sửa `docker-compose.yml` đang chạy.
+- **Rà soát bảo mật (§29):** `docs/SECURITY_AUDIT.md`, chỉ ghi phát hiện có bằng chứng trong repo. Phát hiện nghiêm
+  trọng nhất là MySQL root không mật khẩu, cổng 3308 publish trên mọi địa chỉ; cần kiểm tra trên VPS.
+- **Lỗi tìm được khi kiểm thử và đã sửa:**
+  - Cấu hình có chữ tiếng Việt làm sao lưu lỗi `UnmappableCharacterException` (ghi bằng ISO-8859-1); nay ghi UTF-8.
+  - `testRestore` cần kết nối database đang chạy, nên công cụ dòng lệnh không khôi phục thử được trên máy khác; nay
+    so với tên database ghi trong manifest.
+  - Ảnh đại diện không được kiểm chữ ký tệp (phát hiện khi rà soát).
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **138/138**. Server **334 test: 325 đạt, 9 bỏ qua, 0 lỗi**. 9 test bỏ qua là các test opt-in như trước: chỉ đọc
+    database thật (`DatabaseReadOnly`, `GroupFeaturesReadOnly`, `MilestoneReadOnly`) và E2E (`CommittedUpload`, `MySqlWorkflow`).
+  - Lần chạy trước khi thêm mã hóa media cũng đạt (Client 132, Server 330, 9 bỏ qua).
+- Test mới (Server):
+
+  | Test | Số test |
+  |---|---|
+  | `SqlScriptReaderTest` | 6 |
+  | `BackupServiceTest` | 15 |
+  | `BackupToolTest` | 1 |
+  | `MaintenanceRouterTest` | 1 |
+  | `ServerTlsTest` | 3 (TLS và Client cũ cùng cổng, `required` từ chối dạng rõ, keystore sai) |
+  | `ConnectionGuardTest` | 2 |
+  | `BackupMySqlTest` | 3 |
+
+  `BackupMySqlTest` chạy trên MySQL nháp. Nó sao lưu rồi khôi phục **từng giá trị** gồm emoji, nhị phân, JSON,
+  TIMESTAMP(3), BIT, DECIMAL, ENUM và cột sinh, cùng trigger, view, khóa ngoại và AUTO_INCREMENT. Nó cũng kiểm khôi
+  phục thật và rollback, và khôi phục thử schema StudyConnect V15 thật, cả qua `BackupTool`.
+- Test bổ sung (Server): `LoginRateLimiterTest` +1, `AdminConsoleServiceTest` +1, `DocumentTransferHandlerTest` +1,
+  `GroupMediaRouterTest` +1, `GroupCallServiceTest` +2, `ClientConnectionManagerTest` +1. `ServerMenuSmokeTest` kiểm
+  14 mục menu và các tab của hai trang mới.
+- Test mới (Client):
+  - `ClientTlsTest` 3: ghim đúng/sai, kiểm tên máy, chứng chỉ tự ký.
+  - `MediaEncryptionTest` 5: mã hóa; phát hiện sửa gói, sai kênh, sai người gửi; replay; cửa sổ; vào lại cuộc gọi;
+    giới hạn kích thước relay.
+  - `VideoTransportTest` +1: gửi hình mã hóa thật qua UDP loopback; bên sai khóa không hiện được hình.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): database tạm `sc_backup_*` được xóa sau test.
+- Compose: kiểm cú pháp YAML và kiểm mọi cổng mặc định bind 127.0.0.1, không có service Ollama.
+- Quét bí mật trên toàn bộ thay đổi: không có mật khẩu, token hay khóa thật; không có `.env` thật.
+- **Chưa chạy, và lý do:**
+  - `docker compose config/up`: máy này không có Docker.
+  - Sao lưu/khôi phục trên MySQL 8.4 của VPS, snapshot Qdrant và export n8n thật: không truy cập VPS/máy AI. Test chỉ
+    dùng dịch vụ giả cho phần Qdrant/n8n.
+  - TLS qua Internet với chứng chỉ thật; gọi thoại/video mã hóa giữa nhiều máy thật.
+  - Nghiệm thu GUI bằng tay.
+
+### Việc cần chủ dự án làm
+1. **Kiểm tra MySQL trên VPS** (`docs/SECURITY_AUDIT.md`, mục 1): nếu cổng 3308 mở ra Internet thì xử lý trước tiên.
+2. Sao lưu:
+   - Tạo database khôi phục thử và tài khoản riêng; đặt `STUDYCONNECT_BACKUP_VERIFY_DB_*`.
+   - Đặt thư mục ngoài máy chủ `STUDYCONNECT_BACKUP_OFFSITE_DIR` (tùy chọn).
+   - Đặt `NEXORA_N8N_API_URL/KEY` và `NEXORA_QDRANT_*` nếu muốn sao lưu cả n8n/Qdrant.
+   - Trên GUI Server bấm **Sao lưu ngay** rồi **Khôi phục thử** (`docs/BACKUP_RESTORE.md`).
+3. TLS:
+   - Tạo keystore bằng `keytool`, đặt `STUDYCONNECT_TLS_KEYSTORE(_PASSWORD)` và `server.tls.mode=optional`.
+   - Phát hành Client có `STUDYCONNECT_TLS=on` và `STUDYCONNECT_TLS_PIN`.
+   - Khi mọi Client đã cập nhật, chuyển sang `required`.
+4. Phát hành Client mới (giao thức v4) cho mọi người để cuộc gọi được mã hóa. Thử gọi 1–1 và gọi nhóm giữa hai máy thật.
+5. Máy AI (tùy chọn): chuyển sang `deploy/ai-stack` theo README, sau khi sao lưu workflow và snapshot Qdrant.
+6. Còn từ các giai đoạn trước: V10–V15, workflow GĐ4–6, secret nội bộ AI, `ai.http.bind.host` = IP Tailscale.
+
+### Tệp thay đổi
+- `common`: thêm `MediaCrypto`; sửa `ProtocolInfo` (v4), `GroupMediaPacket`, `CallDTO`, `GroupCallDTO`.
+- `server`:
+  - thêm `backup/*`: `BackupService`, `BackupScheduler`, `BackupSettings`, `BackupManifest`, `BackupRecord`,
+    `BackupException`, `BackupTool`, `MaintenanceMode`, `MySqlDumper`, `MySqlRestorer`, `RemoteExports`,
+    `SqlScriptReader`;
+  - thêm `network/guard/ServerTls`, `network/guard/ConnectionGuard`, `controller/SecurityBackupPages`,
+    `view/SecurityCenterPanel`, `view/BackupPanel`, biểu tượng `database.svg`, `lock.svg`;
+  - sửa `ServerController`, `ServerFrame`, `AuditPanel`, `RequestRouter`, `ClientHandler`, `TCPServer`,
+    `ClientConnectionManager`, `FileTransferServer`, `FileUploadHandler`, `DocumentTransferHandler`,
+    `InternalAiHttpServer`, `GroupCallService`, `AdminConsoleService`, `LoginRateLimiter`, `AuthService`,
+    `SecurityEventDAO`, `AuditLogDAO`, `UserDAO`, `ServerConfig`;
+  - test: các test ở trên.
+- `client`:
+  - thêm `network/ClientTls`, `network/udp/MediaEncryption`;
+  - sửa `TCPClient`, `FileTransferClient`, `AudioCallService`, `VideoTransport`, `GroupAudioSession`,
+    `GroupVideoSession`, `CallController`, `GroupCallController`;
+  - test `ClientTlsTest`, `MediaEncryptionTest`, `VideoTransportTest`.
+- `deploy/ai-stack/` (compose, `.env.example`, README); `deploy/vps/` (`server.env.example`, `mysql-compose.example.yml`).
+- `docs/`: thêm `BACKUP_RESTORE.md`, `SECURITY_AUDIT.md`; cập nhật `RBAC_GUIDE.md`, `DATABASE_MIGRATION.md`,
+  `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 6 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V15, IMPORT WORKFLOW 07/08 VÀ NGHIỆM THU
+
+Nhánh `feature/phase6-ai-moderation` tách từ commit Giai đoạn 5 (`0ecd6fc`). Commit cục bộ, **chưa push, chưa động tới VPS,
+n8n, Ollama, Qdrant hoặc database thật.** Hướng dẫn: `docs/AI_ADMIN_GUIDE.md`, `n8n/README.md` (mục "Workflow hỗ trợ quản trị v3").
+
+### Đã làm
+- **Migration V15** (`V15__ai_insight.sql`, cũng thêm vào `database.sql`): `ai_moderation_reviews` (đề xuất kiểm duyệt) và
+  `ai_security_reports` (báo cáo bảo mật). Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V15 (bổ sung luôn mô tả V14
+  còn thiếu từ GĐ5); `SchemaFeatures.aiInsight()` tự bật trong 60 giây.
+- **Nexora gợi ý kiểm duyệt (§22)** – `service/insight/InsightService`:
+  - Cần `REPORT_HANDLE` (xem: `REPORT_VIEW`); báo cáo phải đang mở; một phân tích đang chạy mỗi báo cáo; 30 yêu cầu/giờ mỗi người;
+    không tính vào hạn mức hỏi đáp cá nhân. Ghi `audit_logs` (`MODERATION_AI_ANALYZE`) và `ai_jobs` (loại `MODERATION`).
+  - Bằng chứng do Server đếm: báo cáo cùng nội dung, người báo cáo, tuổi/trạng thái tài khoản, tần suất đăng, nội dung trùng 7 ngày,
+    lịch sử cảnh báo/hạn chế/ẩn-xóa, số lần bị báo cáo 90 ngày, số liên kết, tài liệu chưa lập chỉ mục. Không đọc email.
+  - `SecretRedactor` che mật khẩu, token, grant AI, JWT, chuỗi kết nối có mật khẩu, khóa riêng, chuỗi hex/base64 dài trước khi gửi.
+  - `InsightValidator` kiểm tra lại nhãn, mức độ, độ tin cậy, đề xuất; "không vi phạm" luôn đi với "không cần xử lý". Phạm vi đã đọc
+    (toàn bộ / trích đoạn / chỉ mô tả) do Server xác định lại.
+  - **AI không xử lý gì**: dịch vụ không có quyền gọi ModerationService; kiểm duyệt viên vẫn tự bấm nút. Quyết định cuối cùng được
+    đối chiếu từ `moderation_actions` (thao tác mạnh nhất sau lúc yêu cầu) để tính tỉ lệ trùng đề xuất.
+- **Phân tích bảo mật (§23)** – `SecuritySignals`: 12 luật cố định trên `security_events` (dò mật khẩu theo IP, thử nhiều tài khoản,
+  một tài khoản bị thử từ nhiều IP, thành công sau nhiều lần sai, tài khoản quản trị đăng nhập từ IP mới, bị tạm chặn, thử tài
+  khoản bị khóa, dò quyền, đăng nhập quản trị bị từ chối, tải tệp bị từ chối, kết nối File Server bất thường, cấp quyền quản trị).
+  Mức rủi ro theo luật; AI chỉ viết báo cáo (Markdown: tóm tắt, phát hiện, giải thích, đề xuất khắc phục, báo cáo sự cố), không
+  quyết định chặn/cho phép. Báo cáo lưu kèm đúng dữ liệu đã gửi, xem/xuất Markdown (ghi audit `SECURITY_REPORT_EXPORT`).
+  - Server ghi thêm sự kiện: `LOGIN_SUCCEEDED` (INFO), `UPLOAD_REJECTED`, `FILE_CONNECTION_REJECTED/ABORTED` (File Server báo lỗi
+    qua `setFailureListener`); `SecurityEventThrottle` gộp sự kiện lặp trong 1 phút để không bị ghi ồ ạt khi bị dội.
+- **Dashboard AI (§24)** – GUI Server → Quản lý Nexora AI → Tổng quan: model, trạng thái n8n/Ollama/Qdrant/extractor, hàng đợi,
+  hạn mức, số yêu cầu 24 giờ/7 ngày (thành công/lỗi/hủy/thời gian trung bình) và theo loại từ `ai_jobs`, tài liệu đã lập chỉ
+  mục/đang xử lý/lỗi, trang OCR, số tóm tắt/đề/thẻ đã tạo, URL workflow. Tab mới **Theo người dùng** (`ai_usage` 30 ngày). Token/chi
+  phí ghi "Không hỗ trợ" (Ollama qua n8n không trả về), không ước lượng. Sửa `AiJobDAO.summarySince` dùng `DatabaseTime`.
+- **Giao thức v3** (`FEATURE_AI_MODERATION`): `MODERATION_AI_ANALYZE`, `MODERATION_AI_REVIEWS`; sự kiện `MODERATION_AI_UPDATED` chỉ
+  gửi cho người yêu cầu. Client cũ nhận lời nhắc cập nhật.
+- **Client – Moderator Center**: thẻ **Nexora gợi ý** trong chi tiết báo cáo (chỉ hiện khi Server bật): nhận định, mức độ, độ tin
+  cậy, đề xuất, lý do, dấu hiệu Server đếm, phạm vi đã đọc, quyết định cuối cùng; nút Phân tích bằng Nexora / Phân tích lại theo
+  quyền và trạng thái; luôn ghi "AI chỉ gợi ý, có thể sai".
+- **GUI Server**: Kiểm duyệt → nút **Nexora gợi ý** và tab **Đề xuất của Nexora** (lọc theo trạng thái, trùng/khác quyết định, tỉ
+  lệ trùng); Nhật ký kiểm toán → tab **Phân tích bảo mật** (khoảng 1 giờ–7 ngày, phát hiện, báo cáo AI, xem/xuất Markdown).
+- **n8n – đủ 8 workflow (§25–26)**: thêm `07 - Content Moderation (v3)` (đọc thêm trích đoạn Qdrant đúng tài liệu nếu đã lập chỉ
+  mục, `format` JSON schema, chống prompt injection bằng thẻ dữ liệu) và `08 - Security Analysis (v3)`. Sinh từ `n8n/code/insight`
+  bằng `build-workflows.mjs`, không chứa credential, không tự kích hoạt, timeout 290 giây. Thêm `n8n/.env.example`; README giải
+  thích số workflow (8 tệp, không dùng sub-workflow) và hướng dẫn import từng bước.
+- `.gitignore` chặn `.env`/`*.env` (vẫn cho phép `*.env.example`).
+- **Lỗi tìm được khi kiểm thử và đã sửa:** `InsightValidator` ném `NullPointerException` khi model không trả trường `coverage`
+  (`Set.of(...).contains(null)`), làm đề xuất bị đánh dấu thất bại. Phát hiện nhờ test qua socket.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **129/129**. Server **296 test, 287 đạt, 9 bỏ qua (các test chỉ-đọc trên database thật, opt-in như trước), 0 lỗi**.
+  - Lần chạy đầu có 1 lỗi: `ServerMenuSmokeTest` ghi cứng danh sách tab trang Kiểm duyệt, chưa có tab mới "Đề xuất của Nexora".
+    Đã cập nhật test, kiểm thêm tab "Phân tích bảo mật" và "Theo người dùng", rồi chạy lại toàn bộ.
+  - Mới (Server): `SecretRedactorTest` 3, `InsightValidatorTest` 6, `SecuritySignalsTest` 5, `SecurityEventThrottleTest` 2,
+    `InsightServiceTest` 10, `ModerationAiSocketTest` 3 (TCP thật), `InsightMySqlTest` 4 (MySQL nháp có V15).
+  - Mới (Client): `ModeratorCenterPanelTest` +3 (thẻ Nexora, quyền nút phân tích), `ModerationControllerTest` 3 (Server giả: tải đề
+    xuất, yêu cầu phân tích, sự kiện cập nhật, lỗi Server, Server cũ không nhận lệnh AI, không gửi thao tác xử lý).
+- `node --test n8n/tests/*.test.mjs` (chat, ingest, learn, insight): **45/45**. Mới `insight.test.mjs` 9: kiểm tra đầu vào, bỏ khóa
+  thống kê lạ, thẻ dữ liệu giả trong nội dung bị gỡ, trích đoạn Qdrant theo thứ tự và giới hạn, phạm vi đọc, chuẩn hóa nhãn, JSON
+  hỏng → 502, model chưa cài → 422, cấu hình webhook/timeout/không credential.
+- `node n8n/tools/validate-workflows.mjs`: 10 tệp `ok` (8 v3 + 2 v2; v2 vẫn cảnh báo tham chiếu credential id như trước).
+  `build-workflows.mjs --check`: không lệch.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): chạy V15 hai lần (chạy lại an toàn). Dữ liệu thử của `InsightMySqlTest` đã được xóa sau khi chạy.
+- Quét bí mật trên toàn bộ thay đổi: không có token, mật khẩu, khóa, IP/cổng viết cứng trong mã chính; không có `.env` thật.
+- Ảnh kiểm tra bố cục (render offscreen 1:1): thẻ Nexora gợi ý trong Moderator Center, tab Đề xuất của Nexora, tab Phân tích bảo mật.
+- **Chưa chạy, và lý do:**
+  - Workflow 07/08 trong n8n thật với Ollama/Qdrant: máy này không truy cập được máy AI.
+  - Chất lượng nhận định và báo cáo của Qwen 3.5 9B: cần chạy trên máy AI với báo cáo thật, rồi xem tỉ lệ trùng trong tab
+    Đề xuất của Nexora.
+  - Không chạy V15 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay trên nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V15 sau V10–V14 (`docs/DATABASE_MIGRATION.md`).
+2. n8n: sao lưu workflow đang chạy, import `studyconnect-v3-content-moderation.json` và `studyconnect-v3-security-analysis.json`,
+   gán Header Auth cho node Webhook (và `api-key` cho `Scroll Document` nếu Qdrant có khóa), kích hoạt (`n8n/README.md`).
+3. VPS: đặt `NEXORA_MODERATION_URL`, `NEXORA_SECURITY_URL` (qua Tailscale). Nếu đổi `ai.insight.timeout.seconds`, chỉnh cả timeout
+   workflow trong n8n.
+4. Còn từ các giai đoạn trước: V10–V14, workflow GĐ4/GĐ5, đổi secret nội bộ AI, `ai.http.bind.host` = IP Tailscale, extractor có
+   Tesseract/LibreOffice, `STUDYCONNECT_NUM_CTX`/`STUDYCONNECT_OLLAMA_THINK=false`.
+5. Nghiệm thu theo mục "Triển khai" và "Kiểm thử" trong `docs/AI_ADMIN_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`: thêm `AiReviewDTO`; sửa `ActionType`, `ProtocolInfo`, `ServerEventType`.
+- `server`:
+  - thêm `service/insight/*` (`InsightService`, `InsightSettings`, `InsightValidator`, `SecretRedactor`, `SecuritySignals`),
+    `InsightStore`, `InsightDAO`, `security/SecurityEventThrottle`, `V15__ai_insight.sql`;
+  - sửa `RequestRouter`, `ActionPermissions`, `AiGateway` (đích `INSIGHT`), `AuthService`, `FileTransferServer`, `ServerController`,
+    `ModerationPanel`, `AuditPanel`, `AiMonitorPanel`, `DataTablePanel`, `AiJobStore/DAO`, `SchemaFeatures`, `SchemaStatus`,
+    `ServerConfig`, `database.sql`;
+  - test: thêm `InMemoryInsightStore` và các test ở trên; sửa `ServerMenuSmokeTest`.
+- `client`: thêm `view/moderation/NexoraReviewCard`, test `ModerationControllerTest`; sửa `ModeratorCenterPanel`,
+  `ModerationController`, `ModerationClientService`, `ModeratorCenterPanelTest`.
+- `n8n`: thêm `code/insight/*`, `tests/insight.test.mjs`, `.env.example`, 2 tệp `workflows/studyconnect-v3-{content-moderation,security-analysis}.json`;
+  sửa `tools/build-workflows.mjs`, `README.md`.
+- Khác: `.gitignore`, `.github/workflows/ai-ci.yml` (chạy thêm `insight.test.mjs`); `docs/`: thêm `AI_ADMIN_GUIDE.md`, cập nhật
+  `DATABASE_MIGRATION.md` (V15), `NEXORA_AI_GUIDE.md`, `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 5 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V14, IMPORT WORKFLOW VÀ NGHIỆM THU
+
+Nhánh `feature/phase5-ai-learning` tách từ commit Giai đoạn 4 (`2f05ed4`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n,
+Ollama, Qdrant hoặc database thật.** Hướng dẫn: `docs/AI_LEARNING_GUIDE.md`, `n8n/README.md` (mục "Workflow học tập v3").
+
+### Đã làm
+- **Migration V14** (`V14__ai_learning.sql`, cũng thêm vào `database.sql`): 10 bảng mới cho tóm tắt, đề/câu hỏi/bài làm/câu trả lời,
+  bộ thẻ/thẻ/lịch ôn/nhật ký ôn, tùy chọn gợi ý. Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V14;
+  `SchemaFeatures.aiLearning()` tự bật trong 60 giây.
+- **Server – `service/learning`:**
+  - `LearningGenerator`: hàng đợi riêng (làn LEARNING của `AiGateway`, không chặn câu hỏi chat). Kiểm tra quyền nguồn qua
+    `AiAccess` hoặc quyền sở hữu hội thoại, quota ngày dùng chung với chat, grant ngắn hạn đúng nguồn. Hủy được cả khi đang gọi
+    HTTP. Khi khởi động lại, đánh dấu yêu cầu dở là thất bại. Đẩy kết quả bằng `LEARNING_UPDATED`.
+  - `LearningContentValidator`: kiểm tra JSON model trả về trước khi lưu: lựa chọn, đáp án, câu trùng, độ dài, trang. Nếu còn dưới
+    một nửa số mục hợp lệ thì từ chối cả yêu cầu.
+  - `QuizService`: chế độ Kiểm tra không gửi đáp án/giải thích trước khi nộp; chế độ Luyện tập trả đáp án từng câu và khóa câu đã
+    trả lời. Server chấm điểm. Có làm tiếp, làm lại và lịch sử.
+  - `FlashcardService` + `SpacedRepetition`: tự tạo/sửa/xóa thẻ, lịch ôn kiểu SM-2 rút gọn tính ở Server, ghi từng lượt ôn.
+  - `RecommendationService`: phần thống kê bằng SQL đúng quyền xem của thư viện; phần nội dung tương tự qua Qdrant chạy nền, cache
+    30 phút. Lịch sử xem/tải **chỉ dùng khi người dùng bật**. Mọi kết quả được kiểm tra lại quyền xem, kèm lý do gợi ý.
+  - `LearningService`: danh sách/chi tiết/đổi tên/xóa, thống kê 7 ngày và chuỗi ngày học (SQL), trạng thái workflow.
+- **Sửa lỗi phát hiện khi làm V14:**
+  - So sánh mốc thời gian Java với cột MySQL tự ghi giờ dùng `DatabaseTime` (`NOW(3) - INTERVAL ? MICROSECOND`), không phụ thuộc
+    `serverTimezone`. Áp dụng cho `AiJobDAO`/`AiConversationDAO` của V13.
+  - Phục hồi lúc khởi động (`failInterrupted`/`failPending`) chỉ đánh dấu yêu cầu tạo **trước** lúc khởi động, không chạm vào
+    yêu cầu mới.
+  - `AiGateway`:
+    - tách làn INTERACTIVE/LEARNING/BACKGROUND, mỗi đích có bộ ngắt mạch riêng;
+    - `HttpAiTransport` trả 422 thành lỗi REJECTED kèm thông báo của workflow (không thử lại).
+- **Giao thức v3** (`FEATURE_AI_LEARNING`): `LEARNING_*`, `SUMMARY_*`, `QUIZ_*`, `FLASHCARD_*`, `RECOMMENDATION_LIST`; sự kiện
+  `LEARNING_UPDATED`. Quyền:
+  - tóm tắt: `AI_CHAT`;
+  - tạo đề: `AI_GENERATE_QUIZ`;
+  - tạo thẻ: `AI_GENERATE_FLASHCARD`;
+  - gợi ý: `DOCUMENT_DOWNLOAD`;
+  - phần còn lại: đăng nhập, chỉ chạm dữ liệu của chính mình.
+- **n8n v3 – 4 workflow mới** (sinh từ `n8n/code/learn` bằng `tools/build-workflows.mjs`, không chứa credential):
+  - **Tóm tắt**: đọc hết tài liệu theo trang (OCR khi cần), chia phần theo `STUDYCONNECT_NUM_CTX`, ghi chú từng phần, gộp theo nhóm,
+    rồi viết bản cuối. Trả về phạm vi thật (`pagesCovered/pagesTotal`, số phần, trang OCR, bị cắt). Dừng nếu dưới 80% số phần
+    thành công. Có 8 kiểu tóm tắt và 3 ngôn ngữ.
+  - **Trắc nghiệm / Thẻ ghi nhớ**: nguồn là tài liệu, tệp, chủ đề hoặc hội thoại. Chọn đoạn rải đều theo khoảng trang. Model được
+    gọi lần lượt từng phần với `format: json`, rồi chuẩn hóa đáp án, bỏ trùng, kiểm tra trang.
+  - **Gợi ý**: kiểm tra grant `openScope`, tạo embedding hồ sơ quan tâm, tìm trong Qdrant theo `source_type=document`, lấy điểm cao
+    nhất theo tài liệu, loại tài liệu đã xem.
+  - Chung: xác thực webhook, mã lỗi 400/422/503 nhất quán, correlation ID, giới hạn thời gian theo Server, `think` mặc định tắt
+    (`STUDYCONNECT_OLLAMA_THINK`).
+- **Client – trang Học tập** (menu "Học tập", chỉ hiện khi Server có tính năng):
+  - Tab **Tóm tắt**: hiện phạm vi đã đọc, cảnh báo khi bị cắt hoặc có trang OCR. Hiển thị Markdown/công thức an toàn. Có Sao chép,
+    tạo đề/thẻ từ bản tóm tắt.
+  - Tab **Trắc nghiệm**: làm bài, thanh tiến độ, bảng câu, phím tắt, Kiểm tra/Luyện tập, nộp bài, xem lại có lọc câu sai, làm tiếp,
+    làm lại, lịch sử.
+  - Tab **Thẻ ghi nhớ**:
+    - tạo bằng AI hoặc tự tạo; thêm/sửa/xóa thẻ;
+    - ôn thẻ đến hạn / tất cả / thẻ chưa nhớ;
+    - lật thẻ bằng Space; tự đánh giá bằng phím 1/2, chờ Server ghi rồi mới chuyển thẻ;
+    - chỉ số Tổng thẻ / Đến hạn / Mới / Đã thuộc.
+  - Tab **Gợi ý tài liệu**: chủ đề quan tâm, ô bật dùng lịch sử, lý do gợi ý, Xem trước, Học với Nexora.
+  - Tab **Thống kê**: 12 chỉ số và biểu đồ 7 ngày từ Server ("--" khi chưa có dữ liệu, không hiện số giả).
+  - Hộp thoại tạo nội dung: chọn nguồn từ thư viện/tệp/chủ đề/hội thoại, đặt tùy chọn, kiểm tra dữ liệu nhập trước khi gửi.
+  - Lối vào khác: nút **Học với Nexora** trong thư viện (cả tab Tài liệu của nhóm); mục **Tạo thẻ / Tạo đề từ cuộc trò chuyện**
+    trong menu lịch sử Nexora.
+  - `MainFrame` mở trang Nexora theo tên trang, không theo vị trí menu, nên không lệch khi thêm menu mới.
+- **GUI Server:** mục Dịch vụ ghi trạng thái 4 URL workflow học tập. Trang Quản lý Nexora AI có nhãn cho các loại việc học tập.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **123/123**. Mới: `LearningPanelsTest` 10, `LearningControllerTest` 7 (Server giả: tải trang, tạo tóm tắt, bị từ chối,
+    sự kiện xong việc, gợi ý ngữ nghĩa, đóng controller).
+  - Server **263 test, 254 đạt, 9 bỏ qua (opt-in như trước), 0 lỗi**. Mới:
+    - `LearningContentValidatorTest` 7, `SpacedRepetitionTest` 4, `LearningServiceTest` 15, `LearningSocketTest` 4;
+    - `LearningMySqlTest` 5 trên MySQL nháp.
+    - `AiMySqlTest` 3/3 (sửa theo chữ ký phục hồi mới), `AiChatServiceTest`, `ActionPermissionsTest`, `NexoraConversationSocketTest`,
+      `ServerMenuSmokeTest` vẫn đạt.
+- `node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs n8n/tests/learn.test.mjs`: **36/36**. Mới: `learn.test.mjs` 21, chạy
+  từng Code node bằng dữ liệu giả lập. Các tình huống:
+  - tài liệu dài 40 trang được đọc hết; tài liệu bị cắt;
+  - phần lỗi làm giảm phạm vi; dưới 80% thì 503; model sai tên;
+  - chọn đoạn theo khoảng trang; chuẩn hóa đáp án; bỏ trùng;
+  - xếp hạng gợi ý; ngân sách ký tự theo `num_ctx`.
+- `node n8n/tools/validate-workflows.mjs`: 8 workflow `ok` (bản v2 vẫn có cảnh báo tham chiếu credential id như trước).
+  `build-workflows.mjs --check`: không lệch mã nguồn.
+- MySQL 8.0.44 nháp (127.0.0.1:3399): múi giờ phiên +07:00, trong khi URL JDBC ghi `serverTimezone=UTC`, để tái hiện lệch múi giờ.
+  Chạy V14 hai lần; `LearningMySqlTest` 5/5 (hạn ôn, phục hồi lúc khởi động), `AiMySqlTest` 3/3.
+- Ảnh kiểm tra bố cục (render offscreen, tỉ lệ 1:1): 5 tab Học tập và hộp thoại tạo đề/tóm tắt. Đã sửa dòng mô tả thừa dấu "•"
+  và chữ "Không có nguồn" ở bộ thẻ tự tạo.
+- **Chưa chạy, và lý do:**
+  - 4 workflow học tập trong n8n thật với Ollama/Qdrant: máy này không truy cập được máy AI.
+  - Chất lượng đề/thẻ/tóm tắt do Qwen 3.5 9B sinh ra, thời gian tóm tắt tài liệu dài thật trên GPU của máy AI: cần chạy trên máy AI.
+  - OCR thật trên tài liệu scan (Tesseract chưa cài trên máy này).
+  - Không chạy V14 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay trên nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V14 sau V10–V13 (`docs/DATABASE_MIGRATION.md`).
+2. n8n: import 4 workflow học tập, gán credential (Header Auth của webhook, Ollama/Qdrant nếu dùng credential), kích hoạt
+   (`n8n/README.md`). Không cần tắt workflow đang chạy.
+3. VPS: đặt `NEXORA_SUMMARY_URL`, `NEXORA_QUIZ_URL`, `NEXORA_FLASHCARD_URL`, `NEXORA_RECOMMEND_URL`. Nếu đổi `ai.summary.timeout.seconds`
+   hoặc `ai.learning.timeout.seconds`, chỉnh cả "Timeout Workflow" trong n8n.
+4. Máy AI: giữ `STUDYCONNECT_NUM_CTX` đúng `num_ctx` model chạy được (mặc định 8192). Để `STUDYCONNECT_OLLAMA_THINK=false` trừ khi
+   muốn model "suy nghĩ" (chậm hơn nhiều).
+5. Còn từ các giai đoạn trước: V10–V13, cấu hình máy AI/n8n theo GĐ4, đổi secret nội bộ AI, `ai.http.bind.host` = IP Tailscale.
+6. Nghiệm thu theo mục "Triển khai và nghiệm thu" trong `docs/AI_LEARNING_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`:
+  - thêm `LearningCommandDTO`, `LearningSourceDTO`, `LearningEventDTO`, `LearningStatusDTO`, `LearningStatsDTO`, `AiSummaryDTO`,
+    `QuizDTO`, `QuizQuestionDTO`, `QuizAttemptDTO`, `FlashcardDTO`, `FlashcardDeckDTO`, `RecommendationDTO`;
+  - sửa `ActionType`, `ProtocolInfo`, `ServerEventType`.
+- `server`:
+  - thêm `service/learning/*`, `LearningStore`, `LearningDAO`, `DatabaseTime`, `V14__ai_learning.sql`;
+  - sửa `RequestRouter`, `ActionPermissions`, `SchemaFeatures`, `SchemaStatus`, `ServerConfig`, `ServerController`, `AiMonitorPanel`,
+    `AiGateway`, `HttpAiTransport`, `AiHealthMonitor`, `AiChatService`, `AiJobStore/DAO`, `AiConversationStore/DAO`, `database.sql`;
+  - test: thêm `InMemoryLearningStore` và các test ở trên; sửa `InMemoryAiJobStore`, `InMemoryAiConversationStore`, `AiMySqlTest`.
+- `client`:
+  - thêm `LearningClientService`, `LearningController`, `view/learning/*` (`LearningPage`, `LearningUi`, `LearningGenerateDialog`,
+    `SummaryPanel`, `QuizPanel`, `QuizPlayer`, `FlashcardPanel`, `FlashcardStudy`, `RecommendationPanel`, `LearningStatsPanel`) và test;
+  - sửa `MainFrame`, `AuthController`, `DocumentLibraryPanel`, `AiAsianPanel`, `AiMessageView`.
+- `n8n`:
+  - thêm `code/learn/*`, `tests/learn.test.mjs`, 4 tệp `workflows/studyconnect-v3-{summarize-document,generate-quiz,generate-flashcard,recommend-document}.json`;
+  - sửa `code/shared/config.js`, `tools/build-workflows.mjs`, `README.md`; sinh lại 2 workflow v3 cũ vì `config.js` đổi.
+- Khác:
+  - `.github/workflows/ai-ci.yml` (chạy thêm `learn.test.mjs`);
+  - `docs/`: thêm `AI_LEARNING_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V14), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 4 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V13, CẤU HÌNH MÁY AI VÀ NGHIỆM THU
+
+Nhánh `feature/phase4-ai` tách từ commit Giai đoạn 3 (`5dcc9ba`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n, Ollama, Qdrant
+hoặc database thật.** Hướng dẫn: `docs/NEXORA_AI_GUIDE.md`, `n8n/README.md`, `ai-document-extractor/README.md`.
+
+### Đã làm
+- **Migration V13** (`V13__nexora_ai.sql`, cũng thêm vào `database.sql`): `ai_conversations`, `ai_messages`, `ai_jobs`, `ai_usage`,
+  `ai_document_index`. Chỉ thêm bảng, chạy lại an toàn. `SchemaStatus` yêu cầu V13; `SchemaFeatures.nexoraAi()` tự bật trong 60 giây.
+- **Server – `service/ai`:**
+  - `AiGateway`: 2 làn (câu hỏi ưu tiên hơn lập chỉ mục), giới hạn hàng đợi và số câu chờ mỗi người, thử lại có giới hạn chỉ cho lỗi
+    tạm thời, bộ ngắt mạch riêng CHAT/INGEST, hủy được cả khi đang gọi HTTP, ghi lỗi gần đây.
+  - `AiChatService`: hội thoại lưu ở Server (danh sách/tìm/xem/đổi tên/xóa), gửi/hủy/thử lại, quota ngày, lịch sử có giới hạn, grant
+    ngắn hạn theo đúng nguồn, kiểm tra lại nguồn trích dẫn trước khi lưu (chặn câu trả lời dựa trên nguồn không được xem), phục hồi
+    yêu cầu dở khi khởi động lại, đẩy kết quả bằng `AI_JOB_UPDATED`.
+  - `AiAccess`: một chỗ duy nhất quyết định nguồn AI được dùng (tệp AI riêng, tệp bài viết, tài liệu thư viện).
+  - `AiIndexingService`: đồng bộ thư viện ↔ Qdrant (duyệt → index, xóa → remove, ẩn → chặn lúc hỏi), nạp bù, lập chỉ mục lại.
+  - `AiHealthMonitor`: dò n8n/Ollama/Qdrant/extractor; đọc Vision từ `/api/show`, OCR/LibreOffice từ `/capabilities`.
+- **HTTP nội bộ:** `/internal/ai/rag/filter` (lọc kết quả Qdrant theo quyền hiện tại), `/internal/ai/documents/{id}/metadata|content`
+  (theo grant, chặn tài liệu ẩn và đường dẫn lạ).
+- **Tải tệp cho AI:** mọi định dạng của `AiFormats` (PDF, Office mới/cũ, văn bản, mã nguồn, ảnh); Server kiểm tra chữ ký nội dung
+  thật, UTF-8 cho văn bản, tên tệp, dung lượng; MIME do Server đặt; ghi qua tệp tạm, tệp bị từ chối được xóa.
+- **Giao thức v3** (`FEATURE_AI_CONVERSATIONS`): `AI_STATUS`, `AI_CONVERSATION_LIST/GET/RENAME/DELETE`, `AI_CHAT_SEND/CANCEL/RETRY`,
+  sự kiện `AI_JOB_UPDATED`. Cờ chỉ bật khi có V13 **và** đã cấu hình `NEXORA_CHAT_URL`; nếu không Client giữ luồng `AI_RAG_QUERY`
+  đang chạy (không hồi quy).
+- **Client:** trang Nexora AI dùng lịch sử trên Server (tìm kiếm, đổi tên, xóa, quota ngày, trạng thái máy AI), câu trả lời hiển thị
+  Markdown an toàn + bảng + code + **công thức** (LaTeX → Unicode, `MathText`), nhãn Tài liệu/Tệp đính kèm/OCR/Vision, nguồn tham khảo
+  có trang, Sao chép/Dừng/Thử lại/Tạo lại, trạng thái "Đang chờ đến lượt"/"Đang trả lời". Nút **Hỏi Nexora** trong thư viện tài liệu
+  (cả tab Tài liệu của nhóm), chỉ hiện khi Server hỗ trợ.
+- **GUI Server – Quản lý Nexora AI:** tab "Hàng đợi & chỉ mục" (số liệu đo thật của gateway, ngắt mạch, khả năng model/OCR, tổng hợp
+  chỉ mục, bảng lỗi), tab "Lịch sử xử lý" (`ai_jobs`, lọc loại/trạng thái), dịch vụ AI trong tab Dịch vụ. Thao tác **Nạp tài liệu
+  chưa có chỉ mục** và **Lập chỉ mục lại** cần `AI_MONITOR`, chạy trong phiên quản trị, ghi `audit_logs`.
+- **ai-document-extractor** (viết lại, giữ `/health` và `/extract`): `/capabilities`; PDF theo trang và **chỉ OCR trang thiếu chữ**
+  (giới hạn trang/thời gian), DOCX đoạn + bảng, PPTX theo slide + ghi chú, XLSX theo sheet có giới hạn ô, DOC/XLS/PPT qua LibreOffice
+  cô lập, ảnh qua Tesseract (xoay EXIF + OSD, chặn ảnh quá lớn), văn bản/mã chỉ UTF-8; `formats.py` khớp `AiFormats.java`;
+  Dockerfile (Tesseract vie/eng/jpn, LibreOffice tùy chọn, user không phải root); xóa `__pycache__` khỏi git.
+- **n8n v3** (`n8n/workflows/studyconnect-v3-*.json`, sinh từ `n8n/code` bằng `tools/build-workflows.mjs`, không chứa credential):
+  - Chat & RAG: trò chuyện / tệp (trích xuất, OCR, Vision) / tìm trong thư viện qua Qdrant + lọc quyền ở Server / tài liệu chưa lập chỉ mục
+    thì đọc thẳng; prompt tách dữ liệu tài liệu khỏi chỉ dẫn; mã lỗi 422/503 để Server không thử lại lỗi cấu hình.
+  - Document Ingestion & OCR: index/remove theo `documentId`, đoạn theo trang, embedding theo lô, mã điểm cố định, chỉ xóa vector cũ sau
+    khi có embedding mới, tạo collection nếu chưa có, dừng nếu khác kích thước vector (không xóa collection).
+  - Bản v1/v2 giữ nguyên. `tools/validate-workflows.mjs` kiểm tra dây nối, mã, bí mật, webhook trùng, lệch mã nguồn.
+- **CI:** thêm `.github/workflows/ai-ci.yml` (chỉ chạy test n8n + extractor, không build image, không triển khai).
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15, Node 24.14, Python 3.13)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **106/106**. Mới: `SafeMarkdownTest` 6, `MathTextTest` 2, `AiAsianPanelTest` 6, `DocumentLibraryPanelTest` +1.
+  - Server **228 test, 219 đạt, 9 bỏ qua (opt-in như trước), 0 lỗi**. Mới: `CircuitBreakerTest` 2, `AiGatewayTest` 4, `AiChatServiceTest` 10,
+    `AiIndexingServiceTest` 3, `AiHealthMonitorTest` 2, `InternalAiRagFilterTest` 2, `NexoraConversationSocketTest` 5,
+    `AiFileUploadHandlerTest` 2, `AiMySqlTest` 3. `NexoraAiSocketTest`, `InternalAiHttpServerTest`, `ActionPermissionsTest`,
+    `ServerMenuSmokeTest` vẫn đạt.
+  - Sau lượt chạy đầy đủ chỉ sửa nhãn tab AI của GUI Server; chạy lại `ServerMenuSmokeTest` **3/3**.
+- `node --test n8n/tests/chat.test.mjs n8n/tests/ingest.test.mjs`: **15/15**. `node n8n/tools/validate-workflows.mjs`: 4 workflow `ok`
+  (bản v2 có cảnh báo tham chiếu credential id của máy n8n hiện tại, như đã ghi ở Giai đoạn 1).
+- `python -m unittest discover -s ai-document-extractor/tests`: **16/16** (PyMuPDF, python-pptx, openpyxl, Pillow có sẵn; OCR giả lập).
+- MySQL 8.0.44 nháp (127.0.0.1:3399): chạy V13 hai lần; cài mới `database.sql` vào schema tạm (đã xóa) lên V13 với 38 bảng;
+  `AiMySqlTest` 3/3, `RbacMySqlTest` 7/7, `ModerationMySqlTest` 3/3, `DocumentStatsMySqlTest` 3/3.
+- Ảnh kiểm tra bố cục: trang Nexora AI của Client và 2 tab mới của GUI Server (đã sửa phụ đề trang và nhãn đối tượng).
+- **Chưa chạy, và lý do:**
+  - Workflow v3 trong n8n thật, Ollama, Qdrant: máy này không truy cập được máy AI (đã kiểm thử toàn bộ Code node bằng dữ liệu giả lập).
+  - OCR thật (Tesseract), LibreOffice: chưa cài trên máy này; test extractor dùng OCR giả lập, nhánh LibreOffice chỉ kiểm tra báo lỗi khi thiếu.
+  - Test extractor qua HTTP (`main.py`): máy này thiếu `fastapi`/`python-multipart`; phần xử lý nằm ở `extractor_core.py` đã có test.
+  - `python-docx` chưa cài nên chưa chạy test DOCX (mã đọc DOCX giống bản cũ đang chạy).
+  - Vision với model đang cài, chất lượng OCR tiếng Việt/Nhật trên ảnh thật, chữ viết tay/công thức trong ảnh.
+  - Không chạy V13 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu. Chưa nghiệm thu GUI bằng tay nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Áp dụng V13 sau V10–V12 (`docs/DATABASE_MIGRATION.md`).
+2. Máy AI: chạy extractor mới (image Docker có Tesseract vie/eng/jpn; LibreOffice nếu cần DOC/XLS/PPT), giữ cổng chỉ trong mạng nội bộ.
+3. n8n: import 2 workflow v3, gán credential, kích hoạt (`n8n/README.md`). Không cần tắt workflow đang chạy.
+4. VPS: đặt `NEXORA_CHAT_URL`, `NEXORA_INGEST_URL`, `NEXORA_N8N_HEALTH_URL`, `NEXORA_OLLAMA_URL`, `NEXORA_QDRANT_URL`
+   (+ `NEXORA_QDRANT_API_KEY` nếu có), `NEXORA_EXTRACTOR_URL`, `NEXORA_CHAT_MODEL` (tên model thật trong `ollama list`).
+5. Còn từ trước: đổi secret nội bộ AI, đặt `ai.http.bind.host` = IP Tailscale của VPS, đối chiếu model (workflow cũ ghi `qwen2.5:3b`,
+   máy AI đang dùng Qwen 3.5 9B).
+6. Nghiệm thu theo mục "Triển khai" trong `docs/NEXORA_AI_GUIDE.md`.
+
+### Tệp thay đổi
+- `common`: thêm `AiFormats`, `AiCommandDTO`, `AiConversationDTO`, `AiMessageDTO`, `AiSourceDTO`, `AiJobEventDTO`, `AiStatusDTO`;
+  sửa `ActionType`, `ServerEventType`, `ProtocolInfo`.
+- `server`:
+  - thêm `service/ai/*` (`AiSettings`, `AiException`, `CircuitBreaker`, `Cancellation`, `AiTransport`, `HttpAiTransport`, `AiGateway`,
+    `AiHealthMonitor`, `AiAccess`, `AiChatService`, `AiIndexingService`), `AiConversationStore/DAO`, `AiJobStore/DAO`, `V13__nexora_ai.sql`;
+  - sửa `AiFileUploadHandler`, `InternalAiHttpServer`, `RequestRouter`, `ActionPermissions`, `AiRequestGrants`, `SchemaFeatures`,
+    `SchemaStatus`, `ServerConfig`, `ServerController`, `ServerFrame`, `AiMonitorPanel`, `database.sql`;
+  - test: thêm `InMemoryAiConversationStore`, `InMemoryAiJobStore`, `FakeAiTransport` và các test ở trên.
+- `client`: thêm `NexoraClientService`, `NexoraController`, `AiMessageView`, `SafeMarkdown`, `MathText` và test; sửa `AiAsianPanel`,
+  `AiChatPanel`, `FileTransferClient`, `MainFrame`, `AuthController`, `DocumentLibraryPanel`.
+- `ai-document-extractor`: thêm `formats.py`, `extractor_core.py`, `requirements.txt`, `Dockerfile`, `.dockerignore`, `README.md`, `tests/`;
+  viết lại `main.py`; xóa `__pycache__/main.cpython-313.pyc` khỏi git.
+- `n8n`: thêm `code/`, `tools/`, `tests/`, `workflows/studyconnect-v3-chat.json`, `workflows/studyconnect-v3-document-ingestion.json`;
+  cập nhật `README.md`.
+- Khác: `.gitignore` (bỏ qua `__pycache__`), `.github/workflows/ai-ci.yml`; `docs/`: thêm `NEXORA_AI_GUIDE.md`, cập nhật
+  `DATABASE_MIGRATION.md` (V13), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 3 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V12 VÀ NGHIỆM THU
+
+Nhánh `feature/phase3-documents` tách từ commit Giai đoạn 2 (`f06abea`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n hoặc database thật.** Hướng dẫn sử dụng: `docs/DOCUMENT_STATS_GUIDE.md`.
+
+### Đã làm
+- **Migration V12** (`V12__document_stats.sql`, cũng thêm vào `database.sql`):
+  - bảng `document_downloads`, `document_views`, `document_quotas`;
+  - cột `documents.view_count`;
+  - chỉ mục SHA-256 và chỉ mục theo người tải lên.
+  - Chỉ thêm, không sửa dữ liệu cũ. Chạy lại an toàn.
+  - `SchemaStatus` yêu cầu V12. `SchemaFeatures` phát hiện bảng còn thiếu và tự bật chức năng trong vòng 60 giây sau khi áp dụng.
+- **Đếm lượt tải/xem chống gian lận:**
+  - không tính người tải lên;
+  - mỗi người 1 lần/tài liệu/24 giờ, tối đa 300 lượt được tính/người/24 giờ;
+  - chỉ tính tài liệu đang hiển thị;
+  - kiểm tra và cập nhật trong một giao dịch có khóa dòng.
+  - Lượt xem tính khi mở chi tiết hoặc xem trước.
+  - Lỗi ghi thống kê không làm hỏng lượt tải của người dùng.
+- **Quota và giới hạn tải lên:**
+  - quota dung lượng và số tài liệu/24 giờ, mặc định trong `server.properties` (3 khóa mới có ô trong Cài đặt), ghi đè cho từng người;
+  - giữ lại dung lượng trống tối thiểu của ổ;
+  - chặn hẳn bằng hạn chế quyền `DOCUMENT_UPLOAD` của Giai đoạn 2.
+- **Chống trùng:** cùng người tải lại cùng SHA-256 thì bị từ chối, kèm tên tài liệu cũ; tệp vừa nhận bị xóa. Gửi lại cùng yêu cầu vẫn trả tài liệu cũ. Người khác tải cùng tệp vẫn được, quản trị viên thấy trong mục trùng lặp.
+- **Bảng xếp hạng tuần/tháng/toàn thời gian** (3 bảng, tối đa 10 dòng, đồng hạng khi bằng điểm):
+  - chỉ tính tài liệu công khai đang hiển thị của tài khoản đang hoạt động;
+  - đếm theo người tải khác nhau;
+  - Server giữ kết quả 60 giây, tính lại ngay khi ẩn hoặc xóa tài liệu.
+- **Giao thức** (vẫn v3, thêm `FEATURE_DOCUMENT_STATS`): `DOCUMENT_MY_STATS`, `DOCUMENT_LEADERBOARD` (quyền `AUTHENTICATED`, chỉ xem số liệu của mình).
+- **Client:** trang "Tài liệu học tập" có 3 tab:
+  - Thư viện;
+  - **Đóng góp của tôi**: thẻ số liệu, thanh quota, biểu đồ 12 tháng, tài liệu được tải nhiều nhất, lịch sử đóng góp;
+  - **Bảng xếp hạng**: dòng của người dùng được tô nền.
+  - Hai tab mới chỉ hiện khi Server hỗ trợ. Database chưa có V12 thì Client hiện "--" kèm chú thích, không hiện số giả.
+- **GUI Server, trang Quản lý tệp:**
+  - **Thư viện tài liệu**: lọc, sắp xếp và phân trang ở database; tìm theo SHA-256; chi tiết có số người tải/xem và các bản trùng; Ẩn/Hiện lại/Xóa mềm qua dịch vụ kiểm duyệt; Hạn chế tải lên; Xuất CSV.
+  - **Thống kê tài liệu**: thẻ tổng quan gồm ổ còn trống, biểu đồ 14 ngày/12 tuần/12 tháng, top người tải lên và tài liệu.
+  - **Dung lượng & quota**: đặt quota, về mặc định, hạn chế, xem tài liệu của người, lọc ≥ 80% quota.
+  - **Tài liệu trùng lặp.**
+  - Thao tác quota và xuất CSV kiểm quyền `DOCUMENT_MANAGE` và ghi `audit_logs` (`DOCUMENT_QUOTA_SET/RESET`, `DOCUMENT_EXPORT_CSV`).
+  - CSV dùng UTF-8 BOM, chặn công thức Excel và ghi qua tệp tạm.
+- **Sửa lỗi phát hiện khi chạy test:** biểu đồ kế thừa `JComponent` trần không có `AccessibleContext` nên lỗi NullPointer khi đặt tên cho trình đọc màn hình. Đã sửa cả bản Client và Server.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **91/91** (thêm `DocumentStatsPanelsTest` 3).
+  - Server **194 test, 185 đạt, 9 bỏ qua, 0 lỗi**. Thêm: `DocumentStatsServiceTest` 7, `CsvWriterTest` 2, `DocumentStatsMySqlTest` 3, `DocumentSocketTest` +1. Sửa `ServerMenuSmokeTest` (6 tab Quản lý tệp), `DocumentTestFixture` (SHA-256 khác nhau cho mỗi lần tải lên).
+  - Sau lượt chạy đầy đủ, thêm `DocumentTransferHandlerTest` +1 (từ chối tải trùng qua File Server, không để lại tệp): chạy riêng **6/6**. Server hiện có 195 test.
+- MySQL 8.0.44 nháp (127.0.0.1:3399):
+  - chạy V12 hai lần;
+  - thử lệnh hoàn tác rồi áp dụng lại;
+  - cài mới từ `database.sql` hai lần vào database tạm (đã xóa sau đó): lên V12, không lỗi;
+  - `DocumentStatsMySqlTest` **3/3**; `ModerationMySqlTest` 3/3 và `RbacMySqlTest` 7/7 vẫn đạt.
+- Đã vẽ ra ảnh để kiểm tra bố cục và màu các màn hình: 4 tab mới của GUI Server, "Đóng góp của tôi" và "Bảng xếp hạng". Đã sửa thanh lọc bị tràn, biểu đồ bị ép chiều cao, chữ trên thẻ bị cắt và màu nút chọn kỳ.
+- **Chưa chạy, và lý do:**
+  - 9 test opt-in như các giai đoạn trước (cần database có dữ liệu thật hoặc Server E2E).
+  - Không chạy V12 trên MySQL 3308 hoặc VPS: cần bạn xác nhận và sao lưu.
+  - Chưa nghiệm thu GUI bằng tay nhiều máy.
+  - `DocumentStatsController` (Client) chỉ được kiểm qua biên dịch và test panel/socket, chưa có test riêng với Server giả.
+
+### Việc cần chủ dự án làm
+1. Sau V10 và V11, áp dụng V12 theo `docs/DATABASE_MIGRATION.md`.
+2. Nếu muốn, chỉnh `storage.library.quota.mb`, `storage.library.daily.uploads`, `storage.library.min.free.mb` trong Cài đặt Server.
+3. Nghiệm thu:
+   - hai tài khoản tải tài liệu của nhau, xem "Đóng góp của tôi" và "Bảng xếp hạng";
+   - tải lại cùng tệp, phải bị từ chối;
+   - ADMIN đặt quota và xuất CSV trên GUI Server.
+
+### Tệp thay đổi
+- `common`:
+  - thêm `StatsPointDTO`, `ContributionStatsDTO`, `LeaderboardDTO`;
+  - sửa `DocumentDTO` (`viewCount`), `ActionType`, `ProtocolInfo`.
+- `server`:
+  - thêm: `SchemaFeatures`, `DocumentStatsStore`, `DocumentStatsDAO`, `DocumentAdminDAO`, `DocumentStatsService`, `StatsTimeline`, `CsvWriter`, `BarChartPanel`, `DocumentAdminPanel`, `DocumentStatsPanel`, `V12__document_stats.sql`;
+  - sửa: `DocumentDAO`, `DocumentService`, `DocumentTransferHandler`, `RequestRouter`, `ActionPermissions`, `SchemaStatus`, `ServerConfig`, `ServerController`, `FilePanel`, `DataTablePanel`, `ModerationPanel`, `SettingsPanel`, `database.sql`;
+  - test: thêm `InMemoryDocumentStatsStore`, `DocumentStatsServiceTest`, `DocumentStatsMySqlTest`, `CsvWriterTest`; sửa `InMemoryDocumentDAO`, `DocumentTestFixture`, `DocumentSocketTest`, `DocumentTransferHandlerTest`, `ServerMenuSmokeTest`.
+- `client`:
+  - thêm `BarChart`, `ContributionPanel`, `LeaderboardPanel`, `DocumentsPage`, `DocumentStatsController`, test `DocumentStatsPanelsTest`;
+  - sửa `DocumentClientService`, `DocumentLibraryPanel`, `AuthController`.
+- `docs/`: thêm `DOCUMENT_STATS_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V12), `UPGRADE_PLAN.md`.
+
+## Đợt nâng cấp toàn diện — Giai đoạn 2 (20/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V11 VÀ NGHIỆM THU
+
+Nhánh `feature/phase2-moderation` tách từ commit Giai đoạn 1 (`818638c`). Commit cục bộ, **chưa push, chưa động tới VPS, n8n hoặc database thật.** Hướng dẫn sử dụng: `docs/MODERATION_GUIDE.md`.
+
+### Đã làm
+- **Migration V11** (`V11__moderation.sql`, cũng thêm vào `database.sql`): `content_reports`, `moderation_actions`, `user_restrictions`; chép `document_reports` sang bảng mới, chạy lại không trùng, không sửa bảng cũ. `SchemaStatus` yêu cầu V11 và ghi rõ chức năng nào chưa bật.
+- **Báo cáo vi phạm** cho bài viết, bình luận, tài liệu, tài khoản: 8 lý do chuẩn, chống báo cáo trùng khi đang mở (ràng buộc UNIQUE), không báo cáo nội dung của mình hoặc nội dung mình không xem được, giới hạn 10/giờ và 30/ngày, ẩn danh với người bị báo cáo, thông báo kết quả cho người báo cáo.
+- **Xử lý báo cáo**: nhận/trả hàng chờ, ẩn hoặc xóa mềm nội dung và đóng mọi báo cáo về nội dung đó, đã xử lý/bỏ qua/mở lại, cảnh báo chủ sở hữu. Không tự xử lý báo cáo về mình; không cảnh báo/hạn chế tài khoản rank ngang hoặc cao hơn.
+- **Hạn chế quyền có thời hạn** (chỉ quyền nhóm Người dùng; 1 giờ–365 ngày; vô thời hạn cần `USER_LOCK`): `PermissionService` kiểm tra theo giờ Server ngay lúc thao tác, trả FORBIDDEN kèm lý do và thời gian còn lại; tác vụ nền đánh dấu hết hạn mỗi 60 giây; `PERMISSIONS_CHANGED` gửi kèm danh sách hạn chế.
+- **Giao thức** (vẫn v3, thêm `FEATURE_MODERATION`): 9 action mới, sự kiện `MODERATION_QUEUE_CHANGED` cho người có `REPORT_VIEW`. Báo cáo tài liệu cũ (`DOCUMENT_REPORT`) đi qua dịch vụ mới.
+- **Client**: nút Báo cáo ở bài viết, bình luận, tài liệu, hồ sơ; **Moderator Center** (menu "Kiểm duyệt" chỉ hiện khi có quyền, huy hiệu số báo cáo mở, 3 tab hàng chờ/hạn chế/lịch sử); băng đỏ báo quyền đang bị hạn chế, tự cập nhật mỗi phút.
+- **GUI Server**: trang mới **Kiểm duyệt** (báo cáo, hạn chế, lịch sử, tóm tắt); tab "Báo cáo tài liệu" cũ chuyển vào đây; nút Ẩn/Khôi phục/Xóa ở "Quản lý nội dung" hỏi lý do và đi qua cùng dịch vụ (đóng báo cáo, ghi lịch sử và `audit_logs`). Thao tác vẫn chạy khi Server đang dừng.
+- **Sửa lỗi phát hiện khi chạy MySQL thật**: thời điểm hết hạn/gửi báo cáo trước đây so với `CURRENT_TIMESTAMP` của MySQL, sai khi múi giờ phiên MySQL khác `serverTimezone` của JDBC. Nay mọi thời điểm do Server Java ghi và so sánh qua tham số.
+
+### Kiểm thử (máy này, JDK 17.0.12, Maven 3.9.15)
+- `mvn -B -ntp test -Dstudyconnect.test.gui=true -Dstudyconnect.test.mysql.rbac.url=jdbc:mysql://127.0.0.1:3399/...`: **BUILD SUCCESS**.
+  - Client **88/88** (thêm 8: `CurrentUserTest` +2, `ModeratorCenterPanelTest` 4, `ReportDialogTest` 2).
+  - Server **181 test, 172 đạt, 9 bỏ qua, 0 lỗi**. Thêm: `ModerationServiceTest` 8, `ModerationSocketTest` 2, `ModerationMySqlTest` 3; sửa `ActionPermissionsTest`, `ServerMenuSmokeTest` (12 menu, trang Kiểm duyệt).
+- MySQL 8.0.44 riêng (127.0.0.1:3399, database nháp có dữ liệu mẫu `document_reports`): chạy V11 hai lần, không chép trùng; `ModerationMySqlTest` **3/3** và `RbacMySqlTest` **7/7**. Kết nối dùng `serverTimezone=UTC` trên máy +07 để kiểm tra lỗi múi giờ nói trên.
+- `ModerationSocketTest` chạy Server thật trên cổng ngẫu nhiên: báo cáo → kiểm duyệt viên nhận sự kiện hàng chờ; báo trùng/thiếu quyền/không tồn tại; hạn chế → Client nhận `PERMISSIONS_CHANGED`, gửi tin nhắn bị từ chối kèm lý do; gỡ hạn chế; lịch sử.
+- Đã vẽ thử Moderator Center (Client) và trang Kiểm duyệt (Server) ra ảnh để kiểm tra bố cục và màu.
+- **Chưa chạy, và lý do:** 9 test opt-in như Giai đoạn 1 (cần database có dữ liệu thật hoặc Server E2E); không chạy V11 trên MySQL 3308 hoặc VPS (cần bạn xác nhận và sao lưu); chưa nghiệm thu GUI bằng tay nhiều máy.
+
+### Việc cần chủ dự án làm
+1. Sau V10, áp dụng V11 theo `docs/DATABASE_MIGRATION.md` (sao lưu, chạy thử, áp dụng, kiểm tra).
+2. Nghiệm thu: một tài khoản USER báo cáo, một MODERATOR xử lý trên Client, một ADMIN xem trang Kiểm duyệt trên GUI Server.
+
+### Tệp thay đổi
+- `common`: thêm `ReportDTO`, `RestrictionDTO`, `ModerationActionDTO`, `ModerationCommandDTO`, `ModerationPageDTO`; sửa `AccessDTO`, `ActionType`, `ServerEventType`, `ProtocolInfo`.
+- `server` — thêm: `ModerationStore`, `ModerationDAO`, `ModerationService`, `ModerationContentGateway`, `LegacyDocumentReports`, `ModerationPanel`, `server-icons/flag.svg`, `V11__moderation.sql`.
+- `server` — sửa: `RequestRouter`, `PermissionService`, `UserAccess`, `PermissionDeniedException`, `ActionPermissions`, `DocumentDAO`, `SchemaStatus`, `ServerController`, `ServerFrame`, `ContentPanel`, `database.sql`.
+- `server` test: thêm `InMemoryModerationStore`, `ModerationServiceTest`, `ModerationSocketTest`, `ModerationMySqlTest`; sửa `ActionPermissionsTest`, `ServerMenuSmokeTest`.
+- `client`: thêm `ModerationClientService`, `ModerationController`, `ReportDialog`, `ModeratorCenterPanel`, `RestrictionForm`, `icons/flag.svg`; sửa `AuthController`, `DocumentLibraryController`, `CurrentUser`, `MainFrame`, `MainTheme`, `SidebarMenuButton`, `PostCard`, `CommentDialog`, `ProfilePanel`; test thêm `ModeratorCenterPanelTest`, `ReportDialogTest`, sửa `CurrentUserTest`.
+- `docs/`: thêm `MODERATION_GUIDE.md`; cập nhật `DATABASE_MIGRATION.md` (V11), `RBAC_GUIDE.md`, `UPGRADE_PLAN.md`.
 
 ## Đợt nâng cấp toàn diện — Giai đoạn 1 (19/12/2026) — XONG MÃ/TEST, CHỜ ÁP DỤNG V10 VÀ NGHIỆM THU
 
-Nhánh `feature/phase1-rbac-security` tách từ `main` `83866b8`. **Chưa commit, chưa push, chưa động tới VPS, n8n hoặc database thật.**
+Nhánh `feature/phase1-rbac-security` tách từ `main` `83866b8`, commit cục bộ `818638c`. **Chưa push, chưa động tới VPS, n8n hoặc database thật.**
 
 ### Đã làm
 - **RBAC.**

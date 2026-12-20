@@ -1,6 +1,7 @@
 package com.studyconnect.client.network.udp;
 
 import com.studyconnect.common.protocol.GroupMediaPacket;
+import com.studyconnect.common.protocol.MediaCrypto;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
@@ -38,14 +39,24 @@ public class GroupAudioSession implements AutoCloseable {
     private volatile long localSpeakingAt;
     private boolean closed;
     private int seq;
+    private final long selfUserId;
+    private final MediaCrypto crypto;
 
     public GroupAudioSession(String serverHost, int serverPort, long mediaToken, long selfUserId, int maxSenders) {
+        this(serverHost, serverPort, mediaToken, selfUserId, maxSenders, null);
+    }
+
+    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+    public GroupAudioSession(String serverHost, int serverPort, long mediaToken, long selfUserId, int maxSenders,
+                             String mediaKey) {
         if (serverHost == null || serverHost.isBlank()) throw new IllegalArgumentException("Địa chỉ Server không hợp lệ");
         if (serverPort <= 0 || serverPort > 65535) throw new IllegalArgumentException("Cổng âm thanh không hợp lệ");
         if (mediaToken == 0) throw new IllegalArgumentException("Thiếu mã media của cuộc gọi");
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.mediaToken = mediaToken;
+        this.selfUserId = selfUserId;
+        this.crypto = MediaCrypto.fromKey(mediaKey);
         this.mixer = new GroupAudioMixer(selfUserId, FRAME_BYTES, maxSenders);
     }
 
@@ -74,6 +85,10 @@ public class GroupAudioSession implements AutoCloseable {
         micEnabled = enabled;
     }
 
+
+    public boolean isEncrypted() {
+        return crypto != null;
+    }
 
     public Set<Long> activeSpeakers() {
         return mixer.activeSpeakers(System.currentTimeMillis());
@@ -131,26 +146,36 @@ public class GroupAudioSession implements AutoCloseable {
 
     private void send(byte[] data) throws IOException {
         DatagramSocket current = socket;
-        if (current != null) current.send(new DatagramPacket(data, data.length, serverAddress, serverPort));
+        if (current == null) return;
+        byte[] packet = MediaEncryption.sealGroup(crypto, data, selfUserId, MediaCrypto.CHANNEL_AUDIO);
+        current.send(new DatagramPacket(packet, packet.length, serverAddress, serverPort));
     }
 
     private void receiveLoop() {
         DatagramSocket current = socket;
-        byte[] buffer = new byte[GroupMediaPacket.HEADER_LENGTH + GroupMediaPacket.MAX_AUDIO_PAYLOAD];
+        byte[] buffer = new byte[GroupMediaPacket.HEADER_LENGTH + GroupMediaPacket.MAX_AUDIO_PAYLOAD + 64];
         DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
         while (running) {
             try {
                 packet.setLength(buffer.length);
                 current.receive(packet);
                 if (!serverAddress.equals(packet.getAddress()) || packet.getPort() != serverPort) continue;
+                byte[] data = packet.getData();
                 int offset = packet.getOffset();
                 int length = packet.getLength();
-                if (!GroupMediaPacket.isGroupPacket(packet.getData(), offset, length)
-                        || GroupMediaPacket.kind(packet.getData(), offset) != GroupMediaPacket.KIND_AUDIO) {
+                if (!GroupMediaPacket.isGroupPacket(data, offset, length)
+                        || GroupMediaPacket.kind(data, offset) != GroupMediaPacket.KIND_AUDIO) {
                     continue;
                 }
-                long senderId = GroupMediaPacket.readId(packet.getData(), offset);
-                mixer.offer(senderId, packet.getData(), offset + GroupMediaPacket.HEADER_LENGTH,
+                if (crypto != null || GroupMediaPacket.encrypted(data, offset)) {
+                    byte[] plain = MediaEncryption.openGroup(crypto, data, offset, length, MediaCrypto.CHANNEL_AUDIO);
+                    if (plain == null) continue;
+                    data = plain;
+                    offset = 0;
+                    length = plain.length;
+                }
+                long senderId = GroupMediaPacket.readId(data, offset);
+                mixer.offer(senderId, data, offset + GroupMediaPacket.HEADER_LENGTH,
                         length - GroupMediaPacket.HEADER_LENGTH, System.currentTimeMillis());
             } catch (IOException | RuntimeException exception) {
                 if (running) System.err.println("Không nhận được âm thanh nhóm: " + exception.getMessage());

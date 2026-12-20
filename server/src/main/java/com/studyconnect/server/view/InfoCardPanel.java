@@ -7,7 +7,8 @@ import java.util.Map;
 
 public class InfoCardPanel extends JPanel {
     private final JPanel rows = new JPanel(new GridBagLayout());
-    private final JLabel note = new JLabel(" ");
+    /** Chú thích tự xuống dòng theo độ rộng thẻ, để không bị cắt chữ khi cửa sổ hẹp hoặc phóng to (spec §38). */
+    private final JTextArea note = new JTextArea(" ");
 
     public InfoCardPanel(String title) {
         setLayout(new BorderLayout(0, 10));
@@ -19,6 +20,12 @@ public class InfoCardPanel extends JPanel {
         rows.setOpaque(false);
         note.setFont(ServerTheme.font(Font.PLAIN, 12));
         note.setForeground(ServerTheme.MUTED);
+        note.setLineWrap(true);
+        note.setWrapStyleWord(true);
+        note.setEditable(false);
+        note.setFocusable(false);
+        note.setOpaque(false);
+        note.setBorder(null);
         card.add(heading, BorderLayout.NORTH);
         card.add(rows, BorderLayout.CENTER);
         card.add(note, BorderLayout.SOUTH);

@@ -2,11 +2,15 @@ package com.studyconnect.server.view;
 
 import com.studyconnect.server.model.dao.AuditLogDAO;
 import com.studyconnect.server.model.dao.SecurityEventDAO;
+import com.studyconnect.server.service.insight.SecuritySignals;
 
 import javax.swing.*;
 import java.awt.*;
 
-/** Trang "Nhật ký kiểm toán": thao tác quản trị (chỉ ghi thêm) và sự kiện bảo mật. */
+/**
+ * Trang "Nhật ký kiểm toán": thao tác quản trị (chỉ ghi thêm). Sự kiện bảo mật và phân tích bảo mật nằm ở
+ * {@link SecurityCenterPanel}; các hàm định dạng dùng chung vẫn ở đây.
+ */
 public class AuditPanel extends JPanel {
     private final DataTablePanel<AuditLogDAO.Row> auditLogs = new DataTablePanel<>(
             new String[]{"Thời gian", "Người thực hiện", "Loại", "Hành động", "Đối tượng", "Kết quả", "Nguồn"},
@@ -14,15 +18,6 @@ public class AuditPanel extends JPanel {
                     row.action(), targetText(row), resultText(row.result()), value(row.sourceIp())},
             row -> actorText(row) + " " + row.action() + " " + targetText(row) + " " + value(row.detail()),
             "Tìm người thực hiện, hành động, đối tượng...");
-    private final DataTablePanel<SecurityEventDAO.Row> securityEvents = new DataTablePanel<>(
-            new String[]{"Thời gian", "Sự kiện", "Mức độ", "Tài khoản", "User ID", "Nguồn", "Chi tiết"},
-            row -> new Object[]{ServerTheme.formatTime(row.createdAt()), row.eventType(), severityText(row.severity()),
-                    value(row.loginName()), row.userId() == null ? "--" : row.userId(), value(row.sourceIp()),
-                    value(row.detail())},
-            row -> row.eventType() + " " + value(row.loginName()) + " " + value(row.sourceIp()) + " "
-                    + value(row.detail()),
-            "Tìm sự kiện, tài khoản, địa chỉ...");
-    private final JTabbedPane tabs = new JTabbedPane();
 
     public AuditPanel() {
         setLayout(new BorderLayout());
@@ -35,19 +30,40 @@ public class AuditPanel extends JPanel {
         }
         auditLogs.setEmptyText("Chưa có bản ghi kiểm toán (hoặc chưa áp dụng migration V10).");
         auditLogs.setColumnWidths(150, 170, 110, 220, 150, 90, 110);
-        for (String severity : new String[]{"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}) {
-            securityEvents.addFilter("Mọi mức độ", severityText(severity), row -> severity.equals(row.severity()));
-        }
-        securityEvents.setEmptyText("Chưa có sự kiện bảo mật (hoặc chưa áp dụng migration V10).");
-        securityEvents.setColumnWidths(150, 190, 90, 130, 70, 120, 400);
-
-        tabs.addTab("Thao tác quản trị", auditLogs);
-        tabs.addTab("Sự kiện bảo mật", securityEvents);
-        add(tabs, BorderLayout.CENTER);
+        add(auditLogs, BorderLayout.CENTER);
     }
 
     public DataTablePanel<AuditLogDAO.Row> auditLogs() { return auditLogs; }
-    public DataTablePanel<SecurityEventDAO.Row> securityEvents() { return securityEvents; }
+
+    public static String analysisSummary(SecuritySignals.Analysis analysis, String aiUnavailable) {
+        return analysis.windowHours() + " giờ gần nhất: " + analysis.totalEvents() + " sự kiện bảo mật, "
+                + analysis.findings().size() + " phát hiện"
+                + (analysis.riskLevel() == null ? "" : ", mức rủi ro theo luật: " + severityText(analysis.riskLevel()))
+                + ". " + (aiUnavailable == null ? "Có thể tạo báo cáo bằng Nexora." : aiUnavailable);
+    }
+
+    public static String findingDetail(SecuritySignals.Finding row) {
+        return row.title() + " — " + severityText(row.severity())
+                + "\nMã luật: " + row.code()
+                + "\nSố lần: " + row.count()
+                + "\nĐối tượng: " + (row.subjects().isEmpty() ? "--" : String.join(", ", row.subjects()))
+                + "\nLần đầu: " + ServerTheme.formatTime(row.firstAt())
+                + "\nLần cuối: " + ServerTheme.formatTime(row.lastAt())
+                + "\n\n" + row.detail()
+                + "\n\nPhát hiện do Server tính bằng luật cố định trên security_events. Server không tự chặn IP hay khóa "
+                + "tài khoản theo phát hiện này.";
+    }
+
+    static String reportStatusText(String status) {
+        if (status == null) return "--";
+        return switch (status) {
+            case "PENDING" -> "Đang phân tích";
+            case "READY" -> "Hoàn tất";
+            case "FAILED" -> "Thất bại";
+            case "CANCELLED" -> "Đã hủy";
+            default -> status;
+        };
+    }
 
     public static String auditDetail(AuditLogDAO.Row row) {
         return "Mã bản ghi: " + row.id()
@@ -100,7 +116,7 @@ public class AuditPanel extends JPanel {
         };
     }
 
-    static String severityText(String severity) {
+    public static String severityText(String severity) {
         if (severity == null) return "--";
         return switch (severity) {
             case "CRITICAL" -> "Nghiêm trọng";

@@ -1,0 +1,1072 @@
+{
+  "name": "StudyConnect - 01 - Document Ingestion & OCR (v3)",
+  "nodes": [
+    {
+      "id": "b6ba17fa-b022-478e-80b5-33baad5e7e32",
+      "position": [
+        0,
+        300
+      ],
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "webhookId": "fe607683-6a6b-4f5e-80bf-b0dc2a3330cb",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "studyconnect/ai/v3/documents/ingest",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "c5d82ea7-474c-4afa-814a-22ad695d7169",
+      "position": [
+        220,
+        300
+      ],
+      "name": "Validate Ingest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Cấu hình chung cho workflow v3. n8n 2.x chặn $env theo mặc định (N8N_BLOCK_ENV_ACCESS_IN_NODE);\n// khi đó dùng giá trị mặc định bên dưới (khớp với cài đặt hiện tại của máy AI).\nconst env = (name, fallback) => {\n  try {\n    const value = $env[name];\n    return value ? String(value).replace(/\\/+$/, '') : fallback;\n  } catch (error) {\n    return fallback;\n  }\n};\nconst config = {\n  serverUrl: env('STUDYCONNECT_SERVER_INTERNAL_URL', 'http://host.docker.internal:8081'),\n  ollamaUrl: env('STUDYCONNECT_OLLAMA_URL', 'http://host.docker.internal:11434'),\n  qdrantUrl: env('STUDYCONNECT_QDRANT_URL', 'http://host.docker.internal:6333'),\n  extractorUrl: env('STUDYCONNECT_EXTRACTOR_URL', 'http://host.docker.internal:8001'),\n  collection: env('STUDYCONNECT_QDRANT_COLLECTION', 'studyconnect_documents'),\n  embeddingModel: env('STUDYCONNECT_EMBED_MODEL', 'bge-m3:latest'),\n  chatModel: env('STUDYCONNECT_CHAT_MODEL', 'qwen2.5:3b'),\n  maxContextChars: Number(env('STUDYCONNECT_MAX_CONTEXT_CHARS', '12000')) || 12000,\n  topK: Number(env('STUDYCONNECT_RAG_TOP_K', '8')) || 8,\n  minScore: Number(env('STUDYCONNECT_RAG_MIN_SCORE', '0.35')) || 0.35,\n  // Cửa sổ ngữ cảnh của model trả lời; tăng lên nếu máy AI đủ RAM/VRAM.\n  numCtx: Number(env('STUDYCONNECT_NUM_CTX', '8192')) || 8192,\n  // Workflow học tập tắt chế độ suy nghĩ của model (nếu có) để dành ngữ cảnh cho nội dung và JSON đầu ra.\n  think: env('STUDYCONNECT_OLLAMA_THINK', 'false') === 'true'\n};\n// Khóa Qdrant/extractor (nếu bật) đặt trong Credential của n8n, không đặt ở đây để không lọt vào dữ liệu lần chạy.\n\n// Kiểm tra yêu cầu lập chỉ mục do Server gửi (AiIndexingService, phiên bản 3).\nconst body = $input.first().json.body ?? {};\nconst reject = message => [{ json: { ok: false, statusCode: 400, correlationId: '',\n  error: { code: 'INVALID_REQUEST', message } } }];\nif (body.version !== 3) return reject('Phiên bản yêu cầu không được hỗ trợ');\nconst correlationId = typeof body.correlationId === 'string' ? body.correlationId.slice(0, 100) : '';\nif (!['index', 'remove'].includes(body.action)) return reject('Thao tác không hợp lệ');\nif (body.sourceType !== 'document') return reject('Loại nguồn không hợp lệ');\nconst documentId = Number(body.documentId);\nif (!Number.isSafeInteger(documentId) || documentId <= 0) return reject('Mã tài liệu không hợp lệ');\nconst text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';\nconst request = { ok: true, correlationId, action: body.action, documentId, config };\nif (body.action === 'index') {\n  const grantToken = typeof body.grantToken === 'string' ? body.grantToken : '';\n  if (!/^aig_[A-Za-z0-9_-]{10,190}$/.test(grantToken)) return reject('Thiếu quyền truy cập tạm thời');\n  const fileName = text(body.fileName, 255);\n  if (!fileName || /[\\\\/\\r\\n]/.test(fileName)) return reject('Tên tệp không hợp lệ');\n  Object.assign(request, { grantToken, fileName, title: text(body.title, 255) || fileName,\n    subject: text(body.subject, 120) });\n}\nreturn [{ json: request }];"
+      }
+    },
+    {
+      "id": "8621448b-e07e-4b14-8e8d-39b77c403e04",
+      "position": [
+        440,
+        300
+      ],
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "05c55137-a1aa-4e4f-8d79-8eb7dc5d2eba",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c4d5fc7-7163-4ef2-875e-1f6bcb728bd1",
+      "position": [
+        660,
+        200
+      ],
+      "name": "Remove Index?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9a14cf9b-76b3-4b62-8e83-a9f996f582cf",
+              "leftValue": "={{ $json.action === 'remove' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e5c84406-9817-4fa0-8dcc-7dbd4942a28b",
+      "position": [
+        880,
+        0
+      ],
+      "name": "Remove Vectors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Ingest').first().json.config.qdrantUrl }}/collections/{{ $('Validate Ingest').first().json.config.collection }}/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { filter: { must: [ { key: 'metadata.source_type', match: { value: 'document' } }, { key: 'metadata.source_id', match: { value: $('Validate Ingest').first().json.documentId } } ] } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "badfcd39-9eb1-4d75-8223-d0b87e34537a",
+      "position": [
+        1100,
+        0
+      ],
+      "name": "Finish Remove",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Gỡ chỉ mục: xóa mọi điểm của tài liệu. Collection chưa tồn tại cũng tính là đã gỡ.\nconst request = $('Validate Ingest').first().json;\nconst response = $input.first().json;\nif (response.statusCode !== 200 && response.statusCode !== 404) {\n  return [{ json: { statusCode: 503, response: { success: false, correlationId: request.correlationId,\n    error: { code: 'QDRANT_DELETE_FAILED', message: 'Không xóa được chỉ mục của tài liệu' } } } }];\n}\nreturn [{ json: { statusCode: 200, response: { success: true, correlationId: request.correlationId,\n  documentId: request.documentId, removed: true } } }];"
+      }
+    },
+    {
+      "id": "dc5d5d64-2810-4ecf-8c86-608f65eec04f",
+      "position": [
+        880,
+        300
+      ],
+      "name": "Authorize Grant",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Ingest').first().json.config.serverUrl }}/internal/ai/rag/authorize",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { grantToken: $('Validate Ingest').first().json.grantToken } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "8a0d14c5-c7e2-4af4-8aa6-c056d0fb51e5",
+      "position": [
+        1100,
+        300
+      ],
+      "name": "Check Grant",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Grant lập chỉ mục phải đúng mục đích INDEX và đúng tài liệu được yêu cầu.\nconst request = $('Validate Ingest').first().json;\nconst auth = $input.first().json;\nconst grant = auth.body ?? {};\nconst failure = (statusCode, code, message) => [{ json: { ok: false, statusCode, error: { code, message } } }];\nif (auth.statusCode === 401) return failure(422, 'GRANT_EXPIRED', 'Quyền lập chỉ mục đã hết hạn');\nif (auth.statusCode !== 200 || grant.authorized !== true) {\n  return failure(503, 'SERVER_UNAVAILABLE', 'Không xác minh được quyền với Server StudyConnect');\n}\nif (grant.purpose !== 'INDEX' || Number(grant.documentId) !== request.documentId) {\n  return failure(422, 'SCOPE_MISMATCH', 'Quyền được cấp không dùng để lập chỉ mục tài liệu này');\n}\nreturn [{ json: { ok: true, contentUrl: `${request.config.serverUrl}/internal/ai/documents/${request.documentId}/content` } }];"
+      }
+    },
+    {
+      "id": "174ca7ab-74f9-468d-8f44-c37492671f2e",
+      "position": [
+        1320,
+        300
+      ],
+      "name": "Grant Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "61a58b8f-13f7-4e85-85fa-6d4721432803",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "996f2ab9-f6ea-45eb-86ae-cfb2166b404f",
+      "position": [
+        1540,
+        200
+      ],
+      "name": "Fetch Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.contentUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-StudyConnect-AI-Grant",
+              "value": "={{ $('Validate Ingest').first().json.grantToken }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "8c43fd19-1d6b-4130-80ab-57d700b80c1e",
+      "position": [
+        1760,
+        200
+      ],
+      "name": "Prepare Document",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Đặt lại tên gốc cho tệp tải về: extractor nhận dạng định dạng theo phần mở rộng.\nconst request = $('Validate Ingest').first().json;\nconst item = $input.first();\nif (item.json?.error || !item.binary?.data) {\n  return [{ json: { ok: false, statusCode: 503, error: { code: 'FILE_UNAVAILABLE',\n    message: 'Không tải được tài liệu từ Server StudyConnect' } } }];\n}\nitem.binary.data.fileName = request.fileName;\nreturn [{ json: { ok: true }, binary: item.binary }];"
+      }
+    },
+    {
+      "id": "4cbe0a3e-ac74-4f47-82fe-6a035d052e61",
+      "position": [
+        1980,
+        200
+      ],
+      "name": "Document Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "987ae968-15e1-4a57-8132-b3c9efc1a043",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "82cc6755-fe3d-4c6f-8e5e-26631b4fcbf9",
+      "position": [
+        2200,
+        100
+      ],
+      "name": "Extract Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Ingest').first().json.config.extractorUrl }}/extract",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 600000
+        }
+      }
+    },
+    {
+      "id": "0421d7f9-8542-4300-8a3d-c5d2807ad5a7",
+      "position": [
+        2420,
+        100
+      ],
+      "name": "Chunk Pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Chia nội dung theo trang thành đoạn có chồng lấn; mỗi item đầu ra là một lô để tạo embedding.\nconst request = $('Validate Ingest').first().json;\nconst response = $input.first().json;\nconst CHUNK = 1200;\nconst OVERLAP = 200;\nconst BATCH = 16;\nconst MAX_CHUNKS = 2000;\nconst failure = (statusCode, code, message) => [{ json: { ok: false, statusCode, error: { code, message } } }];\nif (!Number.isInteger(response.statusCode) || response.statusCode >= 500 && !response.body?.error) {\n  return failure(503, 'EXTRACTOR_UNAVAILABLE', 'Dịch vụ đọc tài liệu chưa sẵn sàng');\n}\nif (response.statusCode !== 200 || response.body?.success !== true) {\n  return failure(422, response.body?.error?.code ?? 'EXTRACT_FAILED',\n    String(response.body?.error?.message ?? 'Không đọc được nội dung tài liệu').slice(0, 300));\n}\nconst split = text => {\n  const parts = [];\n  let start = 0;\n  while (start < text.length) {\n    let end = Math.min(text.length, start + CHUNK);\n    if (end < text.length) {\n      // Cắt ở ranh giới đoạn/câu gần nhất để đoạn văn dễ đọc khi trích dẫn.\n      const window = text.slice(start + Math.floor(CHUNK * 0.6), end);\n      const cut = Math.max(window.lastIndexOf('\\n\\n'), window.lastIndexOf('. '), window.lastIndexOf('\\n'));\n      if (cut > 0) end = start + Math.floor(CHUNK * 0.6) + cut + 1;\n    }\n    const part = text.slice(start, end).trim();\n    if (part) parts.push(part);\n    if (end >= text.length) break;\n    start = Math.max(end - OVERLAP, start + 1);\n  }\n  return parts;\n};\nconst chunks = [];\nlet truncated = response.body.truncated === true;\nfor (const page of response.body.pages ?? []) {\n  for (const text of split(String(page?.text ?? ''))) {\n    if (chunks.length >= MAX_CHUNKS) { truncated = true; break; }\n    chunks.push({ index: chunks.length, page: Number(page.page) || null, ocr: page.ocr === true, text });\n  }\n}\nif (chunks.length === 0) return failure(422, 'NO_TEXT', 'Tài liệu không có nội dung chữ để lập chỉ mục');\nconst stats = { pages: Number(response.body.pageCount) || (response.body.pages ?? []).length,\n  ocrPages: Number(response.body.ocrPages) || 0, characters: Number(response.body.characters) || 0, truncated };\nconst batches = [];\nfor (let i = 0; i < chunks.length; i += BATCH) {\n  batches.push({ json: { ok: true, batch: chunks.slice(i, i + BATCH), stats, total: chunks.length } });\n}\nreturn batches;"
+      }
+    },
+    {
+      "id": "40edebe9-7f0c-44e7-8810-257c50f965c2",
+      "position": [
+        2640,
+        100
+      ],
+      "name": "Chunks Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "50c4f3b3-2752-4ce7-8c46-76a4eeed75c0",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "033e1588-80ff-4291-8d27-f22847d70c5f",
+      "position": [
+        2860,
+        0
+      ],
+      "name": "Embed Chunks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Ingest').first().json.config.ollamaUrl }}/api/embed",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: $('Validate Ingest').first().json.config.embeddingModel, input: $json.batch.map(chunk => chunk.text), keep_alive: '10m' } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "3e525f2f-dc1e-4054-83de-b7c39a07c65c",
+      "position": [
+        3080,
+        0
+      ],
+      "name": "Build Points",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Ghép embedding với đoạn văn thành điểm Qdrant. Payload giữ dạng {content, metadata} như workflow v2.\nconst request = $('Validate Ingest').first().json;\nconst batches = $('Chunk Pages').all();\nconst embedded = $input.all();\nconst failure = (statusCode, code, message) => [{ json: { ok: false, statusCode, error: { code, message } } }];\n// Mã điểm cố định theo (tài liệu, số đoạn): nạp lại cùng tài liệu ghi đè đúng điểm cũ.\nconst uuid = key => {\n  const hex = [0x811c9dc5, 0x01000193, 0x27d4eb2f, 0x165667b1].map(seed => {\n    let hash = seed >>> 0;\n    for (let i = 0; i < key.length; i++) {\n      hash ^= key.charCodeAt(i);\n      hash = Math.imul(hash, 0x01000193) >>> 0;\n    }\n    return hash.toString(16).padStart(8, '0');\n  }).join('');\n  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;\n};\nconst points = [];\nlet size = 0;\nfor (let b = 0; b < batches.length; b++) {\n  const response = embedded[b]?.json ?? {};\n  const vectors = response.body?.embeddings;\n  if (response.statusCode === 404) {\n    return failure(422, 'EMBED_MODEL_NOT_FOUND', `Model embedding ${request.config.embeddingModel} chưa được cài trên máy AI`);\n  }\n  if (response.statusCode !== 200 || !Array.isArray(vectors) || vectors.length !== batches[b].json.batch.length) {\n    return failure(503, 'EMBEDDING_UNAVAILABLE', 'Máy AI chưa tạo được embedding cho tài liệu');\n  }\n  batches[b].json.batch.forEach((chunk, i) => {\n    size = vectors[i].length;\n    points.push({ id: uuid(`document:${request.documentId}:${chunk.index}`), vector: vectors[i], payload: {\n      content: chunk.text,\n      metadata: { source_type: 'document', source_id: request.documentId, document_id: request.documentId,\n        page: chunk.page, chunk: chunk.index, ocr: chunk.ocr, title: request.title, subject: request.subject,\n        file_name: request.fileName, embedding_model: request.config.embeddingModel }\n    } });\n  });\n}\nconst stats = batches[0].json.stats;\nreturn [{ json: { ok: true, points, size, chunks: points.length, ...stats } }];"
+      }
+    },
+    {
+      "id": "9490d74f-0f28-4dd3-8ad4-958df18b985a",
+      "position": [
+        3300,
+        0
+      ],
+      "name": "Points Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b9441c22-b8b7-4b84-86f5-f48ef251c9aa",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2a8dcdfe-a341-4103-8bba-9c34dca2b947",
+      "position": [
+        3520,
+        -100
+      ],
+      "name": "Get Collection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Validate Ingest').first().json.config.qdrantUrl }}/collections/{{ $('Validate Ingest').first().json.config.collection }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "bfbc4d38-e736-40b7-8b34-1608dfe5a818",
+      "position": [
+        3740,
+        -100
+      ],
+      "name": "Check Collection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Collection đã có thì kiểm tra kích thước vector; chưa có thì tạo mới (không bao giờ xóa collection).\nconst prepared = $('Build Points').first().json;\nconst response = $input.first().json;\nif (response.statusCode === 404) return [{ json: { ok: true, create: true, size: prepared.size } }];\nif (response.statusCode !== 200) {\n  return [{ json: { ok: false, statusCode: 503, error: { code: 'QDRANT_UNAVAILABLE', message: 'Không kết nối được Qdrant' } } }];\n}\nconst vectors = response.body?.result?.config?.params?.vectors;\nconst existing = typeof vectors?.size === 'number' ? vectors.size : null;\nif (existing !== null && existing !== prepared.size) {\n  return [{ json: { ok: false, statusCode: 422, error: { code: 'VECTOR_SIZE_MISMATCH', message:\n    `Collection dùng vector ${existing} chiều nhưng model embedding tạo ${prepared.size} chiều; đổi model cần collection mới` } } }];\n}\nreturn [{ json: { ok: true, create: false, size: prepared.size } }];"
+      }
+    },
+    {
+      "id": "43adbe12-b400-429f-804a-7e3c1de1f625",
+      "position": [
+        3960,
+        -100
+      ],
+      "name": "Collection Ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "01fd44cd-7ed3-4321-869b-7466c62c8c65",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "247a531f-3927-4e56-826b-07c823132438",
+      "position": [
+        4180,
+        -200
+      ],
+      "name": "Create Collection?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "0ec34b86-0a83-4c4a-84ea-6242137a17c0",
+              "leftValue": "={{ $json.create === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a7c2bd4-d98d-4c9a-8a59-89827b38ee26",
+      "position": [
+        4400,
+        -300
+      ],
+      "name": "Create Collection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Validate Ingest').first().json.config.qdrantUrl }}/collections/{{ $('Validate Ingest').first().json.config.collection }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { vectors: { size: $json.size, distance: 'Cosine' } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "df2a35e6-2290-4c27-8304-1abf3eb064de",
+      "position": [
+        4620,
+        -200
+      ],
+      "name": "Delete Old Vectors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate Ingest').first().json.config.qdrantUrl }}/collections/{{ $('Validate Ingest').first().json.config.collection }}/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { filter: { must: [ { key: 'metadata.source_type', match: { value: 'document' } }, { key: 'metadata.source_id', match: { value: $('Validate Ingest').first().json.documentId } } ] } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "f9e234e1-e2b2-4421-8e4d-8f38298bc5de",
+      "position": [
+        4840,
+        -200
+      ],
+      "name": "Split Upserts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Ghi vào Qdrant theo lô nhỏ để mỗi yêu cầu không quá lớn.\nconst prepared = $('Build Points').first().json;\nconst SIZE = 64;\nconst items = [];\nfor (let i = 0; i < prepared.points.length; i += SIZE) items.push({ json: { points: prepared.points.slice(i, i + SIZE) } });\nreturn items;"
+      }
+    },
+    {
+      "id": "ed7bc2db-6c81-4c8b-807d-0485d509dc99",
+      "position": [
+        5060,
+        -200
+      ],
+      "name": "Upsert Points",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Validate Ingest').first().json.config.qdrantUrl }}/collections/{{ $('Validate Ingest').first().json.config.collection }}/points?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { points: $json.points } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "69796782-66da-4493-8d13-3e29506d232f",
+      "position": [
+        5280,
+        -200
+      ],
+      "name": "Finish Index",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Kết quả lập chỉ mục cho Server (AiIndexingService đọc chunks/pages/ocrPages/characters).\nconst request = $('Validate Ingest').first().json;\nconst prepared = $('Build Points').first().json;\nconst ran = name => { try { return $(name).isExecuted; } catch (error) { return false; } };\nconst removed = $('Delete Old Vectors').first().json;\nconst failure = (statusCode, code, message) => [{ json: { statusCode, response: { success: false,\n  correlationId: request.correlationId, error: { code, message } } } }];\nif (ran('Create Collection') && $('Create Collection').first().json.statusCode !== 200) {\n  return failure(503, 'QDRANT_CREATE_FAILED', 'Không tạo được collection trong Qdrant');\n}\nif (removed.statusCode !== 200 && removed.statusCode !== 404) {\n  return failure(503, 'QDRANT_DELETE_FAILED', 'Không xóa được chỉ mục cũ của tài liệu');\n}\nif ($input.all().some(item => item.json.statusCode !== 200)) {\n  return failure(503, 'QDRANT_UPSERT_FAILED', 'Không ghi được chỉ mục vào Qdrant');\n}\nreturn [{ json: { statusCode: 200, response: { success: true, correlationId: request.correlationId,\n  documentId: request.documentId, chunks: prepared.chunks, pages: prepared.pages, ocrPages: prepared.ocrPages,\n  characters: prepared.characters, truncated: prepared.truncated } } }];"
+      }
+    },
+    {
+      "id": "7d4d83a3-be95-463a-8adb-1164b991f9ed",
+      "position": [
+        4180,
+        500
+      ],
+      "name": "Early Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Phản hồi lỗi từ bất kỳ bước nào trước khi ghi vào Qdrant.\nconst step = $input.first().json;\nlet correlationId = '';\ntry { correlationId = $('Validate Ingest').first().json.correlationId ?? ''; } catch (error) { correlationId = ''; }\nreturn [{ json: { statusCode: Number.isInteger(step.statusCode) ? step.statusCode : 500, response: { success: false,\n  correlationId, error: step.error ?? { code: 'UNKNOWN', message: 'Không xử lý được yêu cầu' } } } }];"
+      }
+    },
+    {
+      "id": "b31b747c-14f8-49ac-8450-aa0f72812d88",
+      "position": [
+        5500,
+        200
+      ],
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Ingest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Ingest": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Remove Index?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Index?": {
+      "main": [
+        [
+          {
+            "node": "Remove Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Authorize Grant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Vectors": {
+      "main": [
+        [
+          {
+            "node": "Finish Remove",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish Remove": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorize Grant": {
+      "main": [
+        [
+          {
+            "node": "Check Grant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Grant": {
+      "main": [
+        [
+          {
+            "node": "Grant Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grant Valid?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Document": {
+      "main": [
+        [
+          {
+            "node": "Prepare Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Document": {
+      "main": [
+        [
+          {
+            "node": "Document Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Ready?": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Chunk Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk Pages": {
+      "main": [
+        [
+          {
+            "node": "Chunks Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunks Ready?": {
+      "main": [
+        [
+          {
+            "node": "Embed Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Chunks": {
+      "main": [
+        [
+          {
+            "node": "Build Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Points": {
+      "main": [
+        [
+          {
+            "node": "Points Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Points Ready?": {
+      "main": [
+        [
+          {
+            "node": "Get Collection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Collection": {
+      "main": [
+        [
+          {
+            "node": "Check Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Collection": {
+      "main": [
+        [
+          {
+            "node": "Collection Ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collection Ok?": {
+      "main": [
+        [
+          {
+            "node": "Create Collection?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Early Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Collection?": {
+      "main": [
+        [
+          {
+            "node": "Create Collection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Old Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Collection": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old Vectors": {
+      "main": [
+        [
+          {
+            "node": "Split Upserts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Upserts": {
+      "main": [
+        [
+          {
+            "node": "Upsert Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Points": {
+      "main": [
+        [
+          {
+            "node": "Finish Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish Index": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Early Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "studyconnect-v3"
+    }
+  ]
+}

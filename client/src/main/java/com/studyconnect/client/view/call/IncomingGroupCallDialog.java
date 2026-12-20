@@ -20,7 +20,7 @@ public class IncomingGroupCallDialog extends JDialog {
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         JPanel root = new JPanel(new BorderLayout(0, 14));
         root.setBorder(new EmptyBorder(20, 24, 18, 24));
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
 
         String starter = call.getStartedByName() == null ? "Một thành viên" : call.getStartedByName();
         String group = call.getGroupName() == null ? "nhóm" : call.getGroupName();
@@ -37,11 +37,11 @@ public class IncomingGroupCallDialog extends JDialog {
         root.add(text, BorderLayout.CENTER);
 
         JButton join = new JButton("Tham gia");
-        join.setBackground(MainTheme.SUCCESS);
-        join.setForeground(Color.WHITE);
+        join.setBackground(MainTheme.SUCCESS_SOLID);
+        join.setForeground(MainTheme.ON_PRIMARY);
         JButton decline = new JButton("Từ chối");
-        decline.setBackground(MainTheme.DANGER);
-        decline.setForeground(Color.WHITE);
+        decline.setBackground(MainTheme.DANGER_SOLID);
+        decline.setForeground(MainTheme.ON_PRIMARY);
         join.addActionListener(event -> answer(onJoin));
         decline.addActionListener(event -> answer(onDecline));
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));

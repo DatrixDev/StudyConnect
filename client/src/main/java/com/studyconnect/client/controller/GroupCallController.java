@@ -182,7 +182,7 @@ public class GroupCallController implements AutoCloseable {
         String host = tcpClient.getServerHost();
         int maxSenders = Math.max(1, call.getMaxParticipants() - 1);
         GroupAudioSession audioSession = new GroupAudioSession(host, call.getAudioPort(), call.getMediaToken(),
-                currentUserId, maxSenders);
+                currentUserId, maxSenders, call.getMediaKey());
         audio = audioSession;
         GroupVideoSession videoSession = null;
         if (call.isVideo()) {
@@ -193,7 +193,7 @@ public class GroupCallController implements AutoCloseable {
                 callFrame.showLocalMessage("Đang mở camera...");
 
                 videoSession = new GroupVideoSession(host, call.getVideoPort(), call.getMediaToken(), currentUserId,
-                        maxSenders, capture::takeFrame, callFrame::showRemoteFrame);
+                        maxSenders, capture::takeFrame, callFrame::showRemoteFrame, call.getMediaKey());
                 video = videoSession;
             } else {
                 callFrame.showNotice("Máy chủ chưa bật kênh video");

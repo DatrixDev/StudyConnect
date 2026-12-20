@@ -41,6 +41,8 @@ build/
 /server-data/uploads/
 /server-data/config/
 /server-data/logs/
+# Bản sao lưu chứa dữ liệu người dùng (backup.dir mặc định server-data/backups, kể cả khi chạy từ thư mục module)
+**/server-data/backups/
 
 # Local handover and integration safety copies
 /Đạt Lỏ/
@@ -49,3 +51,19 @@ build/
 /.verification-build/
 /.runtime/
 /deploy/**/__pycache__/
+
+# Python
+**/__pycache__/
+*.pyc
+
+### Secrets ###
+# Không commit tệp môi trường thật; chỉ commit tệp mẫu *.env.example.
+.env
+*.env
+.env.*
+!.env.example
+!*.env.example
+# Keystore TLS chứa khóa riêng: đặt ngoài repo
+*.p12
+*.pfx
+*.jks

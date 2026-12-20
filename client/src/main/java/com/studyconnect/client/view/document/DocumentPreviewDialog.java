@@ -23,7 +23,7 @@ public final class DocumentPreviewDialog extends JDialog {
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         JPanel content = new JPanel(new BorderLayout(0, 8));
         content.setBorder(new EmptyBorder(12, 12, 12, 12));
-        content.setBackground(Color.WHITE);
+        content.setBackground(MainTheme.SURFACE);
         JLabel header = new JLabel("<html><b>" + DocumentLibraryPanel.escape(document.getOriginalName()) + "</b> — "
                 + DocumentLibraryPanel.escape(DocumentFormats.kindLabel(document.getFileKind())) + ", "
                 + DocumentFormats.formatSize(document.getSizeBytes()) + "</html>");

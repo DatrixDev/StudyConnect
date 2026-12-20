@@ -5,6 +5,7 @@ import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.ConversationDTO;
 import com.studyconnect.common.dto.GroupDetailDTO;
 import com.studyconnect.common.dto.GroupMemberDTO;
+import com.studyconnect.common.ui.ThemeHtml;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -57,15 +58,15 @@ public class GroupInfoDialog extends JDialog {
         header.add(Box.createVerticalStrut(10));
 
         memberList.setLayout(new BoxLayout(memberList, BoxLayout.Y_AXIS));
-        memberList.setBackground(Color.WHITE);
+        memberList.setBackground(MainTheme.SURFACE);
         JScrollPane scroll = MainTheme.scrollPane(memberList);
         scroll.setBorder(BorderFactory.createLineBorder(MainTheme.BORDER, 1, true));
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
         scroll.setPreferredSize(new Dimension(420, 320));
 
         statusLabel.setFont(MainTheme.font(Font.PLAIN, 12));
         JPanel body = new JPanel(new BorderLayout(0, 8));
-        body.setBackground(Color.WHITE);
+        body.setBackground(MainTheme.SURFACE);
         body.setBorder(new EmptyBorder(18, 22, 6, 22));
         body.add(header, BorderLayout.NORTH);
         body.add(scroll, BorderLayout.CENTER);
@@ -80,14 +81,14 @@ public class GroupInfoDialog extends JDialog {
         JButton close = MainTheme.textButton("Đóng", true);
         close.addActionListener(event -> dispose());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        buttons.setBackground(Color.WHITE);
+        buttons.setBackground(MainTheme.SURFACE);
         buttons.setBorder(new EmptyBorder(4, 22, 18, 22));
         buttons.add(leaveButton);
         buttons.add(addButton);
         buttons.add(close);
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(MainTheme.SURFACE);
         root.add(body, BorderLayout.CENTER);
         root.add(buttons, BorderLayout.SOUTH);
         setContentPane(root);
@@ -141,7 +142,7 @@ public class GroupInfoDialog extends JDialog {
 
     private JComponent memberRow(GroupMemberDTO member, String myRole) {
         JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setBackground(Color.WHITE);
+        row.setBackground(MainTheme.SURFACE);
         row.setBorder(new EmptyBorder(6, 10, 6, 10));
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
@@ -155,7 +156,7 @@ public class GroupInfoDialog extends JDialog {
         String role = roleText(member.getRole());
         String you = member.getUserId() == currentUserId ? " (bạn)" : "";
         JLabel text = new JLabel("<html><b>" + escape(member.displayName()) + you + "</b><br>"
-                + "<span style='color:#718096'>" + (role.isEmpty() ? "Thành viên" : role)
+                + "<span style='" + ThemeHtml.css(MainTheme.MUTED) + "'>" + (role.isEmpty() ? "Thành viên" : role)
                 + (member.isOnline() ? " · đang trực tuyến" : "") + "</span></html>");
         text.setFont(MainTheme.font(Font.PLAIN, 12));
         row.add(text, BorderLayout.CENTER);

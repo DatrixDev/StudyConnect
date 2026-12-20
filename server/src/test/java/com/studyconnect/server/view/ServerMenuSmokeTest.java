@@ -27,9 +27,9 @@ class ServerMenuSmokeTest {
                 List<JButton> buttons = new ArrayList<>();
                 collectButtons(frame.getContentPane(), buttons);
                 for (String title : List.of("Tổng quan hệ thống", "Giám sát mạng (TCP/UDP)",
-                        "Quản lý người dùng", "Quản lý nội dung", "Quản lý giao tiếp", "Quản lý tệp",
-                        "Quản lý Nexora AI", "Vai trò & quyền", "Nhật ký kiểm toán", "Nhật ký hệ thống",
-                        "Cài đặt Server")) {
+                        "Quản lý người dùng", "Quản lý nội dung", "Kiểm duyệt", "Quản lý giao tiếp", "Quản lý tệp",
+                        "Quản lý Nexora AI", "Vai trò & quyền", "Trung tâm bảo mật", "Nhật ký kiểm toán",
+                        "Sao lưu & khôi phục", "Nhật ký hệ thống", "Cài đặt Server")) {
                     List<JButton> matches = buttons.stream().filter(button -> title.equals(button.getText())).toList();
                     assertEquals(1, matches.size(), title);
                     matches.get(0).doClick(0);
@@ -38,8 +38,8 @@ class ServerMenuSmokeTest {
                     Graphics2D graphics = image.createGraphics();
                     try { frame.paint(graphics); } finally { graphics.dispose(); }
                 }
-                assertEquals(List.of("dashboard", "network", "users", "content", "communication",
-                        "files", "ai", "roles", "audit", "logs", "settings"), visited);
+                assertEquals(List.of("dashboard", "network", "users", "content", "moderation", "communication",
+                        "files", "ai", "roles", "security", "audit", "backup", "logs", "settings"), visited);
                 // Menu cuối vẫn nằm trong vùng nhìn thấy hoặc cuộn được ở 1280x720.
                 JButton settings = buttons.stream().filter(b -> "Cài đặt Server".equals(b.getText())).findFirst()
                         .orElseThrow();
@@ -75,7 +75,7 @@ class ServerMenuSmokeTest {
                 frame.setAdminIdentity("admin  •  SUPER_ADMIN", true);
                 assertTrue(buttons.stream().anyMatch(b -> "Đăng xuất quản trị".equals(b.getText())));
                 assertTrue(tabTitles(frame.getRolesPanel()).containsAll(List.of("Vai trò", "Tài khoản quản trị")));
-                assertTrue(tabTitles(frame.getAuditPanel()).containsAll(List.of("Thao tác quản trị", "Sự kiện bảo mật")));
+                assertTrue(tabTitles(frame.getSecurityPanel()).containsAll(List.of("Tổng quan", "Sự kiện bảo mật")));
             } finally {
                 frame.dispose();
             }
@@ -90,11 +90,21 @@ class ServerMenuSmokeTest {
             try {
                 assertTrue(tabTitles(frame.getUserPanel().getParent()).contains("Nhóm & vai trò"));
                 assertTrue(tabTitles(frame.getContentPanel()).containsAll(List.of("Bài viết", "Bình luận", "Lượt thích",
-                        "Nhóm học tập", "Thảo luận nhóm", "Tài liệu", "Báo cáo tài liệu")));
+                        "Nhóm học tập", "Thảo luận nhóm", "Tài liệu")));
+                assertFalse(tabTitles(frame.getContentPanel()).contains("Báo cáo tài liệu"),
+                        "báo cáo tài liệu đã chuyển sang trang Kiểm duyệt");
+                assertEquals(List.of("Báo cáo vi phạm", "Hạn chế quyền", "Lịch sử kiểm duyệt", "Đề xuất của Nexora"),
+                        tabTitles(frame.getModerationPanel()));
+                assertEquals(List.of("Tổng quan", "Sự kiện bảo mật", "IP & tài khoản bị chặn", "Phân tích bảo mật"),
+                        tabTitles(frame.getSecurityPanel()));
+                assertEquals(List.of("Bản sao lưu", "Lịch sử khôi phục"), tabTitles(frame.getBackupPanel()));
+                assertTrue(frame.getAuditPanel().auditLogs().columnNames().contains("Hành động"));
+                assertEquals(List.of("Tổng quan", "Hàng đợi & chỉ mục", "Yêu cầu AI", "Lịch sử xử lý", "Theo người dùng",
+                        "Tài liệu", "Dịch vụ", "Nhật ký AI"), tabTitles(frame.getAiPanel()));
                 assertTrue(tabTitles(frame.getCommunicationPanel()).containsAll(List.of("Tin nhắn", "Nhóm chat",
                         "Gọi thoại", "Gọi video", "Gọi nhóm")));
-                assertTrue(tabTitles(frame.getFilePanel()).containsAll(List.of("Danh sách tệp", "Thư viện tài liệu",
-                        "Phiên truyền tải")));
+                assertEquals(List.of("Danh sách tệp", "Thư viện tài liệu", "Thống kê tài liệu", "Dung lượng & quota",
+                        "Tài liệu trùng lặp", "Phiên truyền tải"), tabTitles(frame.getFilePanel()));
             } finally {
                 frame.dispose();
             }

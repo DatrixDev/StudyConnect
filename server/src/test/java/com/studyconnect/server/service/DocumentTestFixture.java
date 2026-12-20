@@ -79,7 +79,14 @@ public final class DocumentTestFixture {
     public DocumentService.Saved upload(long userId, DocumentCommandDTO meta, String fileName, long size)
             throws Exception {
         DocumentService.UploadPlan plan = documents.prepareUpload(userId, meta, fileName, size);
-        return documents.saveUpload(plan, UUID.randomUUID() + "." + plan.format().extension(), "0".repeat(64));
+        return documents.saveUpload(plan, UUID.randomUUID() + "." + plan.format().extension(), sha(meta.getRequestId()));
+    }
+
+    /** SHA-256 giả lập khác nhau cho mỗi lần tải lên (test chống trùng dùng hàm này với cùng nội dung). */
+    public static String sha(String content) throws Exception {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return java.util.HexFormat.of().formatHex(digest);
     }
 
     public DocumentDTO uploadPublic(long userId, String title, String fileName) throws Exception {

@@ -1,6 +1,8 @@
 
 package com.studyconnect.client.service;
 
+import com.studyconnect.client.network.udp.MediaEncryption;
+import com.studyconnect.common.protocol.MediaCrypto;
 import com.studyconnect.common.protocol.MediaPacket;
 
 import javax.sound.sampled.AudioFormat;
@@ -30,6 +32,7 @@ public class AudioCallService implements AutoCloseable {
 
     private volatile boolean running;
     private volatile boolean micEnabled = true;
+    private volatile boolean encrypted;
     private boolean closed;
 
     
@@ -38,7 +41,14 @@ public class AudioCallService implements AutoCloseable {
             int serverPort,
             String callId
     ) throws IOException {
+        start(serverHost, serverPort, callId, null);
+    }
+
+    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+    public synchronized void start(String serverHost, int serverPort, String callId, String mediaKey)
+            throws IOException {
         if (closed || running) return;
+        MediaCrypto crypto = MediaCrypto.fromKey(mediaKey);
         if (serverPort <= 0 || serverPort > 65535) {
             throw new IllegalArgumentException("Cổng âm thanh không hợp lệ");
         }
@@ -55,8 +65,10 @@ public class AudioCallService implements AutoCloseable {
         }
 
         running = true;
-        senderThread = new Thread(() -> sendLoop(callIdBytes, serverAddress, serverPort), "audio-sender");
-        receiverThread = new Thread(() -> receiveLoop(callIdBytes, serverAddress, serverPort), "audio-receiver");
+        encrypted = crypto != null;
+        senderThread = new Thread(() -> sendLoop(callIdBytes, serverAddress, serverPort, crypto), "audio-sender");
+        receiverThread = new Thread(() -> receiveLoop(callIdBytes, serverAddress, serverPort, crypto),
+                "audio-receiver");
         senderThread.setDaemon(true);
         receiverThread.setDaemon(true);
         senderThread.start();
@@ -71,11 +83,15 @@ public class AudioCallService implements AutoCloseable {
         return speaker != null;
     }
 
+    public boolean isEncrypted() {
+        return encrypted;
+    }
+
     public void setMicEnabled(boolean enabled) {
         micEnabled = enabled;
     }
 
-    private void sendLoop(byte[] callIdBytes, InetAddress serverAddress, int serverPort) {
+    private void sendLoop(byte[] callIdBytes, InetAddress serverAddress, int serverPort, MediaCrypto crypto) {
         TargetDataLine mic = microphone;
         DatagramSocket currentSocket = socket;
         byte[] packetData = new byte[MediaPacket.CALL_ID_LENGTH + FRAME_BYTES];
@@ -100,8 +116,9 @@ public class AudioCallService implements AutoCloseable {
                     Arrays.fill(packetData, MediaPacket.CALL_ID_LENGTH,
                             MediaPacket.CALL_ID_LENGTH + length, (byte) 0);
                 }
-                currentSocket.send(new DatagramPacket(
-                        packetData, MediaPacket.CALL_ID_LENGTH + length, serverAddress, serverPort));
+                byte[] outgoing = MediaEncryption.sealDirect(crypto, packetData, MediaPacket.CALL_ID_LENGTH + length,
+                        MediaCrypto.CHANNEL_AUDIO);
+                currentSocket.send(new DatagramPacket(outgoing, outgoing.length, serverAddress, serverPort));
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 return;
@@ -111,7 +128,7 @@ public class AudioCallService implements AutoCloseable {
         }
     }
 
-    private void receiveLoop(byte[] callIdBytes, InetAddress serverAddress, int serverPort) {
+    private void receiveLoop(byte[] callIdBytes, InetAddress serverAddress, int serverPort, MediaCrypto crypto) {
         SourceDataLine output = speaker;
         DatagramSocket currentSocket = socket;
         byte[] buffer = new byte[4096];
@@ -130,10 +147,20 @@ public class AudioCallService implements AutoCloseable {
                     continue;
                 }
 
-                int audioLength = packet.getLength() - MediaPacket.CALL_ID_LENGTH;
+                byte[] data = packet.getData();
+                int offset = packet.getOffset();
+                int length = packet.getLength();
+                if (crypto != null) {
+                    byte[] plain = MediaEncryption.openDirect(crypto, data, offset, length, MediaCrypto.CHANNEL_AUDIO);
+                    if (plain == null) continue;
+                    data = plain;
+                    offset = 0;
+                    length = plain.length;
+                }
+                int audioLength = length - MediaPacket.CALL_ID_LENGTH;
                 audioLength -= audioLength % frameSize; // SourceDataLine chỉ nhận số mẫu nguyên
                 if (output != null && audioLength > 0) {
-                    output.write(packet.getData(), packet.getOffset() + MediaPacket.CALL_ID_LENGTH, audioLength);
+                    output.write(data, offset + MediaPacket.CALL_ID_LENGTH, audioLength);
                 }
             } catch (IOException | RuntimeException exception) {
                 if (running) System.err.println("Không nhận được âm thanh: " + exception.getMessage());

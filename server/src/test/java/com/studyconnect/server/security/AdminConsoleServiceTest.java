@@ -71,6 +71,18 @@ class AdminConsoleServiceTest {
     }
 
     @Test
+    void sensitiveActionsRequireTheSameAdminToRetypeThePassword() throws Exception {
+        AdminSession session = console.login("user11", "mat-khau-11".toCharArray()).session();
+        char[] typed = "mat-khau-11".toCharArray();
+        console.confirmPassword(session, typed, "Khôi phục thử");
+        assertArrayEquals(new char[typed.length], typed, "mật khẩu nhập lại được xóa khỏi bộ nhớ");
+        SecurityException wrong = assertThrows(SecurityException.class,
+                () -> console.confirmPassword(session, "mat-khau-12".toCharArray(), "Khôi phục"));
+        assertTrue(wrong.getMessage().startsWith("Xác nhận mật khẩu thất bại"));
+        assertThrows(SecurityException.class, () -> console.confirmPassword(null, "x".toCharArray(), "Khôi phục"));
+    }
+
+    @Test
     void lockedAccountIsRejectedAfterThePasswordCheck() throws Exception {
         users.lock(ADMIN);
         assertEquals(AdminConsoleService.Status.INVALID, console.login("user11", "sai".toCharArray()).status());

@@ -33,6 +33,18 @@ class ServerConfigTest {
     }
 
     @Test
+    void uiThemeDefaultsToLightAndOnlyAcceptsLightOrDark() {
+        ServerConfig config = ServerConfig.load().copy();
+        config.set("ui.theme", "dark");
+        assertDoesNotThrow(config::validate);
+        assertEquals(com.studyconnect.common.ui.DesignTokens.Mode.DARK, config.getUiTheme());
+        config.set("ui.theme", "xanh");
+        assertThrows(IllegalArgumentException.class, config::validate);
+        assertEquals(com.studyconnect.common.ui.DesignTokens.Mode.LIGHT, config.getUiTheme(),
+                "Giá trị lạ trong file cũ không làm hỏng lúc khởi động");
+    }
+
+    @Test
     void copyIsIndependentAndBlankPasswordKeepsStoredValue() {
         ServerConfig original = ServerConfig.load();
         ServerConfig copy = original.copy();

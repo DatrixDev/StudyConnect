@@ -75,6 +75,41 @@ class VideoTransportTest {
     }
 
     @Test
+    void encryptedCallDeliversFramesOnlyToHolderOfTheCallKey() throws Exception {
+        String callId = UUID.randomUUID().toString();
+        String key = com.studyconnect.common.protocol.MediaCrypto.newKey();
+        BufferedImage source = testImage(640, 480);
+        BlockingQueue<BufferedImage> withKey = new LinkedBlockingQueue<>();
+        BlockingQueue<BufferedImage> wrongKey = new LinkedBlockingQueue<>();
+
+        try (FakeRelay relay = new FakeRelay();
+             VideoTransport sender = new VideoTransport("127.0.0.1", relay.port(), callId,
+                     () -> source, image -> { }, key);
+             VideoTransport receiver = new VideoTransport("127.0.0.1", relay.port(), callId,
+                     () -> null, withKey::add, key)) {
+            assertTrue(sender.isEncrypted());
+            relay.start();
+            receiver.start();
+            sender.start();
+            BufferedImage image = withKey.poll(5, TimeUnit.SECONDS);
+            assertNotNull(image, "Bên có khóa giải mã và hiện được frame");
+            assertEquals(320, image.getWidth());
+        }
+
+        try (FakeRelay relay = new FakeRelay();
+             VideoTransport sender = new VideoTransport("127.0.0.1", relay.port(), callId,
+                     () -> source, image -> { }, key);
+             VideoTransport eavesdropper = new VideoTransport("127.0.0.1", relay.port(), callId,
+                     () -> null, wrongKey::add, com.studyconnect.common.protocol.MediaCrypto.newKey())) {
+            relay.start();
+            eavesdropper.start();
+            sender.start();
+            assertNull(wrongKey.poll(1500, TimeUnit.MILLISECONDS), "Sai khóa thì không hiện được hình");
+            assertTrue(relay.forwarded() > 1, "Gói vẫn đi qua relay, chỉ là không giải mã được");
+        }
+    }
+
+    @Test
     void ignoresPacketsThatDoNotComeFromRelay() throws Exception {
         String callId = UUID.randomUUID().toString();
         BlockingQueue<BufferedImage> received = new LinkedBlockingQueue<>();

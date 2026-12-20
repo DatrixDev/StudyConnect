@@ -1,0 +1,103 @@
+# AI stack của StudyConnect trên máy AI (Windows + Docker Desktop, nối VPS qua Tailscale).
+#
+#   docker compose --env-file .env up -d          (chạy trong thư mục deploy/ai-stack)
+#
+# - KHÔNG có container Ollama: Ollama chạy trực tiếp trên Windows ở cổng 11434; container gọi qua
+#   host.docker.internal. Không thêm service ollama vào tệp này khi Ollama Windows đang chiếm 11434.
+# - Mọi cổng chỉ bind vào AI_BIND_IP (mặc định 127.0.0.1). Đặt IP Tailscale của máy AI nếu VPS cần gọi trực
+#   tiếp; không bind 0.0.0.0 và không mở n8n Admin UI / Qdrant ra Internet.
+# - Volume dữ liệu là "external": compose dùng lại volume đang có, không tự tạo volume trống và không xóa gì.
+#   Tuyệt đối không chạy "docker compose down -v".
+# - Không có secret trong tệp này: giá trị đọc từ .env (không commit) và Credential trong n8n.
+name: studyconnect-ai
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.45.7}
+    container_name: ${N8N_CONTAINER_NAME:-studyconnect-n8n}
+    restart: unless-stopped
+    ports:
+      - "${AI_BIND_IP:-127.0.0.1}:${N8N_PORT:-5678}:5678"
+    env_file:
+      # Biến STUDYCONNECT_* của workflow v3 (tạo từ n8n/.env.example).
+      - ${N8N_WORKFLOW_ENV_FILE:-../../n8n/.env}
+    environment:
+      N8N_PORT: "5678"
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-true}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Đặt N8N_ENCRYPTION_KEY đúng khóa của volume n8n hiện tại}
+      GENERIC_TIMEZONE: ${TZ:-Asia/Ho_Chi_Minh}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      extractor:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:5678/healthz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  qdrant:
+    # Ghi đúng phiên bản Qdrant đang chạy để không nâng cấp dữ liệu ngoài ý muốn.
+    image: ${QDRANT_IMAGE:?Đặt QDRANT_IMAGE đúng phiên bản đang chạy, ví dụ qdrant/qdrant:v1.x.y}
+    container_name: ${QDRANT_CONTAINER_NAME:-studyconnect-qdrant}
+    restart: unless-stopped
+    ports:
+      - "${AI_BIND_IP:-127.0.0.1}:${QDRANT_PORT:-6333}:6333"
+    environment:
+      # Để trống = không bật API key (chỉ nên khi chỉ bind 127.0.0.1). Có key thì đặt cùng giá trị vào Credential
+      # Qdrant của n8n và NEXORA_QDRANT_API_KEY trên VPS (sao lưu snapshot).
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+      - qdrant_snapshots:/qdrant/snapshots
+    healthcheck:
+      # Image Qdrant không có curl/wget: dùng /dev/tcp của bash để gọi /readyz.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \" 200 \" <&3'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  extractor:
+    build:
+      context: ../../ai-document-extractor
+      args:
+        INSTALL_LIBREOFFICE: ${EXTRACTOR_INSTALL_LIBREOFFICE:-true}
+    image: studyconnect-extractor:local
+    container_name: ${EXTRACTOR_CONTAINER_NAME:-studyconnect-extractor}
+    restart: unless-stopped
+    ports:
+      - "${AI_BIND_IP:-127.0.0.1}:${EXTRACTOR_PORT:-8001}:8000"
+    environment:
+      EXTRACTOR_MAX_MB: ${EXTRACTOR_MAX_MB:-25}
+      EXTRACTOR_OCR_LANGUAGES: ${EXTRACTOR_OCR_LANGUAGES:-vie+eng}
+      EXTRACTOR_API_KEY: ${EXTRACTOR_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/extractor
+    security_opt:
+      - no-new-privileges:true
+    # Healthcheck có sẵn trong Dockerfile (GET /health).
+
+volumes:
+  n8n_data:
+    external: true
+    name: ${N8N_VOLUME:?Đặt N8N_VOLUME là tên volume n8n hiện tại (docker volume ls)}
+  qdrant_data:
+    external: true
+    name: ${QDRANT_VOLUME:?Đặt QDRANT_VOLUME là tên volume Qdrant hiện tại (docker volume ls)}
+  qdrant_snapshots:
+    name: ${QDRANT_SNAPSHOT_VOLUME:-studyconnect_qdrant_snapshots}

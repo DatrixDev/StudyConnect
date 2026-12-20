@@ -145,7 +145,13 @@ public class PostCard extends MainTheme.RoundedPanel {
 
     
     public void refreshPermissions() {
-        moreButton.setVisible(canEdit() || canDelete());
+        moreButton.setVisible(canEdit() || canDelete() || canReport());
+    }
+
+    private boolean canReport() {
+        long currentUserId = CurrentUser.getUserId();
+        return currentUserId > 0 && post.getAuthorId() != currentUserId && post.getId() > 0
+                && ReportDialog.isAvailable();
     }
 
     private boolean canEdit() {
@@ -176,6 +182,12 @@ public class PostCard extends MainTheme.RoundedPanel {
                 if (deleteListener != null) deleteListener.accept(post);
             });
             menu.add(delete);
+        }
+        if (canReport()) {
+            if (menu.getComponentCount() > 0) menu.addSeparator();
+            JMenuItem report = new JMenuItem("Báo cáo bài viết");
+            report.addActionListener(event -> ReportDialog.open(this, "POST", post.getId(), post.getTitle(), null));
+            menu.add(report);
         }
         if (menu.getComponentCount() > 0) {
             menu.show(moreButton, 0, moreButton.getHeight());
@@ -461,7 +473,7 @@ public class PostCard extends MainTheme.RoundedPanel {
         person.add(identity, BorderLayout.CENTER);
 
         tagLabel.setOpaque(true);
-        tagLabel.setBackground(new Color(225, 248, 242));
+        tagLabel.setBackground(MainTheme.MINT);
         tagLabel.setForeground(MainTheme.TEAL_DARK);
         tagLabel.setFont(MainTheme.font(Font.BOLD, 12));
         tagLabel.setBorder(new EmptyBorder(7, 13, 7, 13));
@@ -673,7 +685,7 @@ public class PostCard extends MainTheme.RoundedPanel {
     }
 
     private void updateLikeButton() {
-        Color color = liked ? new Color(24, 119, 242) : MainTheme.NAVY;
+        Color color = liked ? MainTheme.INFO : MainTheme.NAVY;
         likeButton.setText("Thích (" + likeCount + ")");
         likeButton.setForeground(color);
         likeButton.setIcon(

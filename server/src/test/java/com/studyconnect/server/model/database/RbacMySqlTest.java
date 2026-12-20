@@ -89,6 +89,27 @@ class RbacMySqlTest {
         assertTrue(status.upToDate());
     }
 
+    /** Spec §35: nhật ký kiểm toán chỉ ghi thêm; database chặn mọi lệnh sửa/xóa kể cả khi đi vòng qua ứng dụng. */
+    @Test
+    void auditLogRejectsUpdateAndDeleteAtTheDatabase() throws Exception {
+        String marker = PREFIX + "-append-only";
+        new AuditLogDAO().insert(new AuditLogDAO.Entry(null, "SYSTEM", "rbac-mysql-test", "TEST_APPEND_ONLY",
+                null, null, "SUCCESS", marker, null));
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement update = connection.prepareStatement(
+                     "UPDATE audit_logs SET detail = 'sửa' WHERE detail = ?");
+             PreparedStatement delete = connection.prepareStatement("DELETE FROM audit_logs WHERE detail = ?")) {
+            update.setString(1, marker);
+            SQLException updateBlocked = assertThrows(SQLException.class, update::executeUpdate);
+            assertTrue(updateBlocked.getMessage().contains("chi cho phep ghi them"), updateBlocked.getMessage());
+            delete.setString(1, marker);
+            SQLException deleteBlocked = assertThrows(SQLException.class, delete::executeUpdate);
+            assertTrue(deleteBlocked.getMessage().contains("chi cho phep ghi them"), deleteBlocked.getMessage());
+        }
+        assertTrue(new AuditLogDAO().findRecent(500).stream().anyMatch(row -> marker.equals(row.detail())),
+                "dòng nhật ký vẫn còn nguyên");
+    }
+
     @Test
     void serverGuiAdminLoginUsesRolesAndWritesTheAuditLog() throws Exception {
         RbacDAO rbac = new RbacDAO();

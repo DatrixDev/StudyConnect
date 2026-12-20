@@ -1,5 +1,6 @@
 package com.studyconnect.client.network.udp;
 
+import com.studyconnect.common.protocol.MediaCrypto;
 import com.studyconnect.common.protocol.MediaPacket;
 
 import javax.imageio.IIOImage;
@@ -41,6 +42,7 @@ public class VideoTransport implements AutoCloseable {
     private final String relayHost;
     private final int relayPort;
     private final byte[] callIdBytes;
+    private final MediaCrypto crypto;
     private final Supplier<BufferedImage> frameSource;
     private final Consumer<BufferedImage> frameListener;
 
@@ -55,11 +57,19 @@ public class VideoTransport implements AutoCloseable {
     
     public VideoTransport(String relayHost, int relayPort, String callId,
                           Supplier<BufferedImage> frameSource, Consumer<BufferedImage> frameListener) {
+        this(relayHost, relayPort, callId, frameSource, frameListener, null);
+    }
+
+    /** @param mediaKey khóa mã hóa media do Server cấp; {@code null} khi cuộc gọi không mã hóa */
+    public VideoTransport(String relayHost, int relayPort, String callId,
+                          Supplier<BufferedImage> frameSource, Consumer<BufferedImage> frameListener,
+                          String mediaKey) {
         if (relayHost == null || relayHost.isBlank()) throw new IllegalArgumentException("Địa chỉ Server không hợp lệ");
         if (relayPort <= 0 || relayPort > 65535) throw new IllegalArgumentException("Cổng video không hợp lệ");
         this.relayHost = relayHost;
         this.relayPort = relayPort;
         this.callIdBytes = MediaPacket.callIdBytes(callId);
+        this.crypto = MediaCrypto.fromKey(mediaKey);
         this.frameSource = frameSource;
         this.frameListener = frameListener;
     }
@@ -81,6 +91,10 @@ public class VideoTransport implements AutoCloseable {
         receiverThread.setDaemon(true);
         senderThread.start();
         receiverThread.start();
+    }
+
+    public boolean isEncrypted() {
+        return crypto != null;
     }
 
     public synchronized int getLocalPort() {
@@ -129,7 +143,7 @@ public class VideoTransport implements AutoCloseable {
     private void sendFrame(BufferedImage image) throws IOException {
         byte[] jpeg = encodeJpeg(image, MAX_WIDTH, MAX_HEIGHT, JPEG_QUALITY);
         for (byte[] packet : fragment(callIdBytes, nextFrameId++, jpeg)) {
-            send(packet);
+            send(MediaEncryption.sealDirect(crypto, packet, packet.length, MediaCrypto.CHANNEL_VIDEO));
         }
     }
 
@@ -147,9 +161,20 @@ public class VideoTransport implements AutoCloseable {
                 packet.setLength(buffer.length);
                 socket.receive(packet);
                 if (!relayAddress.equals(packet.getAddress()) || packet.getPort() != relayPort) continue;
+                byte[] data = packet.getData();
+                int offset = packet.getOffset();
+                int length = packet.getLength();
+                if (crypto != null) {
+                    // Gói giữ kết nối và gói dạng rõ không mở được: bỏ.
+                    if (!MediaPacket.hasCallId(data, offset, length, callIdBytes)) continue;
+                    byte[] plain = MediaEncryption.openDirect(crypto, data, offset, length, MediaCrypto.CHANNEL_VIDEO);
+                    if (plain == null) continue;
+                    data = plain;
+                    offset = 0;
+                    length = plain.length;
+                }
 
-                byte[] jpeg = assembler.accept(packet.getData(), packet.getOffset(), packet.getLength(),
-                        System.currentTimeMillis());
+                byte[] jpeg = assembler.accept(data, offset, length, System.currentTimeMillis());
                 if (jpeg == null) continue;
 
                 BufferedImage image = decodeJpeg(jpeg);

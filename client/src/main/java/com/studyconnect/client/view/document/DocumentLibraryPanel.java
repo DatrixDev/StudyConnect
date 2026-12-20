@@ -3,6 +3,7 @@ package com.studyconnect.client.view.document;
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.common.dto.DocumentCommandDTO;
 import com.studyconnect.common.dto.DocumentDTO;
+import com.studyconnect.common.ui.StateView;
 import com.studyconnect.common.util.DocumentFormats;
 
 import javax.swing.*;
@@ -36,11 +37,7 @@ public class DocumentLibraryPanel extends JPanel {
     }
 
     private static final String CARD_LIST = "list";
-    private static final String CARD_LOADING = "loading";
-    private static final String CARD_EMPTY = "empty";
-    private static final String CARD_ERROR = "error";
-    private static final String CARD_UNAVAILABLE = "unavailable";
-    private static final String CARD_NO_GROUP = "no-group";
+    private static final String CARD_STATE = "state";
     private static final String[] SCOPES = {DocumentCommandDTO.SCOPE_ALL, DocumentCommandDTO.SCOPE_PUBLIC,
             DocumentCommandDTO.SCOPE_GROUPS, DocumentCommandDTO.SCOPE_MINE};
 
@@ -54,14 +51,15 @@ public class DocumentLibraryPanel extends JPanel {
             new String[]{"Tất cả tài liệu", "Công khai", "Nhóm học tập của tôi", "Tôi tải lên"});
     private final JButton uploadButton = MainTheme.textButton("Tải tài liệu lên", true);
     private final JLabel formatsLabel = new JLabel();
+    private JLabel titleLabel;
     private final Timer searchTimer;
 
     private final DefaultListModel<DocumentDTO> model = new DefaultListModel<>();
     private final JList<DocumentDTO> list = new JList<>(model);
     private final CardLayout listCards = new CardLayout();
     private final JPanel listHost = new JPanel(listCards);
-    private final JLabel emptyLabel = new JLabel("", SwingConstants.CENTER);
-    private final JLabel errorLabel = new JLabel("", SwingConstants.CENTER);
+    /** Trạng thái của vùng danh sách: đang tải, trống, lỗi, chưa chọn nhóm, Server chưa hỗ trợ. */
+    private final StateView listState = new StateView();
     private final JButton moreButton = MainTheme.textButton("Tải thêm", false);
 
     private final JPanel detail = new JPanel(new BorderLayout(0, 10));
@@ -74,6 +72,12 @@ public class DocumentLibraryPanel extends JPanel {
     private final JButton editButton = MainTheme.textButton("Sửa thông tin", false);
     private final JButton deleteButton = MainTheme.textButton("Xóa", false);
     private final JButton reportButton = MainTheme.textButton("Báo cáo", false);
+    /** Chỉ hiện khi Server hỗ trợ Nexora AI có lịch sử (giao thức v3, V13). */
+    private final JButton askButton = MainTheme.textButton("Hỏi Nexora", false);
+    private java.util.function.Consumer<DocumentDTO> askNexora;
+    /** "Học với Nexora": tóm tắt / tạo đề / tạo thẻ từ tài liệu (chỉ khi Server có tính năng học tập). */
+    private final JButton learnButton = MainTheme.textButton("Học với Nexora", false);
+    private java.util.function.BiConsumer<DocumentDTO, String> learnHandler;
 
     private final JPanel transferBar = new JPanel(new BorderLayout(8, 0));
     private final JLabel transferLabel = new JLabel(" ");
@@ -108,7 +112,7 @@ public class DocumentLibraryPanel extends JPanel {
         add(split, BorderLayout.CENTER);
         add(createTransferBar(), BorderLayout.SOUTH);
         showDetail(null);
-        if (groupMode) listCards.show(listHost, CARD_NO_GROUP);
+        if (groupMode) showNoGroup();
 
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && pendingRefresh) {
@@ -126,6 +130,15 @@ public class DocumentLibraryPanel extends JPanel {
         return groupMode;
     }
 
+    /** Đặt trong trang Tài liệu có tab: trang ngoài đã có tiêu đề và lề. */
+    public void useEmbeddedLayout(boolean embedded) {
+        if (groupMode) return;
+        if (titleLabel != null) titleLabel.setVisible(!embedded);
+        setOpaque(!embedded);
+        setBorder(embedded ? new EmptyBorder(10, 0, 0, 0) : new EmptyBorder(18, 22, 18, 22));
+        revalidate();
+    }
+
 
 
     private JComponent createHeader() {
@@ -140,6 +153,7 @@ public class DocumentLibraryPanel extends JPanel {
             title.setFont(MainTheme.font(Font.BOLD, 22));
             title.setForeground(MainTheme.TEXT);
             titleRow.add(title, BorderLayout.WEST);
+            titleLabel = title;
         }
         formatsLabel.setForeground(MainTheme.MUTED);
         formatsLabel.setFont(MainTheme.font(Font.PLAIN, 12));
@@ -213,23 +227,20 @@ public class DocumentLibraryPanel extends JPanel {
         listCard.add(moreButton, BorderLayout.SOUTH);
         listHost.setOpaque(false);
         listHost.add(listCard, CARD_LIST);
-        listHost.add(centered(muted("Đang tải tài liệu...")), CARD_LOADING);
-        emptyLabel.setForeground(MainTheme.MUTED);
-        listHost.add(centered(emptyLabel), CARD_EMPTY);
-        errorLabel.setForeground(MainTheme.DANGER);
-        JPanel errorCard = new JPanel(new BorderLayout(0, 8));
-        errorCard.setOpaque(false);
-        errorCard.add(errorLabel, BorderLayout.CENTER);
-        JButton retry = MainTheme.textButton("Thử lại", false);
-        retry.addActionListener(event -> fireSearch(0));
-        errorCard.add(retry, BorderLayout.SOUTH);
-        listHost.add(centered(errorCard), CARD_ERROR);
-        listHost.add(centered(muted("<html><center>Máy chủ chưa hỗ trợ thư viện tài liệu.<br>"
-                + "Hãy cập nhật Server StudyConnect.</center></html>")), CARD_UNAVAILABLE);
-        listHost.add(centered(muted("Chọn một nhóm học tập mà bạn là thành viên để xem tài liệu của nhóm.")),
-                CARD_NO_GROUP);
+        // Cột danh sách có thể hẹp tới 320px: giữ chữ trong bề rộng đó.
+        listState.setTextWidth(260);
+        listHost.add(listState, CARD_STATE);
         column.add(listHost, BorderLayout.CENTER);
         return column;
+    }
+
+    private void showListState() {
+        listCards.show(listHost, CARD_STATE);
+    }
+
+    private void showNoGroup() {
+        listState.showInfo("Chọn một nhóm học tập mà bạn là thành viên để xem tài liệu của nhóm.", null);
+        showListState();
     }
 
     
@@ -240,7 +251,7 @@ public class DocumentLibraryPanel extends JPanel {
         if (studyGroupId <= 0) {
             model.clear();
             showDetail(null);
-            listCards.show(listHost, CARD_NO_GROUP);
+            showNoGroup();
             uploadButton.setEnabled(false);
             return;
         }
@@ -290,13 +301,18 @@ public class DocumentLibraryPanel extends JPanel {
         if (!available) {
             model.clear();
             showDetail(null);
-            listCards.show(listHost, CARD_UNAVAILABLE);
+            listState.showInfo("Máy chủ chưa hỗ trợ thư viện tài liệu.", "Hãy cập nhật Server StudyConnect.");
+            showListState();
         }
     }
 
     public void setLoading(int offset) {
-        if (offset == 0) listCards.show(listHost, CARD_LOADING);
-        else moreButton.setEnabled(false);
+        if (offset == 0) {
+            listState.showLoading("Đang tải tài liệu...");
+            showListState();
+        } else {
+            moreButton.setEnabled(false);
+        }
     }
 
     public void setError(String message, int offset) {
@@ -305,8 +321,8 @@ public class DocumentLibraryPanel extends JPanel {
             showError(message);
             return;
         }
-        errorLabel.setText("<html><center>" + escape(message) + "</center></html>");
-        listCards.show(listHost, CARD_ERROR);
+        listState.showError(message, () -> fireSearch(0));
+        showListState();
     }
 
     
@@ -330,8 +346,7 @@ public class DocumentLibraryPanel extends JPanel {
         moreButton.setVisible(hasMore);
         moreButton.setEnabled(true);
         if (model.isEmpty()) {
-            emptyLabel.setText(emptyText());
-            listCards.show(listHost, CARD_EMPTY);
+            showEmptyList();
         } else {
             listCards.show(listHost, CARD_LIST);
         }
@@ -341,12 +356,13 @@ public class DocumentLibraryPanel extends JPanel {
         }
     }
 
-    private String emptyText() {
+    private void showEmptyList() {
         boolean filtered = blank(searchField.getText()) != null || blank(subjectField.getText()) != null
                 || kindBox.getSelectedIndex() > 0;
-        if (filtered) return "Không có tài liệu nào khớp bộ lọc.";
-        if (groupMode) return "Nhóm chưa có tài liệu. Hãy tải lên tài liệu đầu tiên.";
-        return "Chưa có tài liệu nào bạn được xem.";
+        if (filtered) listState.showEmpty("Không có tài liệu nào khớp bộ lọc.", null);
+        else if (groupMode) listState.showEmpty("Nhóm chưa có tài liệu.", "Hãy tải lên tài liệu đầu tiên.");
+        else listState.showEmpty("Chưa có tài liệu nào bạn được xem.", null);
+        showListState();
     }
 
     
@@ -369,10 +385,7 @@ public class DocumentLibraryPanel extends JPanel {
             list.clearSelection();
             showDetail(null);
         }
-        if (model.isEmpty() && listHost.isShowing()) {
-            emptyLabel.setText(emptyText());
-            listCards.show(listHost, CARD_EMPTY);
-        }
+        if (model.isEmpty() && listHost.isShowing()) showEmptyList();
     }
 
     public List<DocumentDTO> getDocuments() {
@@ -396,7 +409,7 @@ public class DocumentLibraryPanel extends JPanel {
 
     private JComponent createDetail() {
         detail.setOpaque(true);
-        detail.setBackground(Color.WHITE);
+        detail.setBackground(MainTheme.SURFACE);
         detail.setBorder(new CompoundBorder(new MatteBorder(1, 1, 1, 1, MainTheme.BORDER), new EmptyBorder(14, 16, 14, 16)));
         detail.setMinimumSize(new Dimension(280, 0));
         JPanel top = new JPanel();
@@ -421,8 +434,27 @@ public class DocumentLibraryPanel extends JPanel {
         editButton.addActionListener(event -> run(Actions::edit));
         deleteButton.addActionListener(event -> run(Actions::delete));
         reportButton.addActionListener(event -> run(Actions::report));
+        askButton.addActionListener(event -> {
+            if (askNexora != null && selected != null) askNexora.accept(selected);
+        });
+        askButton.setToolTipText("Mở cuộc trò chuyện mới với Nexora AI về tài liệu này");
+        askButton.setVisible(false);
+        JPopupMenu learnMenu = new JPopupMenu();
+        for (String[] entry : new String[][]{{"Tóm tắt tài liệu", com.studyconnect.common.dto.LearningCommandDTO.KIND_SUMMARY},
+                {"Tạo đề trắc nghiệm", com.studyconnect.common.dto.LearningCommandDTO.KIND_QUIZ},
+                {"Tạo thẻ ghi nhớ", com.studyconnect.common.dto.LearningCommandDTO.KIND_FLASHCARD}}) {
+            JMenuItem item = new JMenuItem(entry[0]);
+            item.addActionListener(event -> {
+                if (learnHandler != null && selected != null) learnHandler.accept(selected, entry[1]);
+            });
+            learnMenu.add(item);
+        }
+        learnButton.setToolTipText("Tóm tắt, tạo đề trắc nghiệm hoặc thẻ ghi nhớ từ tài liệu này");
+        learnButton.addActionListener(event -> learnMenu.show(learnButton, 0, learnButton.getHeight()));
+        learnButton.setVisible(false);
         deleteButton.setForeground(MainTheme.DANGER);
-        for (JButton button : new JButton[]{downloadButton, previewButton, editButton, deleteButton, reportButton}) {
+        for (JButton button : new JButton[]{downloadButton, previewButton, askButton, learnButton, editButton, deleteButton,
+                reportButton}) {
             buttons.add(button);
         }
         top.add(buttons);
@@ -441,6 +473,30 @@ public class DocumentLibraryPanel extends JPanel {
         return detail;
     }
 
+    /** Bật nút "Hỏi Nexora" (null = ẩn, ví dụ Server cũ chưa có Nexora AI v3). */
+    public void setAskNexoraHandler(java.util.function.Consumer<DocumentDTO> handler) {
+        askNexora = handler;
+        askButton.setVisible(handler != null && selected != null && DocumentDTO.ACTIVE.equals(selected.getStatus()));
+    }
+
+    JButton askButton() {
+        return askButton;
+    }
+
+    /** Bật nút "Học với Nexora" (null = ẩn, ví dụ Server chưa có tính năng học tập). */
+    public void setLearnHandler(java.util.function.BiConsumer<DocumentDTO, String> handler) {
+        learnHandler = handler;
+        learnButton.setVisible(handler != null && selected != null && DocumentDTO.ACTIVE.equals(selected.getStatus()));
+    }
+
+    JButton learnButton() {
+        return learnButton;
+    }
+
+    JList<DocumentDTO> documentList() {
+        return list;
+    }
+
     private void run(java.util.function.BiConsumer<Actions, DocumentDTO> action) {
         if (actions != null && selected != null) action.accept(actions, selected);
     }
@@ -452,12 +508,16 @@ public class DocumentLibraryPanel extends JPanel {
             button.setVisible(has);
         }
         if (!has) {
+            askButton.setVisible(false);
+            learnButton.setVisible(false);
             detailTitle.setText("Chưa chọn tài liệu");
             detailMeta.setText("<html>Chọn một tài liệu để xem thông tin, xem trước hoặc tải về.</html>");
             previewNote.setText(" ");
             detailDescription.setText("");
             return;
         }
+        askButton.setVisible(askNexora != null && DocumentDTO.ACTIVE.equals(document.getStatus()));
+        learnButton.setVisible(learnHandler != null && DocumentDTO.ACTIVE.equals(document.getStatus()));
         detailTitle.setText("<html>" + escape(document.getTitle()) + "</html>");
         detailMeta.setText("<html>" + escape(metaText(document)) + "</html>");
         boolean previewable = document.isPreviewable();
@@ -493,6 +553,7 @@ public class DocumentLibraryPanel extends JPanel {
                 .append(" • ").append(formatTime(document.getCreatedAt()));
         text.append("\nChia sẻ: ").append(shareLabel(document)).append(" • ")
                 .append(document.getDownloadCount()).append(" lượt tải");
+        if (document.getViewCount() > 0) text.append(" • ").append(document.getViewCount()).append(" lượt xem");
         if (document.isHidden()) text.append("\nĐang bị quản trị viên ẩn — chỉ bạn còn thấy tài liệu này.");
         return text.toString();
     }
@@ -611,19 +672,6 @@ public class DocumentLibraryPanel extends JPanel {
         return text == null || text.isBlank() ? null : text.trim();
     }
 
-    private static JLabel muted(String text) {
-        JLabel label = new JLabel(text, SwingConstants.CENTER);
-        label.setForeground(MainTheme.MUTED);
-        return label;
-    }
-
-    private static JPanel centered(JComponent component) {
-        JPanel panel = new JPanel(new GridBagLayout());
-        panel.setOpaque(false);
-        panel.add(component);
-        return panel;
-    }
-
     
     private static final class DocumentRenderer extends JPanel implements ListCellRenderer<DocumentDTO> {
         private final JLabel badge = new JLabel("", SwingConstants.CENTER);
@@ -655,7 +703,7 @@ public class DocumentLibraryPanel extends JPanel {
             String extension = document.getExtension() == null ? "?" : document.getExtension().toUpperCase();
             badge.setText(extension);
             badge.setBackground(isSelected ? MainTheme.TEAL : MainTheme.MINT);
-            badge.setForeground(isSelected ? Color.WHITE : MainTheme.TEAL_DARK);
+            badge.setForeground(isSelected ? MainTheme.ON_PRIMARY : MainTheme.TEAL_DARK);
             title.setText(document.getTitle());
             title.setForeground(MainTheme.TEXT);
             String subject = document.getSubject() == null || document.getSubject().isBlank()
@@ -667,7 +715,7 @@ public class DocumentLibraryPanel extends JPanel {
             line2.setText((document.getUploaderName() == null ? "" : document.getUploaderName()) + " • "
                     + formatTime(document.getCreatedAt()));
             line2.setForeground(MainTheme.MUTED);
-            setBackground(isSelected ? MainTheme.MINT : Color.WHITE);
+            setBackground(isSelected ? MainTheme.MINT : MainTheme.SURFACE);
             setOpaque(true);
             return this;
         }

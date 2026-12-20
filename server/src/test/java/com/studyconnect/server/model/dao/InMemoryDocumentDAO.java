@@ -23,6 +23,7 @@ public class InMemoryDocumentDAO extends DocumentDAO {
     private final List<Report> reports = new ArrayList<>();
     private long nextId = 1;
     private long clock = 1_800_000_000_000L;
+    private java.util.function.LongSupplier externalClock;
 
     public InMemoryDocumentDAO(InMemoryStudyGroupDAO studyGroups, InMemoryUserDAO users) {
         this.studyGroups = studyGroups;
@@ -39,6 +40,7 @@ public class InMemoryDocumentDAO extends DocumentDAO {
         Long studyGroupId;
         String status = DocumentDTO.ACTIVE;
         int downloads;
+        int views;
         long createdAt;
         long updatedAt;
     }
@@ -73,7 +75,7 @@ public class InMemoryDocumentDAO extends DocumentDAO {
         row.subject = document.subject();
         row.visibility = document.visibility();
         row.studyGroupId = document.studyGroupId();
-        row.createdAt = row.updatedAt = clock += 1000;
+        row.createdAt = row.updatedAt = externalClock != null ? externalClock.getAsLong() : (clock += 1000);
         rows.put(row.id, row);
         return new InsertResult(row.id, true, document.storedName());
     }
@@ -173,6 +175,59 @@ public class InMemoryDocumentDAO extends DocumentDAO {
         return rows.values().stream().filter(row -> DocumentDTO.ACTIVE.equals(row.status)).count();
     }
 
+    /** Dùng chung đồng hồ với store thống kê trong test (thời điểm tải lên). */
+    public synchronized void setClock(java.util.function.LongSupplier clock) {
+        this.externalClock = clock;
+    }
+
+    public record Snapshot(long id, long uploaderId, String title, String subject, String status, String visibility,
+                           long sizeBytes, String sha256, long createdAt, int downloads, int views) {
+    }
+
+    public synchronized List<Snapshot> snapshot() {
+        List<Snapshot> result = new ArrayList<>();
+        for (Row row : rows.values()) {
+            result.add(new Snapshot(row.id, row.data.uploaderId(), row.title, row.subject, row.status, row.visibility,
+                    row.data.sizeBytes(), row.data.sha256(), row.createdAt, row.downloads, row.views));
+        }
+        return result;
+    }
+
+    public synchronized void incrementViews(long documentId) {
+        Row row = rows.get(documentId);
+        if (row != null) row.views++;
+    }
+
+    public synchronized int views(long documentId) {
+        Row row = rows.get(documentId);
+        return row == null ? 0 : row.views;
+    }
+
+    @Override
+    public synchronized Optional<DocumentDTO> findOwnDuplicate(long uploaderId, String sha256, String requestId)
+            throws SQLException {
+        for (Row row : rows.values()) {
+            if (row.data.uploaderId() == uploaderId && row.data.sha256().equals(sha256)
+                    && !DocumentDTO.DELETED.equals(row.status) && !row.data.requestId().equals(requestId)) {
+                return Optional.of(map(row, uploaderId));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public synchronized List<DocumentDTO> findTopByUploader(long uploaderId, int limit) throws SQLException {
+        List<Row> ordered = new ArrayList<>();
+        for (Row row : rows.values()) {
+            if (row.data.uploaderId() == uploaderId && !DocumentDTO.DELETED.equals(row.status)) ordered.add(row);
+        }
+        ordered.sort(Comparator.comparingInt((Row row) -> row.downloads).reversed()
+                .thenComparing(Comparator.comparingLong((Row row) -> row.id).reversed()));
+        List<DocumentDTO> result = new ArrayList<>();
+        for (Row row : ordered.subList(0, Math.min(limit, ordered.size()))) result.add(map(row, uploaderId));
+        return result;
+    }
+
     public synchronized int downloads(long documentId) {
         Row row = rows.get(documentId);
         return row == null ? 0 : row.downloads;
@@ -209,6 +264,7 @@ public class InMemoryDocumentDAO extends DocumentDAO {
         document.setStudyGroupId(row.studyGroupId == null ? 0 : row.studyGroupId);
         document.setStatus(row.status);
         document.setDownloadCount(row.downloads);
+        document.setViewCount(row.views);
         document.setCreatedAt(row.createdAt);
         document.setUpdatedAt(row.updatedAt);
         UserDTO uploader = users.findById(row.data.uploaderId()).orElse(null);

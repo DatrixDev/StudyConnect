@@ -8,6 +8,7 @@ import com.studyconnect.common.dto.GroupReceiptDTO;
 import com.studyconnect.common.dto.MessageDTO;
 import com.studyconnect.common.dto.MessageStatus;
 import com.studyconnect.common.dto.UserDTO;
+import com.studyconnect.common.ui.DesignTokens;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -610,7 +611,7 @@ public class MessagesPanel extends JPanel {
         heading.add(searchField, BorderLayout.CENTER);
         column.add(heading, BorderLayout.NORTH);
         JScrollPane scroll = MainTheme.scrollPane(conversationList);
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(MainTheme.SURFACE);
         column.add(scroll, BorderLayout.CENTER);
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent event) { renderConversations(); }
@@ -635,7 +636,7 @@ public class MessagesPanel extends JPanel {
         chatContent.setOpaque(false);
         chatContent.add(createChatHeader(), BorderLayout.NORTH);
         messageList.setBorder(new EmptyBorder(14, 10, 14, 10));
-        messageScroll.getViewport().setBackground(Color.WHITE);
+        messageScroll.getViewport().setBackground(MainTheme.SURFACE);
         chatContent.add(messageScroll, BorderLayout.CENTER);
         chatContent.add(createComposer(), BorderLayout.SOUTH);
 
@@ -657,7 +658,7 @@ public class MessagesPanel extends JPanel {
 
     private JComponent createChatHeader() {
         JPanel header = new JPanel(new BorderLayout(10, 0));
-        header.setBackground(Color.WHITE);
+        header.setBackground(MainTheme.SURFACE);
         header.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, MainTheme.BORDER),
                 new EmptyBorder(12, 18, 12, 18)));
@@ -689,8 +690,8 @@ public class MessagesPanel extends JPanel {
             if (groupInfoListener != null) groupInfoListener.run();
         });
         joinCallButton.setFont(MainTheme.font(Font.BOLD, 12));
-        joinCallButton.setForeground(Color.WHITE);
-        joinCallButton.setBackground(MainTheme.SUCCESS);
+        joinCallButton.setForeground(MainTheme.ON_PRIMARY);
+        joinCallButton.setBackground(MainTheme.SUCCESS_SOLID);
         joinCallButton.setFocusPainted(false);
         joinCallButton.setVisible(false);
         joinCallButton.addActionListener(event -> {
@@ -710,7 +711,7 @@ public class MessagesPanel extends JPanel {
 
     private JComponent createComposer() {
         JPanel footer = new JPanel(new BorderLayout(8, 0));
-        footer.setBackground(Color.WHITE);
+        footer.setBackground(MainTheme.SURFACE);
         footer.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, MainTheme.BORDER),
                 new EmptyBorder(8, 14, 8, 14)));
@@ -724,7 +725,7 @@ public class MessagesPanel extends JPanel {
         composerScroll.setPreferredSize(new Dimension(100, 46));
         composerScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         composerScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-        composerScroll.getViewport().setBackground(Color.WHITE);
+        composerScroll.getViewport().setBackground(MainTheme.SURFACE);
         composerScroll.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(MainTheme.BORDER, 1, true),
                 new EmptyBorder(1, 1, 1, 1)));
@@ -764,7 +765,7 @@ public class MessagesPanel extends JPanel {
 
     private JButton createSendButton() {
         JButton button = new JButton(
-                MainTheme.svgIcon(MainTheme.IconType.SEND, 20, Color.WHITE)
+                MainTheme.svgIcon(MainTheme.IconType.SEND, 20, MainTheme.ON_PRIMARY)
         ) {
             @Override
             protected void paintComponent(Graphics graphics) {
@@ -775,9 +776,9 @@ public class MessagesPanel extends JPanel {
                 );
                 Color fill;
                 if (!isEnabled()) {
-                    fill = new Color(163, 201, 194);
+                    fill = DesignTokens.alpha(MainTheme.TEAL, 100);
                 } else if (getModel().isRollover()) {
-                    fill = MainTheme.TEAL_DARK;
+                    fill = MainTheme.PRIMARY_HOVER;
                 } else {
                     fill = MainTheme.TEAL;
                 }
@@ -1038,7 +1039,7 @@ public class MessagesPanel extends JPanel {
 
     private static JPanel verticalPanel() {
         JPanel panel = new JPanel();
-        panel.setBackground(Color.WHITE);
+        panel.setBackground(MainTheme.SURFACE);
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         return panel;
     }

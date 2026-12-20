@@ -31,6 +31,7 @@ public class DocumentService {
     private final DocumentDAO dao;
     private final StudyGroupDAO studyGroups;
     private final long maxBytes;
+    private volatile DocumentStatsService stats;
 
 
     public DocumentService(DocumentDAO dao, StudyGroupDAO studyGroups, long maxBytes) {
@@ -47,6 +48,19 @@ public class DocumentService {
 
     public DocumentDAO getDao() {
         return dao;
+    }
+
+    /** Bật quota, đếm lượt tải/xem chống tự tăng và bảng xếp hạng (Giai đoạn 3). */
+    public void useStats(DocumentStatsService stats) {
+        this.stats = stats;
+        if (stats != null) {
+            stats.setMaxFileBytes(maxBytes);
+            stats.setOwnDocuments(DocumentStatsService.fromLibrary(this));
+        }
+    }
+
+    public DocumentStatsService getStats() {
+        return stats;
     }
 
 
@@ -87,6 +101,8 @@ public class DocumentService {
         if (length > maxBytes) {
             throw new IllegalArgumentException("Tệp vượt quá giới hạn " + DocumentFormats.formatSize(maxBytes));
         }
+        DocumentStatsService quota = stats;
+        if (quota != null) quota.checkUpload(uploaderId, length);
         return new UploadPlan(uploaderId, requestId, fields.title(), fields.description(), fields.subject(),
                 target.visibility(), target.studyGroupId(), name, format, length);
     }
@@ -94,6 +110,12 @@ public class DocumentService {
 
     public Saved saveUpload(UploadPlan plan, String storedName, String sha256) throws SQLException {
         requireTarget(plan.uploaderId(), plan.visibility(), plan.studyGroupId() == null ? 0 : plan.studyGroupId());
+        // Chống spam: một người không tải lại đúng tệp mình đã chia sẻ (tải lại cùng yêu cầu vẫn được, do Client thử lại).
+        Optional<DocumentDTO> duplicate = dao.findOwnDuplicate(plan.uploaderId(), sha256, plan.requestId());
+        if (duplicate.isPresent()) {
+            throw new IllegalStateException("Bạn đã chia sẻ tệp này trong tài liệu \"" + duplicate.get().getTitle()
+                    + "\". Hãy sửa tài liệu cũ thay vì tải lên lại.");
+        }
         DocumentDAO.InsertResult result = dao.insert(new DocumentDAO.NewDocument(plan.uploaderId(), plan.requestId(),
                 plan.title(), plan.description(), plan.subject(), plan.format().kind(), plan.originalName(),
                 plan.format().extension(), plan.format().mimeType(), plan.sizeBytes(), sha256, storedName,
@@ -144,12 +166,26 @@ public class DocumentService {
         return new Readable(document, storedName);
     }
 
-    public void recordDownload(long documentId) {
-        try {
-            dao.incrementDownloads(documentId);
-        } catch (SQLException ignored) {
-
+    /** Ghi lượt tải; người tải lên tự tải tài liệu của mình không được tính. */
+    public void recordDownload(long userId, DocumentDTO document) {
+        if (document == null) return;
+        DocumentStatsService counter = stats;
+        if (counter != null) {
+            counter.recordDownload(userId, document);
+            return;
         }
+        if (userId == document.getUploaderId()) return;
+        try {
+            dao.incrementDownloads(document.getId());
+        } catch (SQLException ignored) {
+            // Lượt tải không được tính không làm hỏng việc tải tệp.
+        }
+    }
+
+    /** Ghi lượt xem (mở chi tiết hoặc xem trước); chỉ có từ V12. */
+    public void recordView(long userId, DocumentDTO document) {
+        DocumentStatsService counter = stats;
+        if (counter != null) counter.recordView(userId, document);
     }
 
 
@@ -183,6 +219,7 @@ public class DocumentService {
             throw new SecurityException("Chỉ người tải lên hoặc quản lý nhóm học tập được xóa tài liệu này");
         }
         if (!dao.softDelete(documentId, viewerId)) throw new NoSuchElementException("Tài liệu đã bị xóa");
+        invalidateLeaderboards();
         return change(document, DocumentEventDTO.DELETED, viewerId, null);
     }
 
@@ -216,6 +253,7 @@ public class DocumentService {
         DocumentDTO document = dao.findById(documentId, 0L)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài liệu"));
         if (!dao.setStatus(documentId, status)) throw new IllegalStateException("Tài liệu đã ở trạng thái này");
+        invalidateLeaderboards();
         if (!DocumentDTO.ACTIVE.equals(status)) {
             dao.resolveOpenReports(documentId, "RESOLVED", cleanNote == null
                     ? (DocumentDTO.HIDDEN.equals(status) ? "Đã ẩn tài liệu" : "Đã xóa tài liệu") : cleanNote);
@@ -232,6 +270,11 @@ public class DocumentService {
     }
 
 
+
+    private void invalidateLeaderboards() {
+        DocumentStatsService counter = stats;
+        if (counter != null) counter.invalidateLeaderboards();
+    }
 
     private DocumentDTO requireVisible(long viewerId, long documentId, Map<Long, Optional<StudyGroupDTO>> cache)
             throws SQLException {

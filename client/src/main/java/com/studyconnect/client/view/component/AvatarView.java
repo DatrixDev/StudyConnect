@@ -264,7 +264,7 @@ public class AvatarView extends JComponent {
                 avatarSize
         );
 
-        g2.setColor(new Color(188, 231, 239));
+        g2.setColor(MainTheme.SELECTED);
         g2.fill(avatarShape);
 
         if (avatarImage != null) {
@@ -288,7 +288,7 @@ public class AvatarView extends JComponent {
             );
         }
 
-        g2.setColor(Color.WHITE);
+        g2.setColor(MainTheme.SURFACE);
         g2.setStroke(new BasicStroke(2f));
         g2.draw(avatarShape);
 
@@ -394,7 +394,7 @@ public class AvatarView extends JComponent {
         int indicatorY =
                 y + avatarSize - indicatorSize + 2;
 
-        g2.setColor(Color.WHITE);
+        g2.setColor(MainTheme.SURFACE);
 
         g2.fillOval(
                 indicatorX - 2,

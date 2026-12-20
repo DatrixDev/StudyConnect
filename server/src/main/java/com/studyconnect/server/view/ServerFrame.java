@@ -1,5 +1,6 @@
 package com.studyconnect.server.view;
 
+import com.studyconnect.common.ui.ThemeHtml;
 import com.studyconnect.server.model.dto.AdminFollowDTO;
 import com.studyconnect.server.model.dto.AdminUserDTO;
 import com.studyconnect.server.model.dto.DashboardSnapshot;
@@ -27,6 +28,9 @@ public class ServerFrame extends JFrame {
     public static final String SETTINGS_PAGE = "settings";
     public static final String ROLES_PAGE = "roles";
     public static final String AUDIT_PAGE = "audit";
+    public static final String MODERATION_PAGE = "moderation";
+    public static final String SECURITY_PAGE = "security";
+    public static final String BACKUP_PAGE = "backup";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageDeck = new JPanel(pageLayout);
@@ -57,6 +61,9 @@ public class ServerFrame extends JFrame {
     private final SettingsPanel settingsPanel = new SettingsPanel();
     private final RolesPanel rolesPanel = new RolesPanel();
     private final AuditPanel auditPanel = new AuditPanel();
+    private final SecurityCenterPanel securityPanel = new SecurityCenterPanel();
+    private final BackupPanel backupPanel = new BackupPanel();
+    private final ModerationPanel moderationPanel = new ModerationPanel();
     private final JLabel adminIdentity = new JLabel("Người vận hành  •  chưa đăng nhập quản trị");
     private final JButton adminButton = new JButton("Đăng nhập quản trị");
     private java.util.function.Predicate<String> pageGuard = page -> true;
@@ -137,6 +144,9 @@ public class ServerFrame extends JFrame {
         pageDeck.add(settingsPanel, SETTINGS_PAGE);
         pageDeck.add(rolesPanel, ROLES_PAGE);
         pageDeck.add(auditPanel, AUDIT_PAGE);
+        pageDeck.add(moderationPanel, MODERATION_PAGE);
+        pageDeck.add(securityPanel, SECURITY_PAGE);
+        pageDeck.add(backupPanel, BACKUP_PAGE);
 
         application.add(
                 pageDeck,
@@ -172,7 +182,7 @@ public class ServerFrame extends JFrame {
         );
 
         sidebar.setBackground(
-                new Color(238, 250, 246)
+                ServerTheme.MINT
         );
 
         sidebar.setBorder(
@@ -205,8 +215,8 @@ public class ServerFrame extends JFrame {
 
         JLabel logo = new JLabel(
                 "<html><div style='text-align:center'>"
-                        + "<span style='color:#073b70'>Study</span>"
-                        + "<span style='color:#009b83'>Connect</span>"
+                        + "<span style='color:" + ThemeHtml.css(ServerTheme.NAVY) + "'>Study</span>"
+                        + "<span style='color:" + ThemeHtml.css(ServerTheme.TEAL) + "'>Connect</span>"
                         + " Server"
                         + "</div></html>",
 
@@ -272,11 +282,14 @@ public class ServerFrame extends JFrame {
         addMenu(upper, "Giám sát mạng (TCP/UDP)", "server", NETWORK_PAGE, false);
         addMenu(upper, "Quản lý người dùng", "user", USERS_PAGE, false);
         addMenu(upper, "Quản lý nội dung", "file", CONTENT_PAGE, false);
+        addMenu(upper, "Kiểm duyệt", "flag", MODERATION_PAGE, false);
         addMenu(upper, "Quản lý giao tiếp", "message", COMMUNICATION_PAGE, false);
         addMenu(upper, "Quản lý tệp", "folder", FILES_PAGE, false);
         addMenu(upper, "Quản lý Nexora AI", "sparkles", AI_PAGE, false);
         addMenu(upper, "Vai trò & quyền", "key", ROLES_PAGE, false);
+        addMenu(upper, "Trung tâm bảo mật", "lock", SECURITY_PAGE, false);
         addMenu(upper, "Nhật ký kiểm toán", "shield", AUDIT_PAGE, false);
+        addMenu(upper, "Sao lưu & khôi phục", "database", BACKUP_PAGE, false);
         addMenu(upper, "Nhật ký hệ thống", "audit", LOGS_PAGE, false);
         addMenu(upper, "Cài đặt Server", "settings", SETTINGS_PAGE, false);
 
@@ -312,7 +325,7 @@ public class ServerFrame extends JFrame {
                         icon,
                         19,
                         selected
-                                ? Color.WHITE
+                                ? ServerTheme.ON_PRIMARY
                                 : ServerTheme.NAVY
                 )
         );
@@ -400,7 +413,7 @@ public class ServerFrame extends JFrame {
         );
 
         Color foreground = selected
-                ? Color.WHITE
+                ? ServerTheme.ON_PRIMARY
                 : ServerTheme.NAVY;
 
         button.setIcon(
@@ -422,7 +435,7 @@ public class ServerFrame extends JFrame {
 
         } else {
             button.setBackground(
-                    new Color(0, 0, 0, 0)
+                    new Color(0, 0, 0, 0) // token-exempt: trong suốt
             );
             button.setOpaque(false);
             button.setContentAreaFilled(false);
@@ -443,11 +456,16 @@ public class ServerFrame extends JFrame {
             case COMMUNICATION_PAGE -> setHeader("Quản lý giao tiếp",
                     "Metadata tin nhắn, cuộc gọi thoại và video đang diễn ra/lịch sử");
             case FILES_PAGE -> setHeader("Quản lý tệp", "Tệp đính kèm và phiên truyền tải của File Server");
-            case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái chỉ đọc của dịch vụ AI, không thay đổi logic AI");
+            case AI_PAGE -> setHeader("Quản lý Nexora AI", "Trạng thái dịch vụ, hàng đợi và chỉ mục tài liệu của Nexora AI");
             case LOGS_PAGE -> setHeader("Nhật ký hệ thống", "Nhật ký Server, kết nối, xác thực, quản trị, lỗi và AI");
             case SETTINGS_PAGE -> setHeader("Cài đặt Server", "Mạng, database, thread pool, timeout, lưu trữ, nhật ký");
             case ROLES_PAGE -> setHeader("Vai trò & quyền", "Vai trò, quyền và tài khoản quản trị (RBAC)");
-            case AUDIT_PAGE -> setHeader("Nhật ký kiểm toán", "Thao tác quản trị (chỉ ghi thêm) và sự kiện bảo mật");
+            case AUDIT_PAGE -> setHeader("Nhật ký kiểm toán", "Thao tác quản trị (chỉ ghi thêm, không sửa hoặc xóa)");
+            case SECURITY_PAGE -> setHeader("Trung tâm bảo mật",
+                    "Sự kiện bảo mật, IP và tài khoản bị chặn, TLS, sao lưu và phân tích theo luật");
+            case BACKUP_PAGE -> setHeader("Sao lưu & khôi phục",
+                    "Database, tệp người dùng, cấu hình; kiểm tra checksum, khôi phục thử và khôi phục có xác nhận");
+            case MODERATION_PAGE -> setHeader("Kiểm duyệt", "Báo cáo vi phạm, hạn chế quyền và lịch sử kiểm duyệt");
             default -> setHeader("Tổng quan hệ thống", "Trạng thái dịch vụ và hoạt động của StudyConnect Server");
         }
         for (Consumer<String> listener : new ArrayList<>(pageListeners)) listener.accept(page);
@@ -458,7 +476,7 @@ public class ServerFrame extends JFrame {
                 new BorderLayout(20, 0)
         );
 
-        header.setBackground(Color.WHITE);
+        header.setBackground(ServerTheme.SURFACE);
         header.setPreferredSize(
                 new Dimension(0, 96)
         );
@@ -654,6 +672,9 @@ public class ServerFrame extends JFrame {
     public SettingsPanel getSettingsPanel() { return settingsPanel; }
     public RolesPanel getRolesPanel() { return rolesPanel; }
     public AuditPanel getAuditPanel() { return auditPanel; }
+    public SecurityCenterPanel getSecurityPanel() { return securityPanel; }
+    public BackupPanel getBackupPanel() { return backupPanel; }
+    public ModerationPanel getModerationPanel() { return moderationPanel; }
 
     /** Trang bị chặn khi guard trả về false (ví dụ chưa đăng nhập quản trị hoặc thiếu quyền). */
     public void setPageGuard(java.util.function.Predicate<String> guard) {

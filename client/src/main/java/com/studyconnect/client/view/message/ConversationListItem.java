@@ -13,7 +13,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -115,7 +114,7 @@ public class ConversationListItem extends JPanel {
     }
 
     private void updateBackground() {
-        setBackground(selected ? new Color(224, 247, 242) : Color.WHITE);
+        setBackground(selected ? MainTheme.SELECTED : MainTheme.SURFACE);
     }
 
     private void addClickListener(Component component, MouseAdapter listener) {
