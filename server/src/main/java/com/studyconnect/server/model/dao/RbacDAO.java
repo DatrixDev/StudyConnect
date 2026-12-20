@@ -432,7 +432,7 @@ public class RbacDAO {
     private static void materializeLegacyRole(Connection connection, long userId) throws SQLException {
         String sql = """
                 INSERT INTO user_roles (user_id, role_id)
-                SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role
+                SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role COLLATE utf8mb4_unicode_ci
                 WHERE u.id = ? AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = ?)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

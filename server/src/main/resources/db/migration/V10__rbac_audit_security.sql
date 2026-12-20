@@ -256,7 +256,7 @@ ON DUPLICATE KEY UPDATE granted_at = role_permissions.granted_at;
 
 -- Chuyển vai trò hiện có: users.role USER/ADMIN -> user_roles. Không ai được nâng lên SUPER_ADMIN.
 INSERT INTO user_roles (user_id, role_id)
-SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role
+SELECT u.id, r.id FROM users u JOIN roles r ON r.code = u.role COLLATE utf8mb4_unicode_ci
 ON DUPLICATE KEY UPDATE assigned_at = user_roles.assigned_at;
 
 INSERT INTO schema_migrations (version, description)
