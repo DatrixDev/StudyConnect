@@ -6,14 +6,65 @@ import com.studyconnect.server.model.dao.InMemoryUserDAO;
 import com.studyconnect.server.network.session.SessionManager;
 import com.studyconnect.server.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.Driver;
+import java.sql.DriverManager;
+import java.sql.DriverPropertyInfo;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AdminConsoleServiceTest {
     private static final long ADMIN = 11, MOD = 12, MEMBER = 13, OTHER = 14;
+    private static List<Driver> originalDrivers;
+    private static final Driver NO_DATABASE = new Driver() {
+        @Override
+        public Connection connect(String url, Properties info) {
+            throw new AssertionError("AdminConsoleServiceTest must not open a JDBC connection");
+        }
+
+        @Override
+        public boolean acceptsURL(String url) { return true; }
+
+        @Override
+        public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) {
+            return new DriverPropertyInfo[0];
+        }
+
+        @Override
+        public int getMajorVersion() { return 1; }
+
+        @Override
+        public int getMinorVersion() { return 0; }
+
+        @Override
+        public boolean jdbcCompliant() { return false; }
+
+        @Override
+        public Logger getParentLogger() { return Logger.getGlobal(); }
+    };
+
+    @BeforeAll
+    static void forbidDatabaseConnections() throws SQLException {
+        originalDrivers = Collections.list(DriverManager.getDrivers());
+        for (Driver driver : originalDrivers) DriverManager.deregisterDriver(driver);
+        DriverManager.registerDriver(NO_DATABASE);
+    }
+
+    @AfterAll
+    static void restoreDrivers() throws SQLException {
+        DriverManager.deregisterDriver(NO_DATABASE);
+        for (Driver driver : originalDrivers) DriverManager.registerDriver(driver);
+    }
 
     private final AtomicLong now = new AtomicLong(1_000_000);
     private final InMemoryUserDAO users = new InMemoryUserDAO();
@@ -33,7 +84,7 @@ class AdminConsoleServiceTest {
         rbac.grant(MOD, DefaultRoles.MODERATOR);
         rbac.grant(MEMBER, DefaultRoles.USER);
         rbac.grant(OTHER, DefaultRoles.USER);
-        AuthService auth = new AuthService(users, SessionManager.getInstance());
+        AuthService auth = new AuthService(users, SessionManager.getInstance(), new LoginRateLimiter(), audit);
         console = new AdminConsoleService(auth, users, permissions, audit, roles, now::get);
     }
 

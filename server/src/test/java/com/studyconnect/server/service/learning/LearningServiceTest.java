@@ -662,13 +662,13 @@ class LearningServiceTest {
     }
 
     @Test
-    void recommendationsUseLibraryStatisticsWhenSemanticSearchIsOff() throws Exception {
+    void recommendationsRequireRelevantSubjectsOrInterestsWhenSemanticSearchIsOff() throws Exception {
         seedLibrary();
+        document(106, "Tài liệu vật lý mới", "Vật lý", BINH, 10_000).setCreatedAt(clock.millis());
         RecommendationDTO result = service.recommendations().list(AN);
         assertEquals(RecommendationDTO.SEMANTIC_OFF, result.getSemanticState());
         List<Long> ids = result.getItems().stream().map(RecommendationDTO.Item::getDocumentId).toList();
-        assertEquals(List.of(101L, 103L, 104L), ids, "Không gợi ý tài liệu của chính mình hay tài liệu không được xem");
-        assertEquals(RecommendationDTO.REASON_POPULAR, result.getItems().get(0).getReason());
+        assertTrue(ids.isEmpty(), "Mới đăng hoặc phổ biến chưa đủ để gợi ý khi không có tín hiệu liên quan");
 
         LearningCommandDTO preferences = new LearningCommandDTO();
         preferences.setUseHistory(true);
@@ -677,10 +677,11 @@ class LearningServiceTest {
         store.setRecentDocuments(AN, List.of(104L, 105L));
         result = service.recommendations().list(AN);
         ids = result.getItems().stream().map(RecommendationDTO.Item::getDocumentId).toList();
-        assertEquals(List.of(101L, 103L), ids, "Tài liệu đã xem bị loại");
+        assertEquals(List.of(102L, 101L, 103L), ids,
+                "Giữ tài liệu liên quan của chính mình; loại tài liệu đã xem, không có quyền xem hoặc không liên quan");
         assertEquals(RecommendationDTO.REASON_SUBJECT, result.getItems().get(0).getReason());
         assertTrue(result.getItems().get(0).getReasonText().contains("CTDL"));
-        assertEquals(RecommendationDTO.REASON_INTEREST, result.getItems().get(1).getReason());
+        assertEquals(RecommendationDTO.REASON_INTEREST, result.getItems().get(2).getReason());
         assertTrue(transport.bodies().isEmpty(), "Không dùng AI cho phần thống kê");
 
         LearningCommandDTO tooLong = new LearningCommandDTO();
@@ -723,13 +724,59 @@ class LearningServiceTest {
         RecommendationDTO second = service.recommendations().list(AN);
         assertEquals(RecommendationDTO.SEMANTIC_READY, second.getSemanticState());
         List<Long> ids = second.getItems().stream().map(RecommendationDTO.Item::getDocumentId).toList();
-        assertEquals(103L, ids.get(0));
+        assertEquals(List.of(102L, 103L), ids,
+                "Tài liệu của chính mình được xếp hạng theo cùng điểm semantic và độ phổ biến");
         assertEquals(RecommendationDTO.REASON_SIMILAR, second.getItems().get(0).getReason());
         assertFalse(ids.contains(105L), "Kết quả AI vẫn phải qua kiểm tra quyền xem");
-        assertFalse(ids.contains(102L), "Không gợi ý tài liệu của chính mình");
+        assertTrue(ids.contains(102L), "Tài liệu liên quan của chính mình vẫn được phép gợi ý");
+        assertEquals(0, payload.getAsJsonArray("exclude").size(), "Không dùng lịch sử khi người dùng đã tắt");
+
+        hiddenFrom.put(103L, Set.of(AN));
+        RecommendationDTO accessChanged = service.recommendations().list(AN);
+        assertEquals(List.of(102L), accessChanged.getItems().stream()
+                .map(RecommendationDTO.Item::getDocumentId).toList(), "Kiểm tra lại quyền xem cả với cache semantic");
+        library.get(102L).setStatus(DocumentDTO.HIDDEN);
+        assertTrue(service.recommendations().list(AN).getItems().isEmpty(),
+                "Tài liệu của chính mình cũng phải đang ACTIVE");
         assertEquals(1, transport.bodies().size(), "Dùng lại kết quả trong bộ nhớ");
 
         LearningStatusDTO status = service.status(AN);
         assertTrue(status.isSemanticRecommendations());
+    }
+
+    @Test
+    void semanticScoresDoNotOverrideHistoryExclusionsOrDocumentStatus() throws Exception {
+        seedLibrary();
+        document(106, "Ghi chú CTDL đã xóa", "CTDL", AN, 100).setStatus(DocumentDTO.DELETED);
+        service = service(LearningSettings.forTests(SUMMARY_URL, QUIZ_URL, CARDS_URL, RECOMMEND_URL));
+        LearningCommandDTO preferences = new LearningCommandDTO();
+        preferences.setUseHistory(true);
+        preferences.setInterests("CTDL");
+        service.recommendations().updatePreferences(AN, preferences);
+        store.setRecentDocuments(AN, List.of(104L));
+        transport.then(body -> {
+            JsonObject response = new JsonObject();
+            response.addProperty("success", true);
+            JsonArray found = new JsonArray();
+            for (long id : new long[]{104, 105, 106, 102}) {
+                JsonObject item = new JsonObject();
+                item.addProperty("id", id);
+                item.addProperty("score", 1.0);
+                found.add(item);
+            }
+            response.add("documents", found);
+            return response;
+        });
+        assertEquals(RecommendationDTO.SEMANTIC_PENDING, service.recommendations().list(AN).getSemanticState());
+        await(() -> events.stream().anyMatch(e -> LearningCommandDTO.KIND_RECOMMENDATION.equals(e.getKind())),
+                done -> done);
+        JsonArray excluded = transport.bodies().get(0).getAsJsonArray("exclude");
+        assertEquals(1, excluded.size());
+        assertEquals(104L, excluded.get(0).getAsLong());
+        RecommendationDTO ready = service.recommendations().list(AN);
+        assertEquals(RecommendationDTO.SEMANTIC_READY, ready.getSemanticState());
+        assertEquals(List.of(102L, 101L), ready.getItems().stream()
+                .map(RecommendationDTO.Item::getDocumentId).toList(),
+                "Điểm AI cao không vượt qua danh sách loại trừ, quyền xem hoặc trạng thái tài liệu");
     }
 }
