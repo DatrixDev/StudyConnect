@@ -179,7 +179,7 @@ public final class RecommendationService {
 
     private Candidate candidate(Map<Long, Candidate> candidates, DocumentDTO document, long userId, Set<Long> excluded) {
         if (document == null || !DocumentDTO.ACTIVE.equals(document.getStatus())) return null;
-        if (document.getUploaderId() == userId || excluded.contains(document.getId())) return null;
+        if (excluded.contains(document.getId())) return null;
         return candidates.computeIfAbsent(document.getId(), id -> new Candidate(document));
     }
 
@@ -193,6 +193,11 @@ public final class RecommendationService {
             double popularity = maxDownloads <= 0 ? 0
                     : Math.log1p(document.getDownloadCount()) / Math.log1p(maxDownloads);
             boolean fresh = document.getCreatedAt() > 0 && now - document.getCreatedAt() <= NEW_DOCUMENT_MILLIS;
+            if (candidate.semantic <= 0
+                    && candidate.subject <= 0
+                    && candidate.interest <= 0) {
+                continue;
+            }
             double[] parts = {0.55 * candidate.semantic, 0.2 * candidate.subject, 0.2 * candidate.interest,
                     0.15 * popularity, fresh ? 0.05 : 0};
             double score = 0;

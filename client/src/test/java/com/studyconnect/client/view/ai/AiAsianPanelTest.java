@@ -199,7 +199,9 @@ class AiAsianPanelTest {
             assertNotNull(answer.cancelButton());
             answer.cancelButton().doClick();
             assertEquals("cancel:70", actions.calls.get(actions.calls.size() - 1));
-            assertTrue(labels(answer).contains("Đang chờ đến lượt xử lý…"), "Câu trả lời đang xếp hàng hiện đúng tiến trình");
+            assertNotNull(answer.typingIndicator());
+            assertFalse(labels(answer).contains("Đang chờ đến lượt xử lý…"));
+            assertEquals(AiJobEventDTO.QUEUED, queued.getStatus());
 
             AiJobEventDTO running = new AiJobEventDTO();
             running.setJobId(70);
@@ -207,7 +209,9 @@ class AiAsianPanelTest {
             running.setConversation(conversation(9, "Giải thích đệ quy"));
             running.setMessage(pending);
             panel.applyJobEvent(running);
-            assertTrue(labels(panel.chatPanel().messageViews().get(1)).contains("Nexora đang trả lời…"));
+            assertNotNull(panel.chatPanel().messageViews().get(1).typingIndicator());
+            assertFalse(labels(panel.chatPanel().messageViews().get(1)).contains("Nexora đang trả lời…"));
+            assertEquals(AiJobEventDTO.RUNNING, running.getStatus());
 
             AiJobEventDTO done = new AiJobEventDTO();
             done.setJobId(70);

@@ -2,7 +2,6 @@ package com.studyconnect.client.view.ai;
 
 import com.studyconnect.client.view.component.MainTheme;
 import com.studyconnect.client.view.message.MessageBubble;
-import com.studyconnect.common.dto.AiJobEventDTO;
 import com.studyconnect.common.dto.AiMessageDTO;
 import com.studyconnect.common.ui.ThemeHtml;
 import com.studyconnect.common.dto.AiSourceDTO;
@@ -15,7 +14,6 @@ import javax.swing.JButton;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.View;
 import javax.swing.text.html.HTMLEditorKit;
@@ -61,6 +59,7 @@ public final class AiMessageView extends JPanel {
     private JButton copyButton;
     private JButton retryButton;
     private JButton cancelButton;
+    private AiTypingIndicator typingIndicator;
 
     public AiMessageView(AiMessageDTO message, boolean latest, Actions actions) {
         super(new BorderLayout());
@@ -85,6 +84,10 @@ public final class AiMessageView extends JPanel {
 
     JButton cancelButton() {
         return cancelButton;
+    }
+
+    AiTypingIndicator typingIndicator() {
+        return typingIndicator;
     }
 
     private void buildUser() {
@@ -133,19 +136,11 @@ public final class AiMessageView extends JPanel {
         card.add(Box.createVerticalStrut(6));
 
         String status = message.getStatus();
+        JPanel waiting = null;
         if (message.isPending()) {
-            JPanel waiting = row(FlowLayout.LEFT, 10);
-            JProgressBar progress = new JProgressBar();
-            progress.setIndeterminate(true);
-            progress.setPreferredSize(new Dimension(90, 6));
-            progress.setForeground(MainTheme.TEAL);
-            String progressState = actions == null ? null : actions.progress(message);
-            JLabel text = new JLabel(AiJobEventDTO.QUEUED.equals(progressState)
-                    ? "Đang chờ đến lượt xử lý…" : "Nexora đang trả lời…");
-            text.setFont(MainTheme.font(Font.ITALIC, 13));
-            text.setForeground(MainTheme.MUTED);
-            waiting.add(text);
-            waiting.add(progress);
+            waiting = row(FlowLayout.LEFT, 6);
+            typingIndicator = new AiTypingIndicator(message::isPending);
+            waiting.add(typingIndicator);
             card.add(waiting);
         } else if (AiMessageDTO.COMPLETED.equals(status)) {
             card.add(new HtmlView(SafeMarkdown.toHtml(message.getContent())));
@@ -196,7 +191,7 @@ public final class AiMessageView extends JPanel {
                     cancelButton.setEnabled(false);
                     actions.cancel(message);
                 });
-                tools.add(cancelButton);
+                waiting.add(cancelButton);
             }
         } else {
             if (AiMessageDTO.COMPLETED.equals(status)) {
