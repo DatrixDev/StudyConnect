@@ -164,22 +164,24 @@ public class ServerFrame extends JFrame {
     private JComponent createSidebar() {
         JPanel sidebar = new JPanel(
                 new BorderLayout()
-        );
+        ) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                for (Component child : getComponents()) {
+                    if (child instanceof JScrollPane scroll) {
+                        size.width += scroll.getVerticalScrollBar().getPreferredSize().width;
+                    }
+                }
+                size.width = Math.max(SIDEBAR_WIDTH, size.width);
+                return size;
+            }
 
-
-        sidebar.setPreferredSize(
-                new Dimension(
-                        SIDEBAR_WIDTH,
-                        0
-                )
-        );
-
-        sidebar.setMinimumSize(
-                new Dimension(
-                        SIDEBAR_WIDTH,
-                        0
-                )
-        );
+            @Override
+            public Dimension getMinimumSize() {
+                return new Dimension(getPreferredSize().width, 0);
+            }
+        };
 
         sidebar.setBackground(
                 ServerTheme.MINT
@@ -268,7 +270,7 @@ public class ServerFrame extends JFrame {
 
         logo.setMaximumSize(
                 new Dimension(
-                        SIDEBAR_WIDTH - 24,
+                        Integer.MAX_VALUE,
                         112
                 )
         );
@@ -328,7 +330,24 @@ public class ServerFrame extends JFrame {
                                 ? ServerTheme.ON_PRIMARY
                                 : ServerTheme.NAVY
                 )
-        );
+        ) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                size.height = Math.max(44, size.height);
+                return size;
+            }
+
+            @Override
+            public Dimension getMinimumSize() {
+                return getPreferredSize();
+            }
+
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
 
         button.setHorizontalAlignment(
                 SwingConstants.LEFT
@@ -359,18 +378,6 @@ public class ServerFrame extends JFrame {
 
         button.setAlignmentX(
                 Component.LEFT_ALIGNMENT
-        );
-
-        int menuWidth = SIDEBAR_WIDTH - 24;
-
-        button.setPreferredSize(
-                new Dimension(menuWidth, 44)
-        );
-        button.setMinimumSize(
-                new Dimension(menuWidth, 44)
-        );
-        button.setMaximumSize(
-                new Dimension(menuWidth, 44)
         );
 
         button.setCursor(

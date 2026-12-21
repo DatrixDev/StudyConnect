@@ -113,6 +113,56 @@ class ServerThemeRenderTest {
     }
 
     @Test
+    void sidebarTracksFontMetricsAndKeepsMenusInsideTheViewport() throws Exception {
+        for (Mode mode : List.of(Mode.LIGHT, Mode.DARK)) {
+            for (String scale : List.of("1", "1.5")) {
+                System.setProperty("flatlaf.uiScale", scale);
+                SwingUtilities.invokeAndWait(() -> {
+                    ServerThemeManager.install(mode);
+                    ServerFrame frame = new ServerFrame();
+                    try {
+                        frame.setSize(1280, 720);
+                        frame.addNotify();
+                        frame.validate();
+                        List<JButton> buttons = new ArrayList<>();
+                        collect(frame.getContentPane(), JButton.class, buttons);
+                        List<JButton> menus = buttons.stream()
+                                .filter(button -> button.getClientProperty("page") != null).toList();
+                        assertEquals(PAGES.size(), menus.size());
+                        JButton network = menus.stream().filter(button -> "network".equals(
+                                button.getClientProperty("page"))).findFirst().orElseThrow();
+                        assertMenusFit(menus);
+                        int originalWidth = network.getWidth();
+                        network.setFont(network.getFont().deriveFont(21f));
+                        frame.validate();
+                        assertTrue(network.getWidth() > originalWidth,
+                                "Sidebar must grow when actual menu font metrics grow");
+                        assertMenusFit(menus);
+                    } finally {
+                        frame.dispose();
+                    }
+                });
+            }
+        }
+    }
+
+    private static void assertMenusFit(List<JButton> menus) {
+        for (JButton button : menus) {
+            Insets insets = button.getInsets();
+            int required = button.getFontMetrics(button.getFont()).stringWidth(button.getText())
+                    + button.getIcon().getIconWidth() + button.getIconTextGap() + insets.left + insets.right;
+            assertTrue(button.getWidth() >= required, button.getText() + " needs " + required
+                    + "px but has " + button.getWidth());
+            JViewport viewport = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, button);
+            assertNotNull(viewport);
+            Rectangle bounds = SwingUtilities.convertRectangle(button.getParent(), button.getBounds(),
+                    viewport.getView());
+            assertTrue(bounds.x >= 0 && bounds.x + bounds.width <= viewport.getExtentSize().width,
+                    button.getText() + " must fit inside the viewport with the vertical scrollbar present");
+        }
+    }
+
+    @Test
     void clippingDetectorCatchesLabelsWiderThanTheirParent() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JFrame frame = new JFrame();
