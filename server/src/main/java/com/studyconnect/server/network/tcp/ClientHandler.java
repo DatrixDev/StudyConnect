@@ -42,6 +42,10 @@ public class ClientHandler implements Runnable {
     private volatile long lastActivityAt = connectedAt;
 
     private volatile int protocolVersion = com.studyconnect.common.protocol.ProtocolInfo.VERSION_LEGACY;
+    private volatile boolean demoSimulation;
+
+    public boolean isDemoSimulation() { return demoSimulation; }
+    public void setDemoSimulation(boolean value) { demoSimulation = value; }
     private volatile DataInputStream input;
     private volatile DataOutputStream output;
 

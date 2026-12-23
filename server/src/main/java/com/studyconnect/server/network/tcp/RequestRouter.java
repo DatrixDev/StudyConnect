@@ -1910,7 +1910,10 @@ public class RequestRouter {
             throw new IllegalArgumentException("Phiên bản giao thức không hợp lệ");
         }
         int negotiated = Math.min(hello.getProtocolVersion(), ProtocolInfo.CURRENT);
-        if (sourceConnection != null) sourceConnection.setProtocolVersion(negotiated);
+        if (sourceConnection != null) {
+            sourceConnection.setProtocolVersion(negotiated);
+            sourceConnection.setDemoSimulation(com.studyconnect.server.demo.DemoRegistry.APPLICATION.equals(hello.getApplication()));
+        }
         return Response.success(request.getRequestId(), "Đã thống nhất phiên bản giao thức",
                 JsonUtils.toJson(serverHello(negotiated)));
     }
@@ -2050,7 +2053,9 @@ public class RequestRouter {
             ServerEvent<String> event = new ServerEvent<>(ServerEventType.GROUP_MESSAGE_RECEIVED,
                     JsonUtils.toJson(message));
             event.setTimestamp(message.getCreatedAt());
-            List<Long> recipients = outcome.recipientIds().stream().filter(id -> id != senderId).toList();
+            List<Long> allowed = sourceConnection != null && sourceConnection.isDemoSimulation()
+                    ? com.studyconnect.server.demo.DemoRegistry.groupRecipients(senderId, outcome.recipientIds()) : outcome.recipientIds();
+            List<Long> recipients = allowed.stream().filter(id -> id != senderId).toList();
             Set<Long> delivered = connectionManager.sendToUsers(recipients, event);
 
             connectionManager.sendToUser(senderId, event, sourceConnection);
@@ -2291,7 +2296,9 @@ public class RequestRouter {
     public void publishDocumentChange(DocumentService.Change change) {
         if (change == null || change.event() == null) return;
         com.studyconnect.server.service.ai.AiIndexingService indexing = aiIndexingService;
-        if (indexing != null && aiSchemaReady.getAsBoolean()) indexing.documentChanged(change.event().getDocumentId());
+        if (indexing != null && aiSchemaReady.getAsBoolean()
+                && !com.studyconnect.server.demo.DemoRegistry.isDemoDocument(change.event().getDocumentId()))
+            indexing.documentChanged(change.event().getDocumentId());
         ServerEvent<String> event = new ServerEvent<>(ServerEventType.DOCUMENT_UPDATED,
                 JsonUtils.toJson(change.event()));
         event.setTimestamp(change.event().getTimestamp());

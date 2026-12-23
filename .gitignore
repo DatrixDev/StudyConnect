@@ -40,6 +40,7 @@ build/
 ### NO UPLOAD FILE ###
 /server-data/uploads/
 /server-data/config/
+**/server-data/demo/
 /server-data/logs/
 # Bản sao lưu chứa dữ liệu người dùng (backup.dir mặc định server-data/backups, kể cả khi chạy từ thư mục module)
 **/server-data/backups/
